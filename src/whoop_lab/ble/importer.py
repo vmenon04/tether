@@ -19,6 +19,7 @@ from whoop_lab.ble.metrics import METRICS_VERSION, NightMetrics, nightly
 from whoop_lab.ble.minutes import Minute, minutes
 from whoop_lab.ble.store import (
     recent_captures,
+    refresh_derived,
     since_days,
     store_events,
     store_minutes,
@@ -68,6 +69,7 @@ async def import_captures(
     nights_written = await store_nights(session_factory, nights, DECODER_VERSION)
     minutes_written = await store_minutes(session_factory, summaries, DECODER_VERSION)
     events_written = await store_events(session_factory, events, DECODER_VERSION)
+    await refresh_derived(session_factory)
     return ImportSummary(
         files,
         count,

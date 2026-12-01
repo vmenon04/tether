@@ -1,5 +1,5 @@
-"""Recovery, Strain and the maximum heart rate, as the views of migration 0011 define
-them. Synthetic data only."""
+"""Recovery, Strain and the other derived metrics (migrations 0011, 0013, 0014), and the
+maximum heart rate. Synthetic data only."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from sqlalchemy import text
 
+from whoop_lab.ble.store import refresh_derived
 from whoop_lab.db import SessionFactory
 from whoop_lab.models import AppConfig, BleMinute, BleNight, MetricValue
 
@@ -52,6 +53,7 @@ def night(day: date, sleep_end: datetime) -> BleNight:
 
 
 async def derived(session_factory: SessionFactory, metric: str) -> dict[date, float]:
+    await refresh_derived(session_factory)  # as the worker does after an import
     async with session_factory() as session:
         rows = await session.execute(
             text("SELECT day, value FROM derived_metric_values WHERE metric = :m AND version = :v"),
