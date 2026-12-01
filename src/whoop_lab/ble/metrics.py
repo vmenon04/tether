@@ -15,6 +15,11 @@ Versions:
 - ble-nightly-2: R-R corrected with the Kubios-style threshold filter (Strong, 200 ms),
   the setting that agreed best with ECG for WHOOP during sleep; respiratory rate is
   the reference project's own function, unchanged.
+- ble-nightly-3: one sleep period per night, from sleep onset to the final awakening:
+  stretches of sleep less than 60 minutes apart are joined (GGIR's rule), where 10
+  minutes split a night at every time the wearer got up and kept only the longest
+  part. The night's physiology is taken from the seconds the band calls SLEEP inside
+  the period, so the wake bouts now inside it are left out.
 """
 
 from __future__ import annotations
@@ -34,17 +39,20 @@ from scipy.interpolate import CubicSpline
 from whoop_lab.ble.decode import Biometric
 from whoop_lab.ble.vendor.whoop5 import experimental
 
-METRICS_VERSION = "ble-nightly-2"
+METRICS_VERSION = "ble-nightly-3"
 
 
 @dataclass(frozen=True)
 class Params:
     """Every tunable number, with the reason for its default."""
 
-    # Sleep window. The band labels each second WAKE, STILL, SLEEP or UP. Same rule
-    # as LeonardSEO/wearable5.0 `sleep_periods`: smooth, bridge short gaps, drop naps.
+    # Sleep window. The band labels each second WAKE, STILL, SLEEP or UP. As in
+    # LeonardSEO/wearable5.0 `sleep_periods`: smooth, bridge gaps, drop naps. The gap
+    # is GGIR's: its sleep period time window joins rest blocks less than 60 minutes
+    # apart (van Hees et al., Sci Rep 2018;8:12975), so waking in the night, getting up
+    # included, is wake after sleep onset inside one period, not the end of the night.
     sleep_smoothing_s: int = 300
-    sleep_merge_gap_s: int = 600
+    sleep_merge_gap_s: int = 3600
     sleep_min_duration_s: int = 1200
     # A main sleep ends before this local hour, as in the daily_outcomes view.
     wake_cutoff_hour: int = 14
@@ -309,15 +317,15 @@ class NightMetrics:
     metrics_version: str
     sleep_start_unix: int
     sleep_end_unix: int
-    seconds_recorded: int
+    seconds_recorded: int  # seconds the band called SLEEP inside the period
     rr_coverage: float | None  # reported intervals / beats implied by the heart rate
     rr_corrected_share: float | None  # intervals corrected / intervals in range
     rr_quality_ok: bool | None  # corrected share within `rr_corrected_share_limit`
-    rmssd_sleep_ms: float | None  # over the detected sleep window
+    rmssd_sleep_ms: float | None  # over the seconds asleep in the sleep period
     rmssd_fixed_ms: float | None  # over the fixed local window
     rmssd_segment_median_ms: float | None
     rmssd_segments: int
-    resting_hr_median: float | None  # median heart rate over the sleep window
+    resting_hr_median: float | None  # median heart rate over the seconds asleep
     resting_hr_lowest_segment: float | None  # lowest mean over one segment
     respiratory_rate: float | None
     respiratory_windows: int
@@ -341,7 +349,11 @@ def night_metrics(
     tz: ZoneInfo,
     params: Params = DEFAULT_PARAMS,
 ) -> NightMetrics:
-    asleep = _between(records, period.start_unix, period.end_unix)
+    # The period runs from sleep onset to the final awakening; the physiology is taken
+    # only from the seconds asleep inside it, never from the wake bouts.
+    asleep = [
+        r for r in _between(records, period.start_unix, period.end_unix) if r.band_state == "SLEEP"
+    ]
     rates = [r.heart_rate for r in asleep if r.heart_rate > 0]
     expected_beats = sum(rates) / 60.0
     reported = sum(len(r.rr_ms) for r in asleep)

@@ -149,6 +149,32 @@ def test_sleep_period_follows_the_band_state_and_bridges_a_short_waking() -> Non
     assert period.end_unix == pytest.approx(at("2026-06-10 07:00"), abs=160)
 
 
+def test_getting_up_in_the_night_does_not_end_it() -> None:
+    # Up for 35 minutes at 03:00, then back to sleep: one period from onset to the final
+    # awakening, as GGIR joins rest blocks less than 60 minutes apart.
+    records = [
+        *night("2026-06-09 23:00", "2026-06-09 23:30", "WAKE"),
+        *night("2026-06-09 23:30", "2026-06-10 03:00"),
+        *night("2026-06-10 03:00", "2026-06-10 03:35", "UP"),
+        *night("2026-06-10 03:35", "2026-06-10 07:00"),
+        *night("2026-06-10 07:00", "2026-06-10 08:00", "UP"),
+    ]
+    (period,) = sleep_periods(records)
+    assert period.start_unix == pytest.approx(at("2026-06-09 23:30"), abs=160)
+    assert period.end_unix == pytest.approx(at("2026-06-10 07:00"), abs=160)
+
+
+def test_a_long_waking_still_separates_two_sleeps() -> None:
+    records = [
+        *night("2026-06-09 22:00", "2026-06-10 00:30"),
+        *night("2026-06-10 00:30", "2026-06-10 02:00", "WAKE"),  # an hour and a half up
+        *night("2026-06-10 02:00", "2026-06-10 07:00"),
+    ]
+    first, second_sleep = sleep_periods(records)
+    assert first.end_unix == pytest.approx(at("2026-06-10 00:30"), abs=160)
+    assert second_sleep.start_unix == pytest.approx(at("2026-06-10 02:00"), abs=160)
+
+
 def test_a_short_doze_is_not_a_sleep_period() -> None:
     records = [
         *night("2026-06-10 13:00", "2026-06-10 14:00", "WAKE"),
@@ -227,6 +253,25 @@ def test_nightly_metrics_for_a_synthetic_night() -> None:
     assert result.spo2_windows == 0
 
 
+def test_the_night_is_measured_only_while_asleep() -> None:
+    # A 30-minute waking at 55 bpm in the middle of the night is inside the sleep period
+    # but not in its heart rate, HRV or skin temperature.
+    start = at("2026-06-09 23:00")
+    first = beats(start, [1200, 1250] * 4_000, hr=49, skin=33.5)  # about 2.7 hours
+    up_from = first[-1].unix_s + 1
+    awake = [second(t, hr=95, state="UP", skin=31.0) for t in range(up_from, up_from + 1800)]
+    later = beats(up_from + 1800, [1200, 1250] * 4_000, hr=49, skin=33.5)
+    morning = [second(t, state="UP") for t in range(later[-1].unix_s + 1, later[-1].unix_s + 900)]
+    (result,) = nightly([*first, *awake, *later, *morning], NY)
+
+    assert result.sleep_start_unix == pytest.approx(start, abs=160)
+    assert result.sleep_end_unix == pytest.approx(later[-1].unix_s, abs=160)
+    assert result.resting_hr_median == 49
+    assert result.rmssd_sleep_ms == pytest.approx(50.0, abs=0.1)
+    assert result.skin_temp_mean_c == pytest.approx(33.5)
+    assert result.seconds_recorded < result.sleep_end_unix - result.sleep_start_unix - 1500
+
+
 def test_no_sleep_means_no_nights() -> None:
     assert nightly(night("2026-06-10 09:00", "2026-06-10 12:00", "WAKE"), NY) == []
     assert nightly([], NY) == []
@@ -234,11 +279,12 @@ def test_no_sleep_means_no_nights() -> None:
 
 def test_defaults_are_the_documented_ones() -> None:
     """Changing a default changes what a metric means: bump METRICS_VERSION with it."""
-    assert METRICS_VERSION == "ble-nightly-2"
+    assert METRICS_VERSION == "ble-nightly-3"
     assert (DEFAULT_PARAMS.rr_min_ms, DEFAULT_PARAMS.rr_max_ms) == (300, 2000)
     assert DEFAULT_PARAMS.rr_local_median_beats == 5
     assert DEFAULT_PARAMS.rr_correction_threshold_ms == 200
     assert DEFAULT_PARAMS.rr_corrected_share_limit == 0.05
     assert (DEFAULT_PARAMS.fixed_window_start.hour, DEFAULT_PARAMS.fixed_window_end.hour) == (2, 6)
     assert DEFAULT_PARAMS.sleep_min_duration_s == 1200
+    assert DEFAULT_PARAMS.sleep_merge_gap_s == 3600
     assert DEFAULT_PARAMS.wake_cutoff_hour == 14

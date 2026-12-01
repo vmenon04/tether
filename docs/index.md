@@ -24,19 +24,19 @@ Every method is a published one or comes from the reference projects, and none i
 
 ### Sleep window
 
-Taken from the band's own per-second state: smoothed over 5 minutes, gaps of up to 10 minutes bridged, periods under 20 minutes dropped (the reference project's rule[^wearable50]). A night's main sleep is the longest period ending before 14:00 local time.
+Taken from the band's own per-second state, smoothed over 5 minutes, with periods under 20 minutes dropped (the reference project's rule[^wearable50]). Stretches of sleep less than 60 minutes apart are joined into one period, as GGIR does for its sleep period time window,[^vanhees] so waking in the night, getting up included, counts as wake after sleep onset rather than the end of the night. A night's main sleep is the longest period ending before 14:00 local time. The night's measures are taken from the seconds the band records as asleep inside that period, never from the wake bouts; only the fixed 02:00 to 06:00 HRV window below ignores sleep detection.
 
 ### Heart rate variability (RMSSD)
 
 RMSSD is the root mean square of successive differences between R-R intervals, as defined by the 1996 Task Force standards.[^taskforce] Intervals outside 300 to 2000 ms end a run. Artifacts are corrected with a threshold filter in the style of Kubios HRV:[^kubios] each interval is compared with the median of the intervals around it, and one that differs by more than 200 ms is replaced by cubic interpolation. The 200 ms setting is the one that agreed best with ECG for WHOOP during sleep in an independent validation.[^bellenger] A night with more than 5% corrected intervals is flagged as poor quality.
 
-RMSSD is reported over the whole sleep window, over a fixed 02:00 to 06:00 window that does not depend on sleep detection, and as the median of 5-minute segments, the standard short-term recording length.[^taskforce] Experiments analyse its natural logarithm, as is usual for day-to-day HRV monitoring,[^plews] so effects read as percent changes.
+RMSSD is reported over the night's sleep, over a fixed 02:00 to 06:00 window that does not depend on sleep detection, and as the median of 5-minute segments, the standard short-term recording length.[^taskforce] Experiments analyse its natural logarithm, as is usual for day-to-day HRV monitoring,[^plews] so effects read as percent changes.
 
 The band records beat-to-beat intervals for most beats during sleep and for few while awake, so HRV here is a sleep-time measure only.
 
 ### Resting heart rate
 
-The median heart rate over the sleep window, and the lowest mean of its 5-minute segments.
+The median heart rate while asleep, and the lowest mean of its 5-minute segments.
 
 ### Respiratory rate
 
@@ -44,7 +44,7 @@ Breathing makes heart rate rise and fall (respiratory sinus arrhythmia), so brea
 
 ### Blood oxygen and skin temperature
 
-Skin temperature is the band's own reading, averaged over the sleep window. The blood-oxygen field is reported by one reverse-engineering project and doubted by another,[^wearable50][^noop] so it is shown as unconfirmed.
+Skin temperature is the band's own reading, averaged over the night's sleep. The blood-oxygen field is reported by one reverse-engineering project and doubted by another,[^wearable50][^noop] so it is shown as unconfirmed.
 
 ### All-day data and wear time
 
@@ -90,4 +90,5 @@ The code is open source under the MIT licence: [github.com/vmenon04/vhoop](https
 [^hollis]: Hollis S, Campbell F. What is meant by intention to treat analysis? Survey of published randomised controlled trials. *BMJ* 1999;319:670–674.
 [^edgington]: Edgington ES, Onghena P. *Randomization Tests*, 4th ed. Chapman & Hall/CRC, 2007.
 [^mackinnon]: MacKinnon JG, White H. Some heteroskedasticity-consistent covariance matrix estimators with improved finite sample properties. *Journal of Econometrics* 1985;29(3):305–325.
+[^vanhees]: van Hees VT, Sabia S, Jones SE, et al. Estimating sleep parameters using an accelerometer without sleep diary. *Scientific Reports* 2018;8:12975. [doi:10.1038/s41598-018-31266-z](https://doi.org/10.1038/s41598-018-31266-z)
 [^long]: Long JS, Ervin LH. Using heteroscedasticity consistent standard errors in the linear regression model. *The American Statistician* 2000;54(3):217–224.
