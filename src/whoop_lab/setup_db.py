@@ -32,6 +32,7 @@ GRAFANA_READABLE = (
     "experiments",
     "experiment_results",
     "ble_nights",
+    "metric_values",
     "ble_minutes",
     "ble_wear_periods",
     "ble_wear_days",

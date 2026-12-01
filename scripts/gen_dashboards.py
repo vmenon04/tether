@@ -11,6 +11,7 @@ from typing import Any
 
 from whoop_lab.ble.metrics import METRICS_VERSION
 from whoop_lab.ble.minutes import MINUTES_VERSION
+from whoop_lab.registry import METRICS
 
 DS = {"type": "postgres", "uid": "whoop-pg"}
 OUT = Path(__file__).resolve().parent.parent / "grafana" / "dashboards"
@@ -414,17 +415,46 @@ CYCLE_CHECK = (
 )
 
 
-def both(whoop_column: str, band_column: str) -> str:
-    """The band's value and WHOOP's for each wake date, as two series (band first)."""
+def values_of(key: str) -> str:
+    """A registered metric's rows under the current version (see `registry`)."""
+    assert key in METRICS, key
+    return f"metric_values WHERE metric = '{key}' AND version = '{METRICS_VERSION}'"
+
+
+def last_value(key: str) -> str:
+    return f"SELECT value FROM {values_of(key)} ORDER BY day DESC LIMIT 1"
+
+
+def both(key: str) -> str:
+    """The band's value of a registered metric and WHOOP's counterpart for each wake
+    date, as two series (band first)."""
+    whoop = METRICS[key].whoop
+    assert whoop is not None, key
     return (
-        f"SELECT wake_date::timestamp AS time, 'Band ({METRICS_VERSION})' AS metric, "
-        f"{band_column} AS value "
-        f"FROM {BAND} AND $__timeFilter(wake_date::timestamp) AND {band_column} IS NOT NULL "
+        f"SELECT day::timestamp AS time, 'Band ({METRICS_VERSION})' AS metric, value "
+        f"FROM {values_of(key)} AND $__timeFilter(day::timestamp) "
         "UNION ALL "
-        f"SELECT {WAKE}, 'WHOOP', {whoop_column} "
+        f"SELECT {WAKE}, 'WHOOP', {whoop} "
         f"FROM daily_outcomes WHERE outcome_scored AND $__timeFilter({WAKE}) "
-        f"AND {whoop_column} IS NOT NULL "
+        f"AND {whoop} IS NOT NULL "
         "ORDER BY 1"
+    )
+
+
+def night_table(keys: list[str]) -> str:
+    """One row per night: its sleep period and the given metrics side by side."""
+    columns = ", ".join(
+        f"round((max(v.value) FILTER (WHERE v.metric = '{k}'))::numeric, "
+        f"{METRICS[k].decimals}) AS {k}"
+        for k in keys
+    )
+    return (
+        f"SELECT n.wake_date, n.sleep_start, n.sleep_end, {columns}, n.decoder_version, "
+        "n.computed_at FROM ble_nights n LEFT JOIN metric_values v "
+        "ON v.day = n.wake_date AND v.version = n.metrics_version "
+        f"WHERE n.metrics_version = '{METRICS_VERSION}' "
+        "GROUP BY n.wake_date, n.sleep_start, n.sleep_end, n.decoder_version, n.computed_at "
+        "ORDER BY n.wake_date DESC LIMIT 30"
     )
 
 
@@ -449,8 +479,6 @@ WORKOUTS = annotation(
 )
 TEXT = [(None, "text")]
 
-LAST_NIGHT = f"FROM {BAND} ORDER BY wake_date DESC LIMIT 1"
-BAND_SLEEP_HOURS = "extract(epoch FROM sleep_end - sleep_start) / 3600"
 
 # The home page. The band is the primary source: its records are ours to keep. WHOOP's
 # values appear beside it while the subscription lasts, and WHOOP-only scores have
@@ -465,25 +493,25 @@ HOME = dashboard(
                 [
                     stat(
                         "HRV last night (ms)",
-                        f"SELECT rmssd_sleep_ms {LAST_NIGHT}",
+                        last_value("rmssd_sleep_ms"),
                         unit="ms",
                         steps=TEXT,
                     ),
                     stat(
                         "Resting heart rate last night",
-                        f"SELECT resting_hr_median {LAST_NIGHT}",
+                        last_value("resting_hr_median"),
                         steps=TEXT,
                     ),
                     stat(
-                        "Sleep period last night (h)",
-                        f"SELECT {BAND_SLEEP_HOURS} {LAST_NIGHT}",
+                        "Sleep last night (h)",
+                        last_value("asleep_hours"),
                         unit="h",
                         steps=TEXT,
                         decimals=1,
                     ),
                     stat(
                         "Respiratory rate last night",
-                        f"SELECT respiratory_rate {LAST_NIGHT}",
+                        last_value("respiratory_rate"),
                         steps=TEXT,
                         decimals=1,
                     ),
@@ -559,12 +587,12 @@ HOME = dashboard(
                 [
                     series(
                         "HRV (ms). WHOOP defines it differently: compare trends, not values",
-                        both("hrv_rmssd_milli", "rmssd_sleep_ms"),
+                        both("rmssd_sleep_ms"),
                         unit="ms",
                     ),
                     series(
-                        "Resting heart rate (bpm); band: median over the sleep period",
-                        both("resting_heart_rate", "resting_hr_median"),
+                        "Resting heart rate (bpm); band: median while asleep",
+                        both("resting_hr_median"),
                     ),
                 ],
             ),
@@ -572,13 +600,13 @@ HOME = dashboard(
                 8,
                 [
                     series(
-                        "Sleep (hours): band sleep period; WHOOP time asleep",
-                        both("asleep_minutes / 60.0", BAND_SLEEP_HOURS),
+                        "Sleep (hours asleep)",
+                        both("asleep_hours"),
                         unit="h",
                     ),
                     series(
                         "Respiratory rate (breaths per minute)",
-                        both("respiratory_rate", "respiratory_rate"),
+                        both("respiratory_rate"),
                     ),
                 ],
             ),
@@ -606,11 +634,11 @@ HOME = dashboard(
                 [
                     series(
                         "Skin temperature overnight (C)",
-                        both("skin_temp_celsius", "skin_temp_mean_c"),
+                        both("skin_temp_mean_c"),
                     ),
                     series(
                         "Blood oxygen (%); the band field is disputed between sources",
-                        both("spo2_percentage", "spo2_mean"),
+                        both("spo2_mean"),
                     ),
                 ],
             ),
@@ -656,7 +684,7 @@ BAND_QUALITY_ROWS: list[tuple[int, list[Panel]]] = [
             ),
             stat(
                 "Beats corrected, last band night (over 5% = poor)",
-                f"SELECT rr_corrected_share FROM {BAND} ORDER BY wake_date DESC LIMIT 1",
+                last_value("rr_corrected_share"),
                 unit="percentunit",
                 steps=[(None, "green"), (0.05, "red")],
             ),
@@ -706,8 +734,9 @@ BAND_QUALITY_ROWS: list[tuple[int, list[Panel]]] = [
             ),
             series(
                 "Beats corrected per night (over 5% = poor HRV quality)",
-                f"SELECT wake_date::timestamp AS time, rr_corrected_share AS corrected "
-                f"FROM {BAND} AND $__timeFilter(wake_date::timestamp) ORDER BY 1",
+                "SELECT day::timestamp AS time, value AS corrected "
+                f"FROM {values_of('rr_corrected_share')} AND $__timeFilter(day::timestamp) "
+                "ORDER BY 1",
                 bars=True,
                 unit="percentunit",
             ),
@@ -745,16 +774,21 @@ BAND_QUALITY_ROWS: list[tuple[int, list[Panel]]] = [
         [
             table(
                 "Band nights",
-                "SELECT wake_date, sleep_start, sleep_end, "
-                "round(rr_coverage::numeric, 3) AS rr_coverage, "
-                "round(rr_corrected_share::numeric, 3) AS corrected, rr_quality_ok, "
-                "round(rmssd_sleep_ms::numeric, 1) AS rmssd_sleep, "
-                "round(rmssd_fixed_ms::numeric, 1) AS rmssd_02_06, "
-                "round(resting_hr_median::numeric, 1) AS resting_hr, "
-                "round(respiratory_rate::numeric, 1) AS resp_rate, respiratory_windows, "
-                "round(spo2_mean::numeric, 1) AS spo2, "
-                "round(skin_temp_mean_c::numeric, 2) AS skin_temp, decoder_version, computed_at "
-                f"FROM {BAND} ORDER BY wake_date DESC LIMIT 30",
+                night_table(
+                    [
+                        "asleep_hours",
+                        "rr_coverage",
+                        "rr_corrected_share",
+                        "rr_quality_ok",
+                        "rmssd_sleep_ms",
+                        "rmssd_fixed_ms",
+                        "resting_hr_median",
+                        "respiratory_rate",
+                        "respiratory_windows",
+                        "spo2_mean",
+                        "skin_temp_mean_c",
+                    ]
+                ),
             )
         ],
     ),

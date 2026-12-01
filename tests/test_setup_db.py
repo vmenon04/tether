@@ -50,6 +50,7 @@ async def test_grafana_role_reads_analysis_data_but_not_secrets(
                 "SELECT local_date, arm, complied, note FROM assignments",
                 "SELECT count(*) FROM experiment_results",
                 "SELECT count(*) FROM ble_nights",
+                "SELECT metric, value FROM metric_values",
                 "SELECT event_name, payload FROM ble_events",
                 "SELECT count(*) FROM ble_wear_days",
                 "SELECT count(*) FROM ble_wear_periods",
@@ -70,6 +71,7 @@ async def test_grafana_role_reads_analysis_data_but_not_secrets(
             "INSERT INTO daily_tags (local_date, key, value) VALUES ('2026-01-01', 'a', 'b')",
             "DELETE FROM cycles",
             "DELETE FROM ble_nights",
+            "DELETE FROM metric_values",
             "UPDATE app_config SET local_timezone = 'UTC'",
         ):
             async with engine.connect() as conn:
