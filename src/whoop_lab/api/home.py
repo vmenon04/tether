@@ -200,8 +200,8 @@ async def build_home(
         ),
         Ring(
             "Activity",
-            f"{active_total:.0f} min" if known_active else "—",
-            f"of {WEEKLY_ACTIVE_MINUTES} this week"
+            f"{active_total:.0f}" if known_active else "—",
+            f"of {WEEKLY_ACTIVE_MINUTES} min this week"
             + (f" ({known_active} of 7 days recorded)" if 0 < known_active < 7 else ""),
             min(active_total / WEEKLY_ACTIVE_MINUTES, 1.0),
             tone(active_total if known_active else None, WEEKLY_ACTIVE_MINUTES, 75),
@@ -285,9 +285,10 @@ async def build_home(
 
 
 def ring_svg(ring: Ring) -> dict[str, Any]:
-    """Geometry for a ring of radius 42: the filled length of its circumference."""
-    circumference = 2 * math.pi * 42
+    """Geometry for a ring of radius 44: its circumference and how much of it stays
+    empty (the dash offset the fill animates to)."""
+    circumference = 2 * math.pi * 44
     return {
         "circumference": f"{circumference:.1f}",
-        "filled": f"{circumference * ring.fraction:.1f}",
+        "offset": f"{circumference * (1 - ring.fraction):.1f}",
     }
