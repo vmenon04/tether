@@ -61,3 +61,12 @@ def test_the_methods_page_lists_every_metric() -> None:
     table = page.split("<!-- metrics:start -->")[1].split("<!-- metrics:end -->")[0]
     rows = [line.split("|")[1].strip() for line in table.strip().splitlines()[2:]]
     assert rows == [m.label for m in ALL]
+
+
+def test_the_comparison_page_lists_every_compared_metric() -> None:
+    """docs/whoop-comparison.md's statistics come from scripts/compare_with_whoop.py
+    --comparison-page; rerun it after changing a metric."""
+    page = (Path(__file__).parent.parent / "docs" / "whoop-comparison.md").read_text()
+    table = page.split("<!-- comparison:start -->")[1].split("<!-- comparison:end -->")[0]
+    rows = [line.split("|")[1].strip() for line in table.strip().splitlines()[2:]]
+    assert rows == [m.label for m in ALL if m.whoop is not None]

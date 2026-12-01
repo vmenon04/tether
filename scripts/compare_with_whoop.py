@@ -8,7 +8,8 @@ WHOOP is the yardstick, not the target: report disagreement, never tune to remov
     uv run python scripts/compare_with_whoop.py captures whoop.csv --update-docs docs/index.md
 
 --update-docs rewrites the metrics table on the methods page (between its markers) from
-the registry, with these agreement figures.
+the registry, with these agreement figures. --comparison-page does the same for the
+statistics block of docs/whoop-comparison.md.
 
 whoop.csv is that query's result as CSV (with a header), exported from the server. It
 is personal data: keep it out of the repository, like the captures.
@@ -52,6 +53,7 @@ def export_query() -> str:
 
 
 START, END = "<!-- metrics:start -->", "<!-- metrics:end -->"
+STATS_START, STATS_END = "<!-- comparison:start -->", "<!-- comparison:end -->"
 STATUS = {
     "validated": "published, validated against a reference",
     "published": "published",
@@ -65,12 +67,55 @@ def figures(pairs: list[tuple[float, float]]) -> dict[str, float] | None:
     if len(pairs) < 3:
         return None
     diffs = [b - w for b, w in pairs]
+    sd = statistics.stdev(diffs)
+    moves = [
+        (pairs[i + 1][0] - pairs[i][0], pairs[i + 1][1] - pairs[i][1])
+        for i in range(len(pairs) - 1)
+        if pairs[i + 1][1] != pairs[i][1]
+    ]
     return {
         "n": len(pairs),
         "typical": statistics.fmean(map(abs, diffs)),
         "bias": statistics.fmean(diffs),
+        "low": statistics.fmean(diffs) - 1.96 * sd,
+        "high": statistics.fmean(diffs) + 1.96 * sd,
         "r": statistics.correlation([b for b, _ in pairs], [w for _, w in pairs]),
+        "same": sum((b > 0) == (w > 0) for b, w in moves),
+        "moves": len(moves),
     }
+
+
+def comparison_table(found: dict[str, dict[str, float] | None]) -> str:
+    """Summary statistics only: no night's own values."""
+    rows = [
+        "| Metric | Nights | Average difference | 95% of differences within | Correlation "
+        "| Same direction night to night |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for metric in COMPARED:
+        f = found.get(metric.key)
+        if not f:
+            rows.append(f"| {metric.label} | too few | | | | |")
+            continue
+        d = metric.decimals
+        unit = f" {metric.unit}"
+        offset = (
+            (f"{f['bias']:+.{d}f}{unit}", f"{f['low']:+.{d}f} to {f['high']:+.{d}f}{unit}")
+            if metric.same_scale
+            else ("different scale", "different scale")
+        )
+        rows.append(
+            f"| {metric.label} | {int(f['n'])} | {offset[0]} | {offset[1]} | {f['r']:.2f} | "
+            f"{int(f['same'])} of {int(f['moves'])} |"
+        )
+    return "\n".join(rows)
+
+
+def replace_block(path: Path, start: str, end: str, body: str) -> None:
+    text = path.read_text()
+    before, rest = text.split(start, 1)
+    _, after = rest.split(end, 1)
+    path.write_text(f"{before}{start}\n{body}\n{end}{after}")
 
 
 def metrics_table(found: dict[str, dict[str, float] | None]) -> str:
@@ -100,10 +145,7 @@ def metrics_table(found: dict[str, dict[str, float] | None]) -> str:
 
 
 def update_docs(path: Path, found: dict[str, dict[str, float] | None]) -> None:
-    text = path.read_text()
-    before, rest = text.split(START, 1)
-    _, after = rest.split(END, 1)
-    path.write_text(f"{before}{START}\n{metrics_table(found)}\n{END}{after}")
+    replace_block(path, START, END, metrics_table(found))
 
 
 def ours_value(metric: Metric, night: object, exported: dict[str, str]) -> float | None:
@@ -142,6 +184,7 @@ def main() -> int:
     parser.add_argument("--timezone", default="America/New_York")
     parser.add_argument("--print-query", action="store_true")
     parser.add_argument("--update-docs", type=Path, metavar="PAGE")
+    parser.add_argument("--comparison-page", type=Path, metavar="PAGE")
     args = parser.parse_args()
     if args.print_query:
         print(export_query())
@@ -170,6 +213,9 @@ def main() -> int:
     if args.update_docs:
         update_docs(args.update_docs, found)
         print(f"updated the metrics table in {args.update_docs}")
+    if args.comparison_page:
+        replace_block(args.comparison_page, STATS_START, STATS_END, comparison_table(found))
+        print(f"updated the statistics in {args.comparison_page}")
     return 0
 
 

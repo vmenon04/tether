@@ -2,7 +2,7 @@
 
 vhoop is a personal, self-hosted archive of one person's wearable data, and a small laboratory for testing everyday habits on themselves with randomized experiments. This page explains the technology and the exact methods, with their sources. It shows no data.
 
-The rest of the documentation covers running it yourself: [getting started](../README.md), [experiments](experiments.md), [band data](band.md) and [architecture](architecture.md).
+How closely each metric agrees with WHOOP's is on [compared with WHOOP](whoop-comparison.md). The rest of the documentation covers running it yourself: [getting started](../README.md), [experiments](experiments.md), [band data](band.md) and [architecture](architecture.md).
 
 > Independent project, not affiliated with or endorsed by WHOOP. Self-experimentation on everyday habits, not medical advice.
 
