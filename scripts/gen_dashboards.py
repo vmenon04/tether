@@ -11,7 +11,7 @@ from typing import Any
 
 from whoop_lab.ble.metrics import METRICS_VERSION
 from whoop_lab.ble.minutes import MINUTES_VERSION
-from whoop_lab.registry import METRICS, NIGHTLY
+from whoop_lab.registry import ALL, METRICS
 
 DS = {"type": "postgres", "uid": "whoop-pg"}
 OUT = Path(__file__).resolve().parent.parent / "grafana" / "dashboards"
@@ -418,7 +418,7 @@ CYCLE_CHECK = (
 def values_of(key: str) -> str:
     """A registered metric's rows under the current version (see `registry`)."""
     assert key in METRICS, key
-    return f"metric_values WHERE metric = '{key}' AND version = '{METRICS_VERSION}'"
+    return f"all_metric_values WHERE metric = '{key}' AND version = '{METRICS_VERSION}'"
 
 
 def last_value(key: str) -> str:
@@ -498,20 +498,20 @@ HOME = dashboard(
                         steps=TEXT,
                     ),
                     stat(
-                        "Resting heart rate last night",
-                        last_value("resting_hr_median"),
+                        "Recovery this morning (z vs your 7-night HRV)",
+                        last_value("recovery"),
+                        steps=[(None, "red"), (-1, "orange"), (0, "green")],
+                        decimals=1,
+                    ),
+                    stat(
+                        "Strain, last full day (TRIMP)",
+                        last_value("strain"),
                         steps=TEXT,
                     ),
                     stat(
                         "Sleep last night (h)",
                         last_value("asleep_hours"),
                         unit="h",
-                        steps=TEXT,
-                        decimals=1,
-                    ),
-                    stat(
-                        "Respiratory rate last night",
-                        last_value("respiratory_rate"),
                         steps=TEXT,
                         decimals=1,
                     ),
@@ -579,6 +579,19 @@ HOME = dashboard(
                             "AND $__timeFilter(minute) ORDER BY 1",
                             **GAPS,
                         )
+                    ),
+                ],
+            ),
+            (
+                8,
+                [
+                    series(
+                        "Recovery (z vs 7-night HRV baseline) beside WHOOP's Recovery (%)",
+                        both("recovery"),
+                    ),
+                    series(
+                        "Strain (TRIMP) beside WHOOP's Strain (0-21)",
+                        both("strain"),
                     ),
                 ],
             ),
@@ -817,13 +830,26 @@ def metric_panel(key: str) -> Panel:
 
 # Every registered metric, headlines first, two to a row: the details live here so the
 # home page can stay short. Generated from the registry; nothing to add by hand.
-ORDERED = [m.key for m in NIGHTLY if m.tier == "headline"] + [
-    m.key for m in NIGHTLY if m.tier == "detail"
-]
+ORDERED = [m.key for m in ALL]
+HR_MAX_ROW: tuple[int, list[Panel]] = (
+    4,
+    [
+        stat("Maximum heart rate in use (bpm)", "SELECT used FROM hr_max", steps=TEXT),
+        stat("Estimate from age (bpm)", "SELECT estimate FROM hr_max", steps=TEXT),
+        stat(
+            "Highest clean full minute recorded (bpm); raises the maximum if higher",
+            "SELECT observed FROM hr_max",
+            steps=TEXT,
+        ),
+    ],
+)
 ALL_METRICS = dashboard(
     "whoop-all-metrics",
     "All metrics",
-    layout([(8, [metric_panel(k) for k in ORDERED[i : i + 2]]) for i in range(0, len(ORDERED), 2)]),
+    layout(
+        [HR_MAX_ROW]
+        + [(8, [metric_panel(k) for k in ORDERED[i : i + 2]]) for i in range(0, len(ORDERED), 2)]
+    ),
     days=30,
 )
 

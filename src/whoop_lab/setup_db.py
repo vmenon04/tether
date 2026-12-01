@@ -33,6 +33,9 @@ GRAFANA_READABLE = (
     "experiment_results",
     "ble_nights",
     "metric_values",
+    "hr_max",
+    "derived_metric_values",
+    "all_metric_values",
     "ble_minutes",
     "ble_wear_periods",
     "ble_wear_days",
@@ -79,15 +82,23 @@ GRAFANA_EVENT_COLUMNS = (
 
 
 async def apply_app_config(session_factory: SessionFactory, settings: Settings) -> None:
-    """Copy LOCAL_TIMEZONE into app_config, where the daily_outcomes view reads it."""
+    """Copy LOCAL_TIMEZONE and HR_MAX_ESTIMATE into app_config, where views read them."""
     async with session_factory() as session, session.begin():
         current = await session.get(AppConfig, 1)
-        if current is not None and current.local_timezone == settings.local_timezone:
+        if (
+            current is not None
+            and current.local_timezone == settings.local_timezone
+            and current.hr_max_estimate == settings.hr_max_estimate
+        ):
             return
         running = await session.scalar(
             text("SELECT name FROM experiments WHERE status = 'active' LIMIT 1")
         )
-        if current is not None and running is not None:
+        if (
+            current is not None
+            and current.local_timezone != settings.local_timezone
+            and running is not None
+        ):
             # Experiment days are local calendar dates. Moving the zone mid-experiment
             # would silently remap which morning belongs to which assigned day.
             raise RuntimeError(
@@ -95,13 +106,20 @@ async def apply_app_config(session_factory: SessionFactory, settings: Settings) 
                 f"{settings.local_timezone} while experiment {running!r} is running. "
                 "Set it back, or wait until the experiment has completed."
             )
-        values = {"local_timezone": settings.local_timezone}
+        values = {
+            "local_timezone": settings.local_timezone,
+            "hr_max_estimate": settings.hr_max_estimate,
+        }
         await session.execute(
             insert(AppConfig)
             .values(id=1, **values)
             .on_conflict_do_update(index_elements=["id"], set_=values)
         )
-    log.info("setup: app_config.local_timezone = %s", settings.local_timezone)
+    log.info(
+        "setup: app_config.local_timezone = %s, hr_max_estimate = %s",
+        settings.local_timezone,
+        settings.hr_max_estimate,
+    )
 
 
 async def _scalar(conn: AsyncConnection, sql: str, **params: object) -> object:

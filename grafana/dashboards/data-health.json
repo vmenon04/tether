@@ -540,7 +540,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT value FROM metric_values WHERE metric = 'rr_corrected_share' AND version = 'ble-nightly-3' ORDER BY day DESC LIMIT 1",
+          "rawSql": "SELECT value FROM all_metric_values WHERE metric = 'rr_corrected_share' AND version = 'ble-nightly-3' ORDER BY day DESC LIMIT 1",
           "format": "table",
           "rawQuery": true,
           "refId": "A"
@@ -863,7 +863,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, value AS corrected FROM metric_values WHERE metric = 'rr_corrected_share' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, value AS corrected FROM all_metric_values WHERE metric = 'rr_corrected_share' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"

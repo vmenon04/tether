@@ -25,9 +25,11 @@ Every metric at a glance, generated from the code's registry. Only headline metr
 <!-- metrics:start -->
 | Metric | Unit | Shown | Method | Status | Against WHOOP |
 | --- | --- | --- | --- | --- | --- |
+| Recovery | z | headline | Last night's ln RMSSD against the previous 7 nights (at least 5), as a z-score: the rolling-baseline approach of HRV-guided monitoring (Plews et al. 2013) | published | not compared yet |
+| Strain | TRIMP | headline | Edwards's TRIMP (Edwards 1993) from one wake-up to the next: minutes at 50-100% of maximum heart rate (the hr_max view), weighted 1 to 5 by zone | published | not compared yet |
 | Sleep | h | headline | Seconds asleep in the sleep period: GGIR's HDCZA and sustained inactivity (van Hees et al. 2018, 2015) | published, validated against a reference | typical difference 0.4, average -0.4, r 0.94 (18 nights) |
 | HRV | ms | headline | RMSSD over the seconds asleep (Task Force 1996), Kubios-style correction validated for WHOOP against ECG (Bellenger et al. 2021) | published, validated against a reference | typical difference 10.0, average -5.6, r 0.96 (18 nights) |
-| Resting heart rate | bpm | headline | Median heart rate over the seconds asleep | a definition (no standard method) | typical difference 0.8, average +0.1, r 0.94 (18 nights) |
+| Resting heart rate | bpm | detail | Median heart rate over the seconds asleep | a definition (no standard method) | typical difference 0.8, average +0.1, r 0.94 (18 nights) |
 | Respiratory rate | /min | detail | Count-adv (Schafer & Kratky 2008) on RRest's beat-interval signal (Charlton et al.) | published | typical difference 1.6, average -1.6, r 0.89 (18 nights) |
 | Skin temperature | C | detail | The band's reading, averaged over the seconds asleep | the band's own reading | typical difference 0.22, average -0.17, r 0.89 (18 nights) |
 | Blood oxygen | % | detail | The band's reading (layout 18 byte 82), averaged over its measurement windows | the band's own reading | typical difference 0.2, average +0.0, r 0.98 (18 nights) |
@@ -74,6 +76,13 @@ On 18 nights it read a steady 1.6 breaths a minute below WHOOP's figure (limits 
 ### Blood oxygen and skin temperature
 
 Skin temperature is the band's own reading, averaged over the seconds asleep. The blood-oxygen field is reported by one reverse-engineering project and doubted by another,[^wearable50][^noop] so it is shown as unconfirmed.
+
+### Recovery and Strain
+
+These carry WHOOP's names so the two can be compared, but they are not WHOOP's formulas, which are unpublished.
+
+- **Recovery** is last night's HRV (the natural log of RMSSD) compared with your own previous 7 nights, as a z-score: 0 is usual, −1 is one standard deviation below your baseline. Comparing each day's HRV with a rolling personal baseline is the approach of HRV-guided training.[^plews] It needs at least 5 of the 7 nights.
+- **Strain** is Edwards's training impulse (TRIMP)[^edwards] from one wake-up to the next: each minute at 50–60%, 60–70%, 70–80%, 80–90% or 90–100% of maximum heart rate scores 1 to 5. The maximum heart rate is the higher of an estimate from age, 208 − 0.7 × age,[^tanaka] and the highest full-minute average the band has recorded (minutes with at least 55 seconds of readings, so brief spikes never raise it). Only days the band recorded for at least 95% of are scored.
 
 ### All-day data and wear time
 
@@ -123,4 +132,6 @@ The code is open source under the MIT licence: [github.com/vmenon04/vhoop](https
 [^vanhees2018]: van Hees VT, Sabia S, Jones SE, et al. Estimating sleep parameters using an accelerometer without sleep diary. *Scientific Reports* 2018;8:12975. [doi:10.1038/s41598-018-31266-z](https://doi.org/10.1038/s41598-018-31266-z)
 [^vanhees2015]: van Hees VT, Sabia S, Anderson KN, et al. A novel, open access method to assess sleep duration using a wrist-worn accelerometer. *PLoS One* 2015;10(11):e0142533. [doi:10.1371/journal.pone.0142533](https://doi.org/10.1371/journal.pone.0142533)
 [^children]: Validation of actigraphy sleep metrics in children aged 8 to 16 years: considerations for device type, placement and algorithms. *International Journal of Behavioral Nutrition and Physical Activity* 2024;21. [doi:10.1186/s12966-024-01590-x](https://doi.org/10.1186/s12966-024-01590-x)
+[^edwards]: Edwards S. *The Heart Rate Monitor Book*. Sacramento: Fleet Feet Press, 1993.
+[^tanaka]: Tanaka H, Monahan KD, Seals DR. Age-predicted maximal heart rate revisited. *Journal of the American College of Cardiology* 2001;37(1):153–156. [doi:10.1016/S0735-1097(00)01054-8](https://doi.org/10.1016/S0735-1097(00)01054-8)
 [^long]: Long JS, Ervin LH. Using heteroscedasticity consistent standard errors in the linear regression model. *The American Statistician* 2000;54(3):217–224.

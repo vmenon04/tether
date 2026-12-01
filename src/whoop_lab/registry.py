@@ -7,7 +7,9 @@ metric and version (a night's day is its wake date); adding a metric means addin
 entry here, not a column.
 
 Nightly metrics come from `ble.metrics.NightMetrics`; their version is that module's
-`METRICS_VERSION`, so every value says which definition produced it.
+`METRICS_VERSION`, so every value says which definition produced it. Derived metrics
+(Recovery, Strain) are computed in the database from stored values, by the
+`derived_metric_values` view (migration 0011); `all_metric_values` holds both kinds.
 """
 
 from __future__ import annotations
@@ -37,7 +39,9 @@ class Metric:
     status: Status
     tier: Tier
     method: str  # one line: the method and its source
-    nightly: Callable[[NightMetrics], float | None]
+    # How a night's value is computed; None for a derived metric, which the
+    # derived_metric_values view computes from stored values instead.
+    nightly: Callable[[NightMetrics], float | None] | None
     # WHOOP's counterpart, as an expression over the daily_outcomes view, if any.
     whoop: str | None = None
     decimals: int = 1
@@ -46,6 +50,35 @@ class Metric:
 def _bool(value: bool | None) -> float | None:
     return None if value is None else float(value)
 
+
+DERIVED: tuple[Metric, ...] = (
+    Metric(
+        "recovery",
+        "Recovery",
+        "z",
+        "published",
+        "headline",
+        "Last night's ln RMSSD against the previous 7 nights (at least 5), as a z-score: "
+        "the rolling-baseline approach of HRV-guided monitoring (Plews et al. 2013)",
+        None,
+        whoop="recovery_score",
+        decimals=2,
+    ),
+    Metric(
+        "strain",
+        "Strain",
+        "TRIMP",
+        "published",
+        "headline",
+        "Edwards's TRIMP (Edwards 1993) from one wake-up to the next: minutes at 50-100% "
+        "of maximum heart rate (the hr_max view), weighted 1 to 5 by zone",
+        None,
+        # WHOOP's strain for the day this wake-up starts (the next local date's cycle).
+        whoop="(SELECT d.day_strain FROM daily_outcomes d "
+        "WHERE d.local_date = daily_outcomes.local_date + 1)",
+        decimals=0,
+    ),
+)
 
 NIGHTLY: tuple[Metric, ...] = (
     Metric(
@@ -75,7 +108,7 @@ NIGHTLY: tuple[Metric, ...] = (
         "Resting heart rate",
         "bpm",
         "definition",
-        "headline",
+        "detail",
         "Median heart rate over the seconds asleep",
         lambda n: n.resting_hr_median,
         whoop="resting_heart_rate",
@@ -200,4 +233,6 @@ NIGHTLY: tuple[Metric, ...] = (
     ),
 )
 
-METRICS: dict[str, Metric] = {metric.key: metric for metric in NIGHTLY}
+# Headlines first, then details, in declaration order: the order of every listing.
+ALL: tuple[Metric, ...] = tuple(sorted((*DERIVED, *NIGHTLY), key=lambda m: m.tier != "headline"))
+METRICS: dict[str, Metric] = {metric.key: metric for metric in ALL}

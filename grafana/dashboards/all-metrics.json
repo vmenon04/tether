@@ -20,6 +20,265 @@
   },
   "panels": [
     {
+      "type": "stat",
+      "title": "Maximum heart rate in use (bpm)",
+      "datasource": {
+        "type": "postgres",
+        "uid": "whoop-pg"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "whoop-pg"
+          },
+          "rawSql": "SELECT used FROM hr_max",
+          "format": "table",
+          "rawQuery": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "none",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "text"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 1,
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Estimate from age (bpm)",
+      "datasource": {
+        "type": "postgres",
+        "uid": "whoop-pg"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "whoop-pg"
+          },
+          "rawSql": "SELECT estimate FROM hr_max",
+          "format": "table",
+          "rawQuery": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "none",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "text"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 2,
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 8,
+        "y": 0
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Highest clean full minute recorded (bpm); raises the maximum if higher",
+      "datasource": {
+        "type": "postgres",
+        "uid": "whoop-pg"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "whoop-pg"
+          },
+          "rawSql": "SELECT observed FROM hr_max",
+          "format": "table",
+          "rawQuery": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "none",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "text"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 3,
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 16,
+        "y": 0
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Recovery (z)",
+      "datasource": {
+        "type": "postgres",
+        "uid": "whoop-pg"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "whoop-pg"
+          },
+          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'recovery' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', recovery_score FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND recovery_score IS NOT NULL ORDER BY 1",
+          "format": "time_series",
+          "rawQuery": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "description": "Last night's ln RMSSD against the previous 7 nights (at least 5), as a z-score: the rolling-baseline approach of HRV-guided monitoring (Plews et al. 2013). Method: published.",
+      "id": 4,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 4
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Strain (TRIMP)",
+      "datasource": {
+        "type": "postgres",
+        "uid": "whoop-pg"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "whoop-pg"
+          },
+          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'strain' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', (SELECT d.day_strain FROM daily_outcomes d WHERE d.local_date = daily_outcomes.local_date + 1) FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND (SELECT d.day_strain FROM daily_outcomes d WHERE d.local_date = daily_outcomes.local_date + 1) IS NOT NULL ORDER BY 1",
+          "format": "time_series",
+          "rawQuery": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "description": "Edwards's TRIMP (Edwards 1993) from one wake-up to the next: minutes at 50-100% of maximum heart rate (the hr_max view), weighted 1 to 5 by zone. Method: published.",
+      "id": 5,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 4
+      }
+    },
+    {
       "type": "timeseries",
       "title": "Sleep (h)",
       "datasource": {
@@ -32,7 +291,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM metric_values WHERE metric = 'asleep_hours' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', asleep_minutes / 60.0 FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND asleep_minutes / 60.0 IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'asleep_hours' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', asleep_minutes / 60.0 FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND asleep_minutes / 60.0 IS NOT NULL ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -58,12 +317,12 @@
         }
       },
       "description": "Seconds asleep in the sleep period: GGIR's HDCZA and sustained inactivity (van Hees et al. 2018, 2015). Method: validated.",
-      "id": 1,
+      "id": 6,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 0
+        "y": 12
       }
     },
     {
@@ -79,7 +338,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM metric_values WHERE metric = 'rmssd_sleep_ms' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', hrv_rmssd_milli FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND hrv_rmssd_milli IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'rmssd_sleep_ms' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', hrv_rmssd_milli FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND hrv_rmssd_milli IS NOT NULL ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -105,12 +364,12 @@
         }
       },
       "description": "RMSSD over the seconds asleep (Task Force 1996), Kubios-style correction validated for WHOOP against ECG (Bellenger et al. 2021). Method: validated.",
-      "id": 2,
+      "id": 7,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 0
+        "y": 12
       }
     },
     {
@@ -126,7 +385,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM metric_values WHERE metric = 'resting_hr_median' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', resting_heart_rate FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND resting_heart_rate IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'resting_hr_median' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', resting_heart_rate FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND resting_heart_rate IS NOT NULL ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -152,12 +411,12 @@
         }
       },
       "description": "Median heart rate over the seconds asleep. Method: definition.",
-      "id": 3,
+      "id": 8,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 8
+        "y": 20
       }
     },
     {
@@ -173,7 +432,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM metric_values WHERE metric = 'respiratory_rate' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', respiratory_rate FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND respiratory_rate IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'respiratory_rate' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', respiratory_rate FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND respiratory_rate IS NOT NULL ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -199,12 +458,12 @@
         }
       },
       "description": "Count-adv (Schafer & Kratky 2008) on RRest's beat-interval signal (Charlton et al.). Method: published.",
-      "id": 4,
+      "id": 9,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 8
+        "y": 20
       }
     },
     {
@@ -220,7 +479,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM metric_values WHERE metric = 'skin_temp_mean_c' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', skin_temp_celsius FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND skin_temp_celsius IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'skin_temp_mean_c' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', skin_temp_celsius FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND skin_temp_celsius IS NOT NULL ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -246,12 +505,12 @@
         }
       },
       "description": "The band's reading, averaged over the seconds asleep. Method: device.",
-      "id": 5,
+      "id": 10,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 16
+        "y": 28
       }
     },
     {
@@ -267,7 +526,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM metric_values WHERE metric = 'spo2_mean' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', spo2_percentage FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND spo2_percentage IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'spo2_mean' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', spo2_percentage FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND spo2_percentage IS NOT NULL ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -293,12 +552,12 @@
         }
       },
       "description": "The band's reading (layout 18 byte 82), averaged over its measurement windows. Method: device.",
-      "id": 6,
+      "id": 11,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 16
+        "y": 28
       }
     },
     {
@@ -314,7 +573,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, value AS \"HRV, 02:00 to 06:00\" FROM metric_values WHERE metric = 'rmssd_fixed_ms' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, value AS \"HRV, 02:00 to 06:00\" FROM all_metric_values WHERE metric = 'rmssd_fixed_ms' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -340,12 +599,12 @@
         }
       },
       "description": "RMSSD over a fixed local window that ignores sleep detection. Method: validated.",
-      "id": 7,
+      "id": 12,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 24
+        "y": 36
       }
     },
     {
@@ -361,7 +620,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, value AS \"HRV, median of 5-minute segments\" FROM metric_values WHERE metric = 'rmssd_segment_median_ms' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, value AS \"HRV, median of 5-minute segments\" FROM all_metric_values WHERE metric = 'rmssd_segment_median_ms' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -387,12 +646,12 @@
         }
       },
       "description": "Median RMSSD of 5-minute segments, the standard short-term length (Task Force 1996). Method: validated.",
-      "id": 8,
+      "id": 13,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 24
+        "y": 36
       }
     },
     {
@@ -408,7 +667,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, value AS \"Resting heart rate, lowest 5 minutes\" FROM metric_values WHERE metric = 'resting_hr_lowest_segment' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, value AS \"Resting heart rate, lowest 5 minutes\" FROM all_metric_values WHERE metric = 'resting_hr_lowest_segment' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -434,12 +693,12 @@
         }
       },
       "description": "Lowest mean heart rate of a 5-minute segment asleep. Method: definition.",
-      "id": 9,
+      "id": 14,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 32
+        "y": 44
       }
     },
     {
@@ -455,7 +714,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, value AS \"Beats with an interval\" FROM metric_values WHERE metric = 'rr_coverage' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, value AS \"Beats with an interval\" FROM all_metric_values WHERE metric = 'rr_coverage' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -481,12 +740,12 @@
         }
       },
       "description": "Reported R-R intervals over the beats the heart rate implies. Method: quality.",
-      "id": 10,
+      "id": 15,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 32
+        "y": 44
       }
     },
     {
@@ -502,7 +761,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, value AS \"Beats corrected\" FROM metric_values WHERE metric = 'rr_corrected_share' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, value AS \"Beats corrected\" FROM all_metric_values WHERE metric = 'rr_corrected_share' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -528,12 +787,12 @@
         }
       },
       "description": "Share of intervals the artifact correction replaced; above 5% is poor. Method: quality.",
-      "id": 11,
+      "id": 16,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 40
+        "y": 52
       }
     },
     {
@@ -549,7 +808,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, value AS \"HRV quality ok\" FROM metric_values WHERE metric = 'rr_quality_ok' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, value AS \"HRV quality ok\" FROM all_metric_values WHERE metric = 'rr_quality_ok' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -575,12 +834,12 @@
         }
       },
       "description": "1 when beats corrected are within 5%, the HRV literature's limit. Method: quality.",
-      "id": 12,
+      "id": 17,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 40
+        "y": 52
       }
     },
     {
@@ -596,7 +855,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, value AS \"HRV segments\" FROM metric_values WHERE metric = 'rmssd_segments' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, value AS \"HRV segments\" FROM all_metric_values WHERE metric = 'rmssd_segments' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -622,12 +881,12 @@
         }
       },
       "description": "5-minute segments with enough beats for RMSSD. Method: quality.",
-      "id": 13,
+      "id": 18,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 48
+        "y": 60
       }
     },
     {
@@ -643,7 +902,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, value AS \"Respiratory windows\" FROM metric_values WHERE metric = 'respiratory_windows' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, value AS \"Respiratory windows\" FROM all_metric_values WHERE metric = 'respiratory_windows' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -669,12 +928,12 @@
         }
       },
       "description": "32-second windows with a respiratory rate. Method: quality.",
-      "id": 14,
+      "id": 19,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 48
+        "y": 60
       }
     },
     {
@@ -690,7 +949,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, value AS \"Blood oxygen windows\" FROM metric_values WHERE metric = 'spo2_windows' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, value AS \"Blood oxygen windows\" FROM all_metric_values WHERE metric = 'spo2_windows' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -716,12 +975,12 @@
         }
       },
       "description": "Measurement windows with enough valid seconds. Method: quality.",
-      "id": 15,
+      "id": 20,
       "gridPos": {
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 56
+        "y": 68
       }
     }
   ]
