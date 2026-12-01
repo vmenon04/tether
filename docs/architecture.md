@@ -36,5 +36,5 @@
 | WHOOP | `cycles`, `sleeps`, `recoveries` (keyed on the sleep), `workouts`; column names are WHOOP's field names from the OpenAPI spec |
 | Your input | `daily_tags` |
 | Experiments | `experiments`, `assignments`, `experiment_results` (append-only); database triggers stop a locked plan from changing |
-| Band | `ble_nights`, `ble_minutes` (see [band.md](band.md)) |
+| Band | `ble_nights`, `ble_minutes`, `ble_events`; views `ble_wear_periods`, `ble_wear_days` (see [band.md](band.md)) |
 | Views | `daily_outcomes` |

@@ -35,8 +35,10 @@ Then reconnect the band in the WHOOP app.
 | --- | --- |
 | `ble_nights` | Per night: sleep window from the band's own state, RMSSD (HRV) with ectopic-beat correction (Kubios-style 200 ms threshold against a local median), the share of corrected beats (above 5% is flagged), resting heart rate, respiratory rate from R-R intervals, blood oxygen, skin temperature. |
 | `ble_minutes` | Per minute, all day: heart rate, state, activity class, steps, movement, skin temperature. |
+| `ble_events` | Every event the band logged: wrist on and off, charging, battery level, boots and more. |
+| `ble_wear_days` (view) | Per day: hours the band recorded, and hours it was on the wrist (from the wrist events). |
 
-On the Health dashboard they appear next to WHOOP's values, and the Data health dashboard compares the two.
+On the Health dashboard they appear next to WHOOP's values, and the Data health dashboard compares the two. Data health also shows daily wear time and the band's battery level.
 
 On one band over a few nights, resting heart rate agreed with WHOOP's within 1 bpm, blood oxygen within about 1 point and skin temperature within about 0.25 °C. HRV followed WHOOP's direction but read lower on high-HRV nights. Respiratory rate read slightly higher, a known bias of deriving it from R-R intervals. A few nights prove nothing, so treat these figures as a sanity check, not a validation.
 
