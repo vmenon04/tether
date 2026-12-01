@@ -19,7 +19,9 @@ Versions:
   methods on the band's gravity vector, no longer from the band's own SLEEP label:
   HDCZA for the sleep period time window (van Hees et al. 2018) and sustained
   inactivity bouts for sleep within it (van Hees et al. 2015), with GGIR's defaults.
-  The night's measures use only the seconds asleep inside the window.
+  The night's measures use only the seconds asleep inside the window. Respiratory rate
+  is Count-adv (Schafer & Kratky 2008) on RRest's beat-interval signal, replacing the
+  reference project's spectral function.
 """
 
 from __future__ import annotations
@@ -30,14 +32,14 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from itertools import pairwise
-from typing import Any
 from zoneinfo import ZoneInfo
 
 import numpy as np
 from scipy.interpolate import CubicSpline
+from scipy.signal import detrend, filtfilt, firwin, kaiserord
+from scipy.signal.windows import tukey
 
 from whoop_lab.ble.decode import Biometric
-from whoop_lab.ble.vendor.whoop5 import experimental
 
 METRICS_VERSION = "ble-nightly-3"
 
@@ -102,8 +104,26 @@ class Params:
     segment_s: int = 300
     segment_min_differences: int = 100
 
-    # Respiratory rate: wearable5.0 `experimental.respiratory_rate` with its own
-    # defaults (60 s windows, 0.1-0.5 Hz, 0.005 Hz steps); see `respiratory_rate`.
+    # Respiratory rate from respiratory sinus arrhythmia: Count-adv (Schafer & Kratky,
+    # Ann Biomed Eng 2008;36:476-85) as implemented in Charlton's RRest v3, on its
+    # beat-interval ("fm") signal, with RRest's settings (setup_universal_params.m):
+    # linear resampling at 5 Hz, a 2 s Tukey taper, very low frequencies removed
+    # (Kaiser FIR, 0.02/0.157 Hz), detrending and a 1 Hz low-pass (0.8899/1.2 Hz),
+    # back-to-back 32 s windows after a 10 s settling buffer, extrema pairs below
+    # 0.3 x the upper quartile of their amplitude differences merged, and rates
+    # outside 4 to 60 a minute discarded. The night's value is the median window.
+    resp_resample_hz: float = 5.0
+    resp_tukey_taper_s: float = 2.0
+    resp_vlf_stop_hz: float = 0.02
+    resp_vlf_pass_hz: float = 0.157
+    resp_hf_pass_hz: float = 0.8899
+    resp_hf_stop_hz: float = 1.2
+    resp_filter_deviations: tuple[float, float] = (0.01, 0.05)
+    resp_window_s: float = 32.0
+    resp_buffer_s: float = 10.0
+    resp_count_threshold: float = 0.3
+    resp_min_per_min: float = 4.0
+    resp_max_per_min: float = 60.0
 
     # SpO2 arrives in windows of about 30 s every 20 minutes. Valid seconds closer
     # together than this belong to one window.
@@ -373,18 +393,84 @@ def segment_rmssd_median(
     return (statistics.median(values) if values else None), len(values)
 
 
-def respiratory_rate(records: Sequence[Biometric]) -> tuple[float | None, int]:
+def _kaiser_lowpass(pass_hz: float, stop_hz: float, params: Params) -> np.ndarray:
+    """MATLAB's kaiserord + fir1(..., 'scale'), as RRest builds its filters."""
+    ripple = -20 * math.log10(min(params.resp_filter_deviations))
+    width = abs(stop_hz - pass_hz) / (params.resp_resample_hz / 2)
+    taps, beta = kaiserord(ripple, width)
+    taps += 1 - taps % 2  # fir1 takes an order: an odd number of taps
+    taps_array: np.ndarray = firwin(
+        taps, (pass_hz + stop_hz) / 2, window=("kaiser", beta), fs=params.resp_resample_hz
+    )
+    return taps_array
+
+
+def _respiratory_signal(
+    beat_times: np.ndarray, intervals: np.ndarray, params: Params
+) -> tuple[np.ndarray, np.ndarray]:
+    """RRest's linB resampling, band limiting (bpf_signal_to_remove_non_resp_freqs)
+    and its second removal of very low frequencies (ELF)."""
+    fs = params.resp_resample_hz
+    vlf = _kaiser_lowpass(params.resp_vlf_stop_hz, params.resp_vlf_pass_hz, params)
+    hf = _kaiser_lowpass(params.resp_hf_pass_hz, params.resp_hf_stop_hz, params)
+    t = np.arange(beat_times[0], beat_times[-1], 1 / fs)
+    v = np.interp(t, beat_times, intervals)
+    v = v * tukey(len(v), alpha=min(1.0, 2 * params.resp_tukey_taper_s * fs / len(v)))
+    one = np.ones(1)  # the filters are FIR: a = [1]
+    v = v - filtfilt(vlf, one, v)
+    v = filtfilt(hf, one, detrend(v))
+    v = v - filtfilt(vlf, one, v)
+    return t, v
+
+
+def count_adv(t: np.ndarray, v: np.ndarray, params: Params = DEFAULT_PARAMS) -> float | None:
+    """Breaths per minute in one window by Count-adv, as RRest's CtA.m."""
+    d = np.diff(v)
+    peaks = np.flatnonzero((d[:-1] > 0) & (d[1:] < 0)) + 1
+    troughs = np.flatnonzero((d[:-1] < 0) & (d[1:] > 0)) + 1
+    extrema = list(np.sort(np.concatenate((peaks, troughs))))
+    if len(extrema) < 3:
+        return None
+    threshold = params.resp_count_threshold * np.percentile(np.abs(np.diff(v[extrema])), 75)
+    while len(extrema) >= 3:
+        steps = np.abs(np.diff(v[extrema]))
+        smallest = int(np.argmin(steps))
+        if steps[smallest] > threshold:
+            break
+        del extrema[smallest : smallest + 2]
+    if len(extrema) >= 3 and v[extrema[0]] < v[extrema[1]]:
+        extrema = extrema[1:]
+    if len(extrema) >= 3 and v[extrema[-1]] < v[extrema[-2]]:
+        extrema = extrema[:-1]
+    if len(extrema) < 3:
+        return None
+    breaths = (len(extrema) - 1) / 2
+    rate = 60 * breaths / float(t[extrema[-1]] - t[extrema[0]])
+    return rate if params.resp_min_per_min <= rate <= params.resp_max_per_min else None
+
+
+def respiratory_rate(
+    records: Sequence[Biometric], params: Params = DEFAULT_PARAMS
+) -> tuple[float | None, int]:
     """Breaths per minute (median over windows) and the number of windows with a value.
 
-    The reference project's `respiratory_rate`, called unchanged on the reported R-R
-    series in order: it keeps 300-2000 ms intervals and drops steps of 200 ms or more,
-    cuts 60 s windows of beat time, and takes the peak of the f-squared-weighted
-    spectrum every 0.005 Hz between 0.1 and 0.5 Hz (respiratory sinus arrhythmia).
-    Its documentation notes a slight upward bias from missed beats.
+    Count-adv on each run of corrected R-R intervals long enough for the filters
+    (three windows); windows never span a break in the beats.
     """
-    series = [interval for record in records for interval in record.rr_ms]
-    windows: list[dict[str, Any]] = experimental.respiratory_rate(series)
-    rates = [float(w["breaths_per_min"]) for w in windows if w["breaths_per_min"] is not None]
+    rates: list[float] = []
+    for start, run in clean_rr(records, params).runs:
+        beat_times = start + np.cumsum(np.asarray(run, dtype=float)) / 1000
+        if beat_times[-1] - beat_times[0] < 3 * params.resp_window_s:
+            continue
+        t, v = _respiratory_signal(beat_times, np.asarray(run, dtype=float), params)
+        window_starts = np.arange(
+            t[0] + params.resp_buffer_s, t[-1] - params.resp_window_s, params.resp_window_s
+        )
+        for w0 in window_starts:
+            inside = (t >= w0) & (t < w0 + params.resp_window_s)
+            rate = count_adv(t[inside], v[inside], params)
+            if rate is not None:
+                rates.append(rate)
     return (statistics.median(rates) if rates else None), len(rates)
 
 
@@ -471,7 +557,7 @@ def night_metrics(
     full = [statistics.fmean(v) for v in by_segment.values() if len(v) >= params.segment_s // 2]
 
     segment_median, segments = segment_rmssd_median(asleep, params)
-    breaths, breath_windows = respiratory_rate(asleep)
+    breaths, breath_windows = respiratory_rate(asleep, params)
     cleaned = clean_rr(asleep, params)
     share = cleaned.corrected_share
     oxygen = spo2_windows(asleep, params)

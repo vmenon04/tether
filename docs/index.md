@@ -45,7 +45,9 @@ The median heart rate over the seconds asleep, and the lowest mean of its 5-minu
 
 ### Respiratory rate
 
-Breathing makes heart rate rise and fall (respiratory sinus arrhythmia), so breathing rate can be estimated from R-R intervals.[^charlton] The reference project's method:[^wearable50] the interval series is cut into 60-second windows, resampled at 4 Hz, detrended and windowed, and the strongest frequency between 0.1 and 0.5 Hz (6 to 30 breaths a minute) is taken as the rate; the night's value is the median over windows. Missed beats bias it slightly upwards.
+Breathing makes heart rate rise and fall (respiratory sinus arrhythmia), so breathing rate can be estimated from R-R intervals.[^charlton] The method is Count-adv,[^schafer] which counts breaths as pairs of peaks and troughs in that rise and fall, implemented as in Charlton's open-source RRest toolbox, with its settings.[^charlton] The corrected intervals of the seconds asleep are resampled at 5 Hz. Very slow drift (below about 0.07 Hz) and anything faster than about 1 Hz are filtered out, and the signal is cut into back-to-back 32-second windows. In each window, extrema pairs smaller than 0.3 times the upper quartile of their amplitude differences are merged, and the remaining breaths are counted; rates outside 4 to 60 a minute are discarded. The night's value is the median over windows.
+
+On 18 nights it read a steady 1.6 breaths a minute below WHOOP's figure (limits of agreement −2.3 to −0.9), while following WHOOP's night-to-night changes more closely than the spectral method used before (correlation 0.88 against 0.75). Neither figure was checked against a measured breathing signal, so which is closer to the truth is unknown. Counting methods can miss shallow breaths, which would bias them low.
 
 ### Blood oxygen and skin temperature
 
@@ -89,6 +91,7 @@ The code is open source under the MIT licence: [github.com/vmenon04/vhoop](https
 [^kubios]: Tarvainen MP, Niskanen JP, Lipponen JA, Ranta-aho PO, Karjalainen PA. Kubios HRV: heart rate variability analysis software. *Computer Methods and Programs in Biomedicine* 2014;113(1):210–220.
 [^bellenger]: Bellenger CR, Miller DJ, Halson SL, Roach GD, Sargent C. Wrist-based photoplethysmography assessment of heart rate and heart rate variability: validation of WHOOP. *Sensors* 2021;21(10):3571. [doi:10.3390/s21103571](https://doi.org/10.3390/s21103571)
 [^plews]: Plews DJ, Laursen PB, Stanley J, Kilding AE, Buchheit M. Training adaptation and heart rate variability in elite endurance athletes: opening the door to effective monitoring. *Sports Medicine* 2013;43(9):773–781. [doi:10.1007/s40279-013-0071-8](https://doi.org/10.1007/s40279-013-0071-8)
+[^schafer]: Schäfer A, Kratky KW. Estimation of breathing rate from respiratory sinus arrhythmia: comparison of various methods. *Annals of Biomedical Engineering* 2008;36(3):476–485. [doi:10.1007/s10439-007-9428-1](https://doi.org/10.1007/s10439-007-9428-1)
 [^charlton]: Charlton PH, Bonnici T, Tarassenko L, et al. An assessment of algorithms to estimate respiratory rate from the electrocardiogram and photoplethysmogram. *Physiological Measurement* 2016;37(4):610–626. [doi:10.1088/0967-3334/37/4/610](https://doi.org/10.1088/0967-3334/37/4/610)
 [^kravitz]: Kravitz RL, Duan N, eds. *Design and Implementation of N-of-1 Trials: A User's Guide.* Agency for Healthcare Research and Quality, 2014.
 [^rosenberger]: Rosenberger WF, Lachin JM. *Randomization in Clinical Trials: Theory and Practice*, 2nd ed. Wiley, 2016.

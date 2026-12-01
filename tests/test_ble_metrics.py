@@ -17,6 +17,7 @@ from whoop_lab.ble.metrics import (
     METRICS_VERSION,
     clean_rr,
     correct_run,
+    count_adv,
     hdcza,
     night_sleep,
     nightly,
@@ -254,6 +255,18 @@ def test_respiratory_rate_needs_data() -> None:
     assert respiratory_rate([]) == (None, 0)
 
 
+def test_a_short_run_of_beats_gives_no_rate() -> None:
+    # Under three 32-second windows: too short for the filters.
+    intervals = [round(1000 + 60 * math.sin(2 * math.pi * 0.25 * i)) for i in range(80)]
+    assert respiratory_rate(beats(1_790_000_000, intervals)) == (None, 0)
+
+
+def test_count_adv_counts_the_breaths_in_a_window() -> None:
+    t = np.arange(0, 32, 0.2)
+    v = np.sin(2 * math.pi * (12 / 60) * t)  # 12 breaths a minute
+    assert count_adv(t, v) == pytest.approx(12.0, abs=0.5)
+
+
 def test_spo2_is_one_median_per_measurement_window() -> None:
     start = 1_790_000_000
     records = [second(start + t) for t in range(0, 4000)]
@@ -342,3 +355,10 @@ def test_defaults_are_the_documented_ones() -> None:
     assert (DEFAULT_PARAMS.hdcza_threshold_min, DEFAULT_PARAMS.hdcza_threshold_max) == (0.13, 0.5)
     assert (DEFAULT_PARAMS.spt_min_block_s, DEFAULT_PARAMS.spt_max_gap_s) == (1800, 3600)
     assert (DEFAULT_PARAMS.sib_angle_deg, DEFAULT_PARAMS.sib_time_s) == (5.0, 300)
+    # RRest v3's (setup_universal_params.m) and Count-adv's (CtA.m).
+    assert DEFAULT_PARAMS.resp_resample_hz == 5.0
+    assert (DEFAULT_PARAMS.resp_vlf_stop_hz, DEFAULT_PARAMS.resp_vlf_pass_hz) == (0.02, 0.157)
+    assert (DEFAULT_PARAMS.resp_hf_pass_hz, DEFAULT_PARAMS.resp_hf_stop_hz) == (0.8899, 1.2)
+    assert (DEFAULT_PARAMS.resp_window_s, DEFAULT_PARAMS.resp_buffer_s) == (32.0, 10.0)
+    assert DEFAULT_PARAMS.resp_count_threshold == 0.3
+    assert (DEFAULT_PARAMS.resp_min_per_min, DEFAULT_PARAMS.resp_max_per_min) == (4.0, 60.0)
