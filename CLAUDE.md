@@ -22,6 +22,7 @@ uv run --group ble python scripts/ble_spike.py --help   # talk to the band (see 
 uv run whoop-lab ble-nights captures/*   # nightly metrics from Bluetooth captures; needs no database
 ./scripts/push_ble.sh                     # copy captures to the server; the worker imports them
 uv run python scripts/gen_dashboards.py   # regenerate grafana/dashboards/*.json
+uv run python scripts/compare_with_whoop.py captures whoop.csv  # after any metric change; --print-query for the export
 ```
 
 Run ruff, mypy and pytest before every commit. Small commits, one concern each, conventional messages. No AI attribution anywhere. Do not push unless asked.
@@ -52,7 +53,7 @@ Run ruff, mypy and pytest before every commit. Small commits, one concern each, 
 - Tests use real Postgres and mock every outbound HTTP call with respx (`whoop_mock` fails on any unmocked request). Payload builders are in `tests/payloads.py`.
 - Jobs are declared in `worker/main.py:build_scheduler`, in code, with no job store.
 - Before touching WHOOP code read the `whoop-api` skill; before touching experiment or analysis code read the `experiment-analysis` skill. Where a skill is stricter than the docs, the skill wins.
-- Before touching anything under `src/whoop_lab/ble` or `scripts/ble_spike.py` read the `whoop-ble` skill. Only commands in `ble/commands.py:ALLOWED` may be sent to the band, built by `build_allowed()`; adding one is the owner's decision. Captures go to `captures/` (git-ignored) and are never committed. Band events go to `ble_events`; wear time is defined only in the `ble_wear_periods` and `ble_wear_days` views (migration 0009), and nothing re-derives it. bleak lives in the optional `ble` dependency group (`uv run --group ble ...`), so the server image does not carry it.
+- Before touching anything under `src/whoop_lab/ble` or `scripts/ble_spike.py` read the `whoop-ble` skill. Only commands in `ble/commands.py:ALLOWED` may be sent to the band, built by `build_allowed()`; adding one is the owner's decision. Captures go to `captures/` (git-ignored) and are never committed. Every computed metric is declared once in `registry.py` (label, unit, method, validation status, headline or detail, WHOOP counterpart) and stored as rows of `metric_values` (day, metric, version); a new metric is a registry entry, not a column. Keep headline metrics to four or fewer (`tests/test_registry.py`). The methods page's metrics table and the All metrics dashboard are generated from the registry: after changing a metric, rerun `scripts/compare_with_whoop.py ... --update-docs docs/index.md` and `scripts/gen_dashboards.py`. Band events go to `ble_events`; wear time is defined only in the `ble_wear_periods` and `ble_wear_days` views (migration 0009), and nothing re-derives it. bleak lives in the optional `ble` dependency group (`uv run --group ble ...`), so the server image does not carry it.
 
 ## Experiment and analysis conventions
 

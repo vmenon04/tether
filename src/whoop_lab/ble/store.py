@@ -1,17 +1,17 @@
-"""Write band metrics to `ble_nights` and `ble_minutes`, band events to `ble_events`,
-and pick captures to import."""
+"""Write band nights to `ble_nights` and their measures to `metric_values`, minutes to
+`ble_minutes`, band events to `ble_events`, and pick captures to import."""
 
 from __future__ import annotations
 
 import dataclasses
 import re
 from collections.abc import Iterable, Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, tuple_
+from sqlalchemy import delete, func, tuple_
 from sqlalchemy.dialects.postgresql import insert
 
 from whoop_lab.ble.capture import NOTIFICATIONS_FILE
@@ -19,7 +19,8 @@ from whoop_lab.ble.decode import BandEvent
 from whoop_lab.ble.metrics import NightMetrics
 from whoop_lab.ble.minutes import Minute
 from whoop_lab.db import SessionFactory
-from whoop_lab.models import BleEvent, BleMinute, BleNight
+from whoop_lab.models import BleEvent, BleMinute, BleNight, MetricValue
+from whoop_lab.registry import NIGHTLY
 
 # Capture directories are named by `ble_spike.py` as YYYYMMDD-HHMMSS-<stage>, in the
 # capturing computer's local time.
@@ -49,16 +50,34 @@ def recent_captures(root: Path, since: datetime | None, tz: ZoneInfo) -> list[Pa
     return [path for taken, path in sorted(found) if since is None or taken >= since]
 
 
-def _row(night: NightMetrics, decoder_version: str) -> dict[str, Any]:
-    values = dataclasses.asdict(night)
-    start = values.pop("sleep_start_unix")
-    end = values.pop("sleep_end_unix")
+def _night_row(night: NightMetrics, decoder_version: str) -> dict[str, Any]:
     return {
-        **values,
+        "wake_date": night.wake_date,
+        "metrics_version": night.metrics_version,
         "decoder_version": decoder_version,
-        "sleep_start": datetime.fromtimestamp(start, UTC),
-        "sleep_end": datetime.fromtimestamp(end, UTC),
+        "sleep_start": datetime.fromtimestamp(night.sleep_start_unix, UTC),
+        "sleep_end": datetime.fromtimestamp(night.sleep_end_unix, UTC),
+        "seconds_recorded": night.seconds_recorded,
     }
+
+
+def _value_rows(night: NightMetrics, decoder_version: str) -> list[dict[str, Any]]:
+    """One row per registered nightly metric that has a value for this night."""
+    rows = []
+    for metric in NIGHTLY:
+        value = metric.nightly(night)
+        if value is not None:
+            rows.append(
+                {
+                    "day": night.wake_date,
+                    "metric": metric.key,
+                    "version": night.metrics_version,
+                    "value": value,
+                    "basis_seconds": night.seconds_recorded,
+                    "decoder_version": decoder_version,
+                }
+            )
+    return rows
 
 
 # Rows per INSERT statement; asyncpg allows at most 32,767 bind parameters.
@@ -95,9 +114,43 @@ async def _upsert(
 async def store_nights(
     session_factory: SessionFactory, nights: Sequence[NightMetrics], decoder_version: str
 ) -> int:
-    """Upsert nights; returns how many rows were inserted or changed (see `_upsert`)."""
-    rows = [_row(night, decoder_version) for night in nights]
-    return await _upsert(session_factory, BleNight, {"wake_date", "metrics_version"}, rows)
+    """Upsert nights and their metric values; returns how many nights were inserted or
+    changed. A night is replaced only by one computed from at least as many seconds
+    asleep, the rule `_upsert` applies to minutes, and its values are replaced with it,
+    all at once."""
+    if not nights:
+        return 0
+    by_key = {(n.wake_date, n.metrics_version): n for n in nights}
+    async with session_factory() as session, session.begin():
+        accepted: list[tuple[date, str]] = []
+        rows = [_night_row(n, decoder_version) for n in by_key.values()]
+        for offset in range(0, len(rows), CHUNK_ROWS):
+            chunk = rows[offset : offset + CHUNK_ROWS]
+            upsert = insert(BleNight).values(chunk)
+            statement = upsert.on_conflict_do_update(
+                index_elements=["wake_date", "metrics_version"],
+                set_={
+                    c: upsert.excluded[c]
+                    for c in chunk[0]
+                    if c not in {"wake_date", "metrics_version"}
+                }
+                | {"computed_at": func.now()},
+                where=upsert.excluded.seconds_recorded >= BleNight.seconds_recorded,
+            ).returning(BleNight.wake_date, BleNight.metrics_version)
+            result = await session.execute(statement)
+            accepted += [(row.wake_date, row.metrics_version) for row in result.all()]
+        if accepted:
+            await session.execute(
+                delete(MetricValue).where(
+                    tuple_(MetricValue.day, MetricValue.version).in_(accepted)
+                )
+            )
+            values = [v for key in accepted for v in _value_rows(by_key[key], decoder_version)]
+            for offset in range(0, len(values), CHUNK_ROWS):
+                await session.execute(
+                    insert(MetricValue).values(values[offset : offset + CHUNK_ROWS])
+                )
+    return len(accepted)
 
 
 async def store_minutes(

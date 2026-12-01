@@ -8,13 +8,15 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import pytest
 from sqlalchemy import select
 
 from whoop_lab.ble.capture import NOTIFICATIONS_FILE
 from whoop_lab.ble.metrics import METRICS_VERSION, NightMetrics
 from whoop_lab.ble.store import capture_time, recent_captures, store_nights
 from whoop_lab.db import SessionFactory
-from whoop_lab.models import BleNight
+from whoop_lab.models import BleNight, MetricValue
+from whoop_lab.registry import NIGHTLY
 
 NY = ZoneInfo("America/New_York")
 
@@ -49,6 +51,14 @@ async def stored(session_factory: SessionFactory) -> list[BleNight]:
         return list((await session.scalars(select(BleNight))).all())
 
 
+async def values(
+    session_factory: SessionFactory, version: str = METRICS_VERSION
+) -> dict[str, float]:
+    async with session_factory() as session:
+        rows = await session.scalars(select(MetricValue).where(MetricValue.version == version))
+        return {row.metric: row.value for row in rows}
+
+
 async def test_a_night_is_stored_with_its_versions(session_factory: SessionFactory) -> None:
     assert await store_nights(session_factory, [night()], "decoder@1") == 1
     (row,) = await stored(session_factory)
@@ -56,8 +66,12 @@ async def test_a_night_is_stored_with_its_versions(session_factory: SessionFacto
     assert row.metrics_version == METRICS_VERSION
     assert row.decoder_version == "decoder@1"
     assert row.sleep_start == datetime(2026, 6, 10, 4, 0, tzinfo=UTC)
-    assert row.rmssd_sleep_ms == 60.0
-    assert row.rr_quality_ok is True
+    stored_values = await values(session_factory)
+    assert stored_values["rmssd_sleep_ms"] == 60.0
+    assert stored_values["rr_quality_ok"] == 1.0
+    assert stored_values["asleep_hours"] == pytest.approx(25_000 / 3600)
+    # Every registered metric with a value is stored; one without (SpO2 here) is absent.
+    assert set(stored_values) == {m.key for m in NIGHTLY} - {"spo2_mean"}
 
 
 async def test_fuller_data_replaces_and_partial_data_does_not(
@@ -65,10 +79,19 @@ async def test_fuller_data_replaces_and_partial_data_does_not(
 ) -> None:
     await store_nights(session_factory, [night(25_000, 60.0)], "decoder@1")
     assert await store_nights(session_factory, [night(9_000, 40.0)], "decoder@1") == 0
-    assert (await stored(session_factory))[0].rmssd_sleep_ms == 60.0
+    assert (await values(session_factory))["rmssd_sleep_ms"] == 60.0
     assert await store_nights(session_factory, [night(26_000, 61.0)], "decoder@1") == 1
     (row,) = await stored(session_factory)
-    assert (row.seconds_recorded, row.rmssd_sleep_ms) == (26_000, 61.0)
+    assert row.seconds_recorded == 26_000
+    assert (await values(session_factory))["rmssd_sleep_ms"] == 61.0
+
+
+async def test_a_value_that_disappears_on_recomputation_is_removed(
+    session_factory: SessionFactory,
+) -> None:
+    await store_nights(session_factory, [night(25_000, 60.0)], "decoder@1")
+    assert await store_nights(session_factory, [night(26_000, None)], "decoder@1") == 1
+    assert "rmssd_sleep_ms" not in await values(session_factory)
 
 
 async def test_another_metrics_version_is_a_separate_row(session_factory: SessionFactory) -> None:
@@ -79,6 +102,8 @@ async def test_another_metrics_version_is_a_separate_row(session_factory: Sessio
         METRICS_VERSION,
         "ble-nightly-1",
     }
+    assert "rmssd_sleep_ms" in await values(session_factory, "ble-nightly-1")
+    assert "rmssd_sleep_ms" in await values(session_factory)
 
 
 async def test_nothing_to_store(session_factory: SessionFactory) -> None:
