@@ -1,4 +1,4 @@
-# How it works
+# Architecture
 
 ## Containers
 
