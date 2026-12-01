@@ -88,7 +88,7 @@ async def test_strain_scores_minutes_by_zone_between_wake_ups(
     session_factory: SessionFactory,
 ) -> None:
     async with session_factory() as session, session.begin():
-        session.add(AppConfig(id=1, local_timezone="America/New_York", hr_max_estimate=200))
+        await session.merge(AppConfig(id=1, local_timezone="America/New_York", hr_max_estimate=200))
         session.add(night(date(2026, 6, 10), WAKE))
         session.add(night(date(2026, 6, 11), WAKE + timedelta(days=1)))
         for i in range(24 * 60):
@@ -102,7 +102,7 @@ async def test_the_maximum_rises_only_with_a_clean_full_minute(
     session_factory: SessionFactory,
 ) -> None:
     async with session_factory() as session, session.begin():
-        session.add(AppConfig(id=1, local_timezone="America/New_York", hr_max_estimate=193))
+        await session.merge(AppConfig(id=1, local_timezone="America/New_York", hr_max_estimate=193))
         session.add(minute(WAKE, 205.0, seconds_with_hr=20))  # a spike: too few seconds
         session.add(minute(WAKE + timedelta(minutes=1), 190.0))
 
