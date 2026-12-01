@@ -22,29 +22,36 @@ Each second the band records heart rate, the beat-to-beat (R-R) intervals it det
 
 Every method is a published one or comes from the reference projects, and none is tuned to match WHOOP's numbers. Each set of definitions carries a version name, so results from different definitions are never mixed.
 
-### Sleep window
+### Sleep
 
-Taken from the band's own per-second state: smoothed over 5 minutes, gaps of up to 10 minutes bridged, periods under 20 minutes dropped (the reference project's rule[^wearable50]). A night's main sleep is the longest period ending before 14:00 local time.
+Sleep is found with GGIR's published methods for wrist-worn accelerometers, applied to the band's per-second gravity vector, not with WHOOP's own sleep label. Both methods work on the wrist's z-angle, averaged over 5-second epochs, and use GGIR's default settings.
+
+- **The sleep period** runs from falling asleep to the final awakening, found with the HDCZA method.[^vanhees2018] The 5-minute rolling median of the change in angle marks the wrist as still when it is below 15 times its 10th percentile for the night. Still blocks of 30 minutes or less are dropped, gaps under 60 minutes are filled (so getting up in the night stays inside the period), and the longest block is the night's sleep. Each night is searched from noon to noon, and from 6 pm to 6 pm when the sleep runs to within an hour of noon.
+- **The seconds asleep** inside that period are sustained inactivity bouts:[^vanhees2015] stretches of more than 5 minutes without a change in angle above 5 degrees. Every measure below uses only these seconds, so the wake bouts inside the period are left out; only the fixed 02:00 to 06:00 HRV window ignores sleep detection.
+
+Both methods were validated against polysomnography (overnight lab sleep studies) in 28 sleep-clinic patients, and HDCZA also in 22 healthy sleepers, using a research accelerometer on the wrist, not this band. An independent study in children later found much wider disagreement with polysomnography for HDCZA's sleep period.[^children] On 18 nights (12 to 29 November 2026) the sleep period started a median of 2 minutes before WHOOP's and ended 2 minutes after it; two nights ended about an hour earlier than WHOOP's.
 
 ### Heart rate variability (RMSSD)
 
 RMSSD is the root mean square of successive differences between R-R intervals, as defined by the 1996 Task Force standards.[^taskforce] Intervals outside 300 to 2000 ms end a run. Artifacts are corrected with a threshold filter in the style of Kubios HRV:[^kubios] each interval is compared with the median of the intervals around it, and one that differs by more than 200 ms is replaced by cubic interpolation. The 200 ms setting is the one that agreed best with ECG for WHOOP during sleep in an independent validation.[^bellenger] A night with more than 5% corrected intervals is flagged as poor quality.
 
-RMSSD is reported over the whole sleep window, over a fixed 02:00 to 06:00 window that does not depend on sleep detection, and as the median of 5-minute segments, the standard short-term recording length.[^taskforce] Experiments analyse its natural logarithm, as is usual for day-to-day HRV monitoring,[^plews] so effects read as percent changes.
+RMSSD is reported over the seconds asleep, over a fixed 02:00 to 06:00 window that does not depend on sleep detection, and as the median of 5-minute segments, the standard short-term recording length.[^taskforce] Experiments analyse its natural logarithm, as is usual for day-to-day HRV monitoring,[^plews] so effects read as percent changes.
 
 The band records beat-to-beat intervals for most beats during sleep and for few while awake, so HRV here is a sleep-time measure only.
 
 ### Resting heart rate
 
-The median heart rate over the sleep window, and the lowest mean of its 5-minute segments.
+The median heart rate over the seconds asleep, and the lowest mean of its 5-minute segments. There is no standard algorithm for resting heart rate; this is the definition used here.
 
 ### Respiratory rate
 
-Breathing makes heart rate rise and fall (respiratory sinus arrhythmia), so breathing rate can be estimated from R-R intervals.[^charlton] The reference project's method:[^wearable50] the interval series is cut into 60-second windows, resampled at 4 Hz, detrended and windowed, and the strongest frequency between 0.1 and 0.5 Hz (6 to 30 breaths a minute) is taken as the rate; the night's value is the median over windows. Missed beats bias it slightly upwards.
+Breathing makes heart rate rise and fall (respiratory sinus arrhythmia), so breathing rate can be estimated from R-R intervals.[^charlton] The method is Count-adv,[^schafer] which counts breaths as pairs of peaks and troughs in that rise and fall, implemented as in Charlton's open-source RRest toolbox, with its settings.[^charlton] The corrected intervals of the seconds asleep are resampled at 5 Hz. Very slow drift (below about 0.07 Hz) and anything faster than about 1 Hz are filtered out, and the signal is cut into back-to-back 32-second windows. In each window, extrema pairs smaller than 0.3 times the upper quartile of their amplitude differences are merged, and the remaining breaths are counted; rates outside 4 to 60 a minute are discarded. The night's value is the median over windows.
+
+On 18 nights it read a steady 1.6 breaths a minute below WHOOP's figure (limits of agreement −2.3 to −0.9), while following WHOOP's night-to-night changes more closely than the spectral method used before (correlation 0.88 against 0.75). Neither figure was checked against a measured breathing signal, so which is closer to the truth is unknown. Counting methods can miss shallow breaths, which would bias them low.
 
 ### Blood oxygen and skin temperature
 
-Skin temperature is the band's own reading, averaged over the sleep window. The blood-oxygen field is reported by one reverse-engineering project and doubted by another,[^wearable50][^noop] so it is shown as unconfirmed.
+Skin temperature is the band's own reading, averaged over the seconds asleep. The blood-oxygen field is reported by one reverse-engineering project and doubted by another,[^wearable50][^noop] so it is shown as unconfirmed.
 
 ### All-day data and wear time
 
@@ -84,10 +91,14 @@ The code is open source under the MIT licence: [github.com/vmenon04/vhoop](https
 [^kubios]: Tarvainen MP, Niskanen JP, Lipponen JA, Ranta-aho PO, Karjalainen PA. Kubios HRV: heart rate variability analysis software. *Computer Methods and Programs in Biomedicine* 2014;113(1):210–220.
 [^bellenger]: Bellenger CR, Miller DJ, Halson SL, Roach GD, Sargent C. Wrist-based photoplethysmography assessment of heart rate and heart rate variability: validation of WHOOP. *Sensors* 2021;21(10):3571. [doi:10.3390/s21103571](https://doi.org/10.3390/s21103571)
 [^plews]: Plews DJ, Laursen PB, Stanley J, Kilding AE, Buchheit M. Training adaptation and heart rate variability in elite endurance athletes: opening the door to effective monitoring. *Sports Medicine* 2013;43(9):773–781. [doi:10.1007/s40279-013-0071-8](https://doi.org/10.1007/s40279-013-0071-8)
+[^schafer]: Schäfer A, Kratky KW. Estimation of breathing rate from respiratory sinus arrhythmia: comparison of various methods. *Annals of Biomedical Engineering* 2008;36(3):476–485. [doi:10.1007/s10439-007-9428-1](https://doi.org/10.1007/s10439-007-9428-1)
 [^charlton]: Charlton PH, Bonnici T, Tarassenko L, et al. An assessment of algorithms to estimate respiratory rate from the electrocardiogram and photoplethysmogram. *Physiological Measurement* 2016;37(4):610–626. [doi:10.1088/0967-3334/37/4/610](https://doi.org/10.1088/0967-3334/37/4/610)
 [^kravitz]: Kravitz RL, Duan N, eds. *Design and Implementation of N-of-1 Trials: A User's Guide.* Agency for Healthcare Research and Quality, 2014.
 [^rosenberger]: Rosenberger WF, Lachin JM. *Randomization in Clinical Trials: Theory and Practice*, 2nd ed. Wiley, 2016.
 [^hollis]: Hollis S, Campbell F. What is meant by intention to treat analysis? Survey of published randomised controlled trials. *BMJ* 1999;319:670–674.
 [^edgington]: Edgington ES, Onghena P. *Randomization Tests*, 4th ed. Chapman & Hall/CRC, 2007.
 [^mackinnon]: MacKinnon JG, White H. Some heteroskedasticity-consistent covariance matrix estimators with improved finite sample properties. *Journal of Econometrics* 1985;29(3):305–325.
+[^vanhees2018]: van Hees VT, Sabia S, Jones SE, et al. Estimating sleep parameters using an accelerometer without sleep diary. *Scientific Reports* 2018;8:12975. [doi:10.1038/s41598-018-31266-z](https://doi.org/10.1038/s41598-018-31266-z)
+[^vanhees2015]: van Hees VT, Sabia S, Anderson KN, et al. A novel, open access method to assess sleep duration using a wrist-worn accelerometer. *PLoS One* 2015;10(11):e0142533. [doi:10.1371/journal.pone.0142533](https://doi.org/10.1371/journal.pone.0142533)
+[^children]: Validation of actigraphy sleep metrics in children aged 8 to 16 years: considerations for device type, placement and algorithms. *International Journal of Behavioral Nutrition and Physical Activity* 2024;21. [doi:10.1186/s12966-024-01590-x](https://doi.org/10.1186/s12966-024-01590-x)
 [^long]: Long JS, Ervin LH. Using heteroscedasticity consistent standard errors in the linear regression model. *The American Statistician* 2000;54(3):217–224.
