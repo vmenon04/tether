@@ -22,6 +22,7 @@ uv run --group ble python scripts/ble_spike.py --help   # talk to the band (see 
 uv run whoop-lab ble-nights captures/*   # nightly metrics from Bluetooth captures; needs no database
 ./scripts/push_ble.sh                     # copy captures to the server; the worker imports them
 uv run python scripts/gen_dashboards.py   # regenerate grafana/dashboards/*.json
+uv run python scripts/compare_with_whoop.py captures whoop.csv  # after any metric change; --print-query for the export
 ```
 
 Run ruff, mypy and pytest before every commit. Small commits, one concern each, conventional messages. No AI attribution anywhere. Do not push unless asked.
