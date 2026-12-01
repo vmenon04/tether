@@ -33,9 +33,22 @@ GRAFANA_READABLE = (
     "experiment_results",
     "ble_nights",
     "ble_minutes",
+    "ble_wear_periods",
+    "ble_wear_days",
 )
 # Tables Grafana may read only in part.
 GRAFANA_READABLE_COLUMNS: dict[str, tuple[str, ...]] = {
+    # No `payload_hex`: some undecoded events carry the band's and battery pack's
+    # serial numbers. Decoded payloads (battery level) stay readable.
+    "ble_events": (
+        "occurred_at",
+        "subsec",
+        "event",
+        "event_name",
+        "payload",
+        "decoder_version",
+        "imported_at",
+    ),
     # No `seed`, `block_index` or `block_position`: with a block's seed anyone can
     # compute the arms of its days that have not been assigned yet.
     "assignments": (

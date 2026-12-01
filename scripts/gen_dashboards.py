@@ -382,6 +382,10 @@ EXPERIMENT_RESULTS = dashboard(
 # Band metrics are shown for the current metrics version only: regenerate after a bump.
 BAND = f"ble_nights WHERE metrics_version = '{METRICS_VERSION}'"
 MINUTES = f"ble_minutes WHERE minutes_version = '{MINUTES_VERSION}'"
+# Band events (ble_events): BATTERY_LEVEL carries a decoded `soc_percent`. Wear time
+# comes from the ble_wear_days view (migration 0009) and is not re-derived here.
+BATTERY_EVENT = 3
+BATTERY = "(payload->>'soc_percent')::float"
 LOCAL_DAY = "(minute AT TIME ZONE (SELECT local_timezone FROM app_config))::date::timestamp"
 # Grafana draws a gap, not a line, where minutes are missing.
 GAPS = {"insertNulls": 120_000}
@@ -661,6 +665,32 @@ BAND_QUALITY_ROWS: list[tuple[int, list[Panel]]] = [
                 f"SELECT extract(epoch FROM now() - max(minute)) / 3600 FROM {MINUTES}",
                 unit="h",
                 steps=[(None, "green"), (30, "orange"), (54, "red")],
+            ),
+            stat(
+                "Band battery at the newest reading",
+                f"SELECT {BATTERY} FROM ble_events WHERE event = {BATTERY_EVENT} "
+                "ORDER BY occurred_at DESC LIMIT 1",
+                unit="percent",
+                steps=[(None, "red"), (20, "orange"), (40, "green")],
+            ),
+        ],
+    ),
+    (
+        8,
+        [
+            series(
+                "Hours each day the band recorded, and was on the wrist",
+                "SELECT local_date::timestamp AS time, minutes_recorded / 60.0 AS recorded, "
+                "minutes_worn / 60.0 AS worn FROM ble_wear_days "
+                "WHERE $__timeFilter(local_date::timestamp) ORDER BY 1",
+                bars=True,
+                unit="h",
+            ),
+            series(
+                "Band battery",
+                f"SELECT occurred_at AS time, {BATTERY} AS battery FROM ble_events "
+                f"WHERE event = {BATTERY_EVENT} AND $__timeFilter(occurred_at) ORDER BY 1",
+                unit="percent",
             ),
         ],
     ),
