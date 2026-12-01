@@ -1,8 +1,9 @@
 name: ci
 
 # Every push and pull request is checked and both images are built. A version tag
-# (v0.2.0), once the checks pass, publishes ghcr.io/vmenon04/vhoop:0.2.0 and
-# ghcr.io/vmenon04/vhoop-grafana:0.2.0, for running without a checkout.
+# (v0.2.0), once the checks pass, publishes ghcr.io/vmenon04/whoop:0.2.0 and
+# ghcr.io/vmenon04/whoop-grafana:0.2.0, for running without a checkout. The images keep
+# the project's old name: the repo became vhoop, and the existing packages stay linked to it.
 
 on:
   push:
@@ -49,8 +50,8 @@ jobs:
       contents: read
       packages: write
     env:
-      APP: ghcr.io/${{ github.repository }}
-      GRAFANA: ghcr.io/${{ github.repository }}-grafana
+      APP: ghcr.io/${{ github.repository_owner }}/whoop
+      GRAFANA: ghcr.io/${{ github.repository_owner }}/whoop-grafana
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build

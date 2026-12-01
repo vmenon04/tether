@@ -1,4 +1,4 @@
-# vhoop's api, worker and migrations, published to ghcr.io/vmenon04/vhoop by
+# vhoop's api, worker and migrations, published to ghcr.io/vmenon04/whoop by
 # .github/workflows/ci.yml. It holds no data or secrets: they come from the environment.
 FROM python:3.12-slim AS build
 COPY --from=ghcr.io/astral-sh/uv:0.8.1 /uv /bin/uv
