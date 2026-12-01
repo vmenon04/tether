@@ -20,6 +20,28 @@ Each second the band records heart rate, the beat-to-beat (R-R) intervals it det
 
 ## What is computed from the band, and how
 
+Every metric at a glance, generated from the code's registry. Only headline metrics are on the home dashboard; details are on the All metrics dashboard. The comparison with WHOOP is over the nights both recorded, and WHOOP is a yardstick, not ground truth.
+
+<!-- metrics:start -->
+| Metric | Unit | Shown | Method | Status | Against WHOOP |
+| --- | --- | --- | --- | --- | --- |
+| Sleep | h | headline | Seconds asleep in the sleep period: GGIR's HDCZA and sustained inactivity (van Hees et al. 2018, 2015) | published, validated against a reference | typical difference 0.4, average -0.4, r 0.94 (18 nights) |
+| HRV | ms | headline | RMSSD over the seconds asleep (Task Force 1996), Kubios-style correction validated for WHOOP against ECG (Bellenger et al. 2021) | published, validated against a reference | typical difference 10.0, average -5.6, r 0.96 (18 nights) |
+| Resting heart rate | bpm | headline | Median heart rate over the seconds asleep | a definition (no standard method) | typical difference 0.8, average +0.1, r 0.94 (18 nights) |
+| Respiratory rate | /min | detail | Count-adv (Schafer & Kratky 2008) on RRest's beat-interval signal (Charlton et al.) | published | typical difference 1.6, average -1.6, r 0.89 (18 nights) |
+| Skin temperature | C | detail | The band's reading, averaged over the seconds asleep | the band's own reading | typical difference 0.22, average -0.17, r 0.89 (18 nights) |
+| Blood oxygen | % | detail | The band's reading (layout 18 byte 82), averaged over its measurement windows | the band's own reading | typical difference 0.2, average +0.0, r 0.98 (18 nights) |
+| HRV, 02:00 to 06:00 | ms | detail | RMSSD over a fixed local window that ignores sleep detection | published, validated against a reference | no WHOOP counterpart |
+| HRV, median of 5-minute segments | ms | detail | Median RMSSD of 5-minute segments, the standard short-term length (Task Force 1996) | published, validated against a reference | no WHOOP counterpart |
+| Resting heart rate, lowest 5 minutes | bpm | detail | Lowest mean heart rate of a 5-minute segment asleep | a definition (no standard method) | no WHOOP counterpart |
+| Beats with an interval | share | detail | Reported R-R intervals over the beats the heart rate implies | data quality | no WHOOP counterpart |
+| Beats corrected | share | detail | Share of intervals the artifact correction replaced; above 5% is poor | data quality | no WHOOP counterpart |
+| HRV quality ok | yes/no | detail | 1 when beats corrected are within 5%, the HRV literature's limit | data quality | no WHOOP counterpart |
+| HRV segments | count | detail | 5-minute segments with enough beats for RMSSD | data quality | no WHOOP counterpart |
+| Respiratory windows | count | detail | 32-second windows with a respiratory rate | data quality | no WHOOP counterpart |
+| Blood oxygen windows | count | detail | Measurement windows with enough valid seconds | data quality | no WHOOP counterpart |
+<!-- metrics:end -->
+
 Every method is a published one or comes from the reference projects, and none is tuned to match WHOOP's numbers. Each set of definitions carries a version name, so results from different definitions are never mixed.
 
 ### Sleep

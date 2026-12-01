@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 from datetime import date
+from pathlib import Path
 
 from whoop_lab.ble.metrics import METRICS_VERSION, NightMetrics
 from whoop_lab.registry import METRICS, NIGHTLY
@@ -47,3 +48,13 @@ def test_every_nightly_metric_reads_a_night() -> None:
     empty = dataclasses.replace(night, rmssd_sleep_ms=None, rr_quality_ok=None)
     assert METRICS["rmssd_sleep_ms"].nightly(empty) is None
     assert METRICS["rr_quality_ok"].nightly(empty) is None
+
+
+def test_the_methods_page_lists_every_metric() -> None:
+    """docs/index.md's table is generated from the registry
+    (scripts/compare_with_whoop.py --update-docs); rerun it after changing a metric."""
+    page = (Path(__file__).parent.parent / "docs" / "index.md").read_text()
+    table = page.split("<!-- metrics:start -->")[1].split("<!-- metrics:end -->")[0]
+    rows = [line.split("|")[1].strip() for line in table.strip().splitlines()[2:]]
+    headlines_first = sorted(NIGHTLY, key=lambda m: m.tier != "headline")
+    assert rows == [m.label for m in headlines_first]

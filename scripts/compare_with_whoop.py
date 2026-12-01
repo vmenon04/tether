@@ -5,6 +5,10 @@ WHOOP is the yardstick, not the target: report disagreement, never tune to remov
 
     uv run python scripts/compare_with_whoop.py --print-query    # SQL to export WHOOP's values
     uv run python scripts/compare_with_whoop.py captures whoop.csv
+    uv run python scripts/compare_with_whoop.py captures whoop.csv --update-docs docs/index.md
+
+--update-docs rewrites the metrics table on the methods page (between its markers) from
+the registry, with these agreement figures.
 
 whoop.csv is that query's result as CSV (with a header), exported from the server. It
 is personal data: keep it out of the repository, like the captures.
@@ -38,6 +42,57 @@ def export_query() -> str:
     )
 
 
+START, END = "<!-- metrics:start -->", "<!-- metrics:end -->"
+STATUS = {
+    "validated": "published, validated against a reference",
+    "published": "published",
+    "device": "the band's own reading",
+    "definition": "a definition (no standard method)",
+    "quality": "data quality",
+}
+
+
+def figures(pairs: list[tuple[float, float]]) -> dict[str, float] | None:
+    if len(pairs) < 3:
+        return None
+    diffs = [b - w for b, w in pairs]
+    return {
+        "n": len(pairs),
+        "typical": statistics.fmean(map(abs, diffs)),
+        "bias": statistics.fmean(diffs),
+        "r": statistics.correlation([b for b, _ in pairs], [w for _, w in pairs]),
+    }
+
+
+def metrics_table(found: dict[str, dict[str, float] | None]) -> str:
+    """The methods page's table: every registered metric, headlines first."""
+    rows = [
+        "| Metric | Unit | Shown | Method | Status | Against WHOOP |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for metric in sorted(NIGHTLY, key=lambda m: m.tier != "headline"):
+        f = found.get(metric.key)
+        whoop = (
+            f"typical difference {f['typical']:.{metric.decimals}f}, "
+            f"average {f['bias']:+.{metric.decimals}f}, r {f['r']:.2f} ({int(f['n'])} nights)"
+            if f
+            else "no WHOOP counterpart"
+        )
+        tier = "headline" if metric.tier == "headline" else "detail"
+        rows.append(
+            f"| {metric.label} | {metric.unit} | {tier} | {metric.method} | "
+            f"{STATUS[metric.status]} | {whoop} |"
+        )
+    return "\n".join(rows)
+
+
+def update_docs(path: Path, found: dict[str, dict[str, float] | None]) -> None:
+    text = path.read_text()
+    before, rest = text.split(START, 1)
+    _, after = rest.split(END, 1)
+    path.write_text(f"{before}{START}\n{metrics_table(found)}\n{END}{after}")
+
+
 def agreement(pairs: list[tuple[float, float]]) -> str:
     """Bias, typical difference, 95% limits of agreement, correlation, and how often the
     night-to-night change goes the same way."""
@@ -66,6 +121,7 @@ def main() -> int:
     parser.add_argument("whoop_csv", type=Path, nargs="?")
     parser.add_argument("--timezone", default="America/New_York")
     parser.add_argument("--print-query", action="store_true")
+    parser.add_argument("--update-docs", type=Path, metavar="PAGE")
     args = parser.parse_args()
     if args.print_query:
         print(export_query())
@@ -80,6 +136,7 @@ def main() -> int:
         theirs = {date.fromisoformat(row["wake_date"][:10]): row for row in csv.DictReader(handle)}
 
     print(f"{METRICS_VERSION} against WHOOP, {len(set(ours) & set(theirs))} nights in both")
+    found: dict[str, dict[str, float] | None] = {}
     for metric in COMPARED:
         pairs = []
         for day in sorted(set(ours) & set(theirs)):
@@ -87,6 +144,10 @@ def main() -> int:
             if band is not None and whoop and not math.isnan(float(whoop)):
                 pairs.append((band, float(whoop)))
         print(f"{metric.label:20} ({metric.unit:>4})  {agreement(pairs)}")
+        found[metric.key] = figures(pairs)
+    if args.update_docs:
+        update_docs(args.update_docs, found)
+        print(f"updated the metrics table in {args.update_docs}")
     return 0
 
 

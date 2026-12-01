@@ -11,7 +11,7 @@ from typing import Any
 
 from whoop_lab.ble.metrics import METRICS_VERSION
 from whoop_lab.ble.minutes import MINUTES_VERSION
-from whoop_lab.registry import METRICS
+from whoop_lab.registry import METRICS, NIGHTLY
 
 DS = {"type": "postgres", "uid": "whoop-pg"}
 OUT = Path(__file__).resolve().parent.parent / "grafana" / "dashboards"
@@ -801,12 +801,39 @@ DATA_HEALTH = dashboard(
     days=30,
 )
 
+
+def metric_panel(key: str) -> Panel:
+    """One registered metric over time, beside WHOOP's counterpart if it has one."""
+    metric = METRICS[key]
+    sql = (
+        both(key)
+        if metric.whoop
+        else f'SELECT day::timestamp AS time, value AS "{metric.label}" '
+        f"FROM {values_of(key)} AND $__timeFilter(day::timestamp) ORDER BY 1"
+    )
+    panel = series(f"{metric.label} ({metric.unit})", sql)
+    return {**panel, "description": f"{metric.method}. Method: {metric.status}."}
+
+
+# Every registered metric, headlines first, two to a row: the details live here so the
+# home page can stay short. Generated from the registry; nothing to add by hand.
+ORDERED = [m.key for m in NIGHTLY if m.tier == "headline"] + [
+    m.key for m in NIGHTLY if m.tier == "detail"
+]
+ALL_METRICS = dashboard(
+    "whoop-all-metrics",
+    "All metrics",
+    layout([(8, [metric_panel(k) for k in ORDERED[i : i + 2]]) for i in range(0, len(ORDERED), 2)]),
+    days=30,
+)
+
 # The file name of the home dashboard is also in compose.yaml
 # (GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH).
 DASHBOARDS = {
     "home.json": HOME,
     "data-health.json": DATA_HEALTH,
     "experiment-results.json": EXPERIMENT_RESULTS,
+    "all-metrics.json": ALL_METRICS,
 }
 
 
