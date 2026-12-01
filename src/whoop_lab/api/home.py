@@ -48,6 +48,9 @@ class Ring:
     tone: Tone
     trend: str = ""  # SVG polyline points for the last 7 days, empty if too few
     extra: str = ""  # an optional second line under the detail
+    # Ring segments as (share of the whole ring, shade), drawn one after another; empty
+    # means a single segment of `fraction`. Shades: "light" or "full".
+    segments: tuple[tuple[float, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -260,6 +263,7 @@ async def build_home(
             tone(active_total if known_active else None, WEEKLY_ACTIVE_MINUTES, 75),
             trend(active),
             f"{moderate:.0f} moderate · {vigorous:.0f} vigorous" if known_active else "",
+            activity_segments(moderate, vigorous) if known_active else (),
         ),
     ]
 
@@ -375,11 +379,33 @@ async def build_home(
     )
 
 
-def ring_svg(ring: Ring) -> dict[str, Any]:
-    """Geometry for a ring of radius 44: its circumference and how much of it stays
-    empty (the dash offset the fill animates to)."""
+def activity_segments(moderate: float, vigorous: float) -> tuple[tuple[float, str], ...]:
+    """Moderate minutes, then vigorous minutes counted twice (as WHO counts them), as
+    shares of the weekly 150; scaled down together if the week is over target."""
+    parts = [moderate / WEEKLY_ACTIVE_MINUTES, 2 * vigorous / WEEKLY_ACTIVE_MINUTES]
+    total = sum(parts)
+    if total > 1:
+        parts = [p / total for p in parts]
+    return ((parts[0], "light"), (parts[1], "full"))
+
+
+def ring_svg(ring: Ring) -> list[dict[str, Any]]:
+    """Each segment of a ring of radius 44: its drawn length, the circumference, where
+    it starts (degrees, 0 at the top) and its shade. Segments follow each other."""
     circumference = 2 * math.pi * 44
-    return {
-        "circumference": f"{circumference:.1f}",
-        "offset": f"{circumference * (1 - ring.fraction):.1f}",
-    }
+    segments = ring.segments or ((ring.fraction, "full"),)
+    drawn, start = [], 0.0
+    for index, (share, shade) in enumerate(segments):
+        if share <= 0:
+            continue
+        drawn.append(
+            {
+                "length": f"{circumference * share:.1f}",
+                "circumference": f"{circumference:.1f}",
+                "rotate": f"{-90 + 360 * start:.1f}",
+                "shade": shade,
+                "delay": f"{0.75 * index:.2f}",
+            }
+        )
+        start += share
+    return drawn

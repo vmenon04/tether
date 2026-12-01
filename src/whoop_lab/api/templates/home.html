@@ -23,8 +23,13 @@
   .rings { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:36px 0 30px; text-align:center; }
   .ring svg { width:100%; max-width:104px; overflow:visible; }
   .ring .track { stroke:var(--track); }
-  .ring .fill { stroke-linecap:round; animation:draw 1.2s cubic-bezier(.25,.8,.25,1) both; }
-  .ring:nth-child(2) .fill { animation-delay:.15s; } .ring:nth-child(3) .fill { animation-delay:.3s; }
+  .ring .fill { stroke-linecap:butt; animation:draw .9s cubic-bezier(.25,.8,.25,1) both; }
+  .ring:nth-child(2) { --ring-delay:.15s; } .ring:nth-child(3) { --ring-delay:.3s; }
+  .ring .fill.light { stroke-opacity:.45; }
+  .key { display:inline-block; width:10px; height:3px; border-radius:2px; vertical-align:middle; margin:0 4px 0 6px; background:currentColor; }
+  .key.light { opacity:.45; }
+  .keys { white-space:nowrap; font-size:.7rem; }
+  .key { width:8px; margin:0 3px 0 5px; }
   .ring .good { stroke:var(--up); } .ring .fair { stroke:var(--warn); } .ring .low { stroke:var(--down); } .ring .none { stroke:transparent; }
   .ring text { font:200 22px -apple-system, "SF Pro Display", "Helvetica Neue", system-ui, sans-serif; fill:var(--ink); animation:fade .9s ease .4s both; }
   .ring .name { margin-top:10px; font-size:.68rem; font-weight:400; letter-spacing:.2em; text-transform:uppercase; }
@@ -63,7 +68,7 @@
   .checks .ref { color:var(--soft); font-style:italic; }
   .dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:8px; vertical-align:middle; background:var(--hair); }
   .dot.ok { background:var(--up); } .dot.no { background:var(--down); }
-  .good-t { color:var(--up); } .fair-t { color:var(--warn); } .low-t { color:var(--down); }
+  .good-t { color:var(--up); } .fair-t { color:var(--warn); } .low-t { color:var(--down); } .none-t { color:var(--soft); }
   footer { margin-top:26px; display:flex; justify-content:center; gap:22px; font-size:.9rem; }
   footer a { color:var(--soft); text-decoration:none; border-bottom:1px solid var(--hair); }
   .note { text-align:center; color:var(--soft); font-size:.75rem; font-style:italic; margin-top:18px; }
@@ -86,13 +91,15 @@
   <div class="ring">
     <svg viewBox="0 0 100 100" role="img" aria-label="{{ ring.label }}: {{ ring.value }}">
       <circle class="track" cx="50" cy="50" r="44" fill="none" stroke-width="3.5"/>
-      <circle class="fill {{ ring.tone }}" cx="50" cy="50" r="44" fill="none" stroke-width="3.5"
-              stroke-dasharray="{{ g.circumference }}" stroke-dashoffset="{{ g.offset }}"
-              style="--c:{{ g.circumference }}" transform="rotate(-90 50 50)"/>
+      {% for seg in g %}
+      <circle class="fill {{ ring.tone }} {{ seg.shade }}" cx="50" cy="50" r="44" fill="none" stroke-width="3.5"
+              stroke-dasharray="{{ seg.length }} {{ seg.circumference }}" stroke-dashoffset="0"
+              style="--c:{{ seg.length }}; animation-delay:calc({{ seg.delay }}s + var(--ring-delay, 0s))" transform="rotate({{ seg.rotate }} 50 50)"/>
+      {% endfor %}
       <text x="50" y="57" text-anchor="middle">{{ ring.value }}</text>
     </svg>
     <div class="name">{{ ring.label }}</div>
-    <div class="sub">{{ ring.detail }}{% if ring.extra %}<br>{{ ring.extra }}{% endif %}</div>
+    <div class="sub">{{ ring.detail }}{% if ring.segments %}<br><span class="keys"><span class="{{ ring.tone }}-t"><span class="key light"></span></span>{{ ring.extra.split(" · ")[0] }}<span class="{{ ring.tone }}-t"><span class="key"></span></span>{{ ring.extra.split(" · ")[1] }}</span>{% elif ring.extra %}<br>{{ ring.extra }}{% endif %}</div>
   </div>
   {% endfor %}
 </section>

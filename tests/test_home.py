@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 import httpx
 import pytest
 
-from whoop_lab.api.home import build_home, percentile
+from whoop_lab.api.home import Ring, activity_segments, build_home, percentile, ring_svg
 from whoop_lab.ble.metrics import METRICS_VERSION
 from whoop_lab.db import SessionFactory
 from whoop_lab.models import BleEvent, BleMinute, BleNight, MetricValue
@@ -145,3 +145,21 @@ async def test_the_page_renders(api: httpx.AsyncClient, session_factory: Session
         assert text in page.text
     assert (await api.get("/?day=2026-06-05")).status_code == 200
     assert (await api.get("/health", follow_redirects=False)).status_code == 302
+
+
+def test_activity_segments_count_vigorous_twice() -> None:
+    assert activity_segments(75, 0) == ((0.5, "light"), (0.0, "full"))
+    (moderate_share, light), (vigorous_share, full) = activity_segments(50, 25)
+    assert (light, full) == ("light", "full")
+    assert (moderate_share, vigorous_share) == pytest.approx((1 / 3, 1 / 3))
+    # Over target: both scaled down so the ring is exactly full, in proportion.
+    moderate, vigorous = activity_segments(200, 100)
+    assert moderate[0] + vigorous[0] == pytest.approx(1.0)
+    assert moderate[0] == pytest.approx(0.5)
+
+
+def test_ring_segments_follow_each_other() -> None:
+    ring = Ring("Activity", "123", "", 0.82, "fair", segments=activity_segments(73, 25))
+    first, second = ring_svg(ring)
+    assert first["rotate"] == "-90.0"  # starts at the top
+    assert float(second["rotate"]) == pytest.approx(-90 + 360 * 73 / 150, abs=0.1)
