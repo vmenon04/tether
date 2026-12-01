@@ -53,7 +53,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT rmssd_sleep_ms FROM ble_nights WHERE metrics_version = 'ble-nightly-2' ORDER BY wake_date DESC LIMIT 1",
+          "rawSql": "SELECT rmssd_sleep_ms FROM ble_nights WHERE metrics_version = 'ble-nightly-3' ORDER BY wake_date DESC LIMIT 1",
           "format": "table",
           "rawQuery": true,
           "refId": "A"
@@ -108,7 +108,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT resting_hr_median FROM ble_nights WHERE metrics_version = 'ble-nightly-2' ORDER BY wake_date DESC LIMIT 1",
+          "rawSql": "SELECT resting_hr_median FROM ble_nights WHERE metrics_version = 'ble-nightly-3' ORDER BY wake_date DESC LIMIT 1",
           "format": "table",
           "rawQuery": true,
           "refId": "A"
@@ -163,7 +163,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT extract(epoch FROM sleep_end - sleep_start) / 3600 FROM ble_nights WHERE metrics_version = 'ble-nightly-2' ORDER BY wake_date DESC LIMIT 1",
+          "rawSql": "SELECT extract(epoch FROM sleep_end - sleep_start) / 3600 FROM ble_nights WHERE metrics_version = 'ble-nightly-3' ORDER BY wake_date DESC LIMIT 1",
           "format": "table",
           "rawQuery": true,
           "refId": "A"
@@ -218,7 +218,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT respiratory_rate FROM ble_nights WHERE metrics_version = 'ble-nightly-2' ORDER BY wake_date DESC LIMIT 1",
+          "rawSql": "SELECT respiratory_rate FROM ble_nights WHERE metrics_version = 'ble-nightly-3' ORDER BY wake_date DESC LIMIT 1",
           "format": "table",
           "rawQuery": true,
           "refId": "A"
@@ -328,7 +328,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT current_date - max(wake_date) FROM ble_nights WHERE metrics_version = 'ble-nightly-2'",
+          "rawSql": "SELECT current_date - max(wake_date) FROM ble_nights WHERE metrics_version = 'ble-nightly-3'",
           "format": "table",
           "rawQuery": true,
           "refId": "A"
@@ -610,7 +610,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT wake_date::timestamp AS time, 'Band (ble-nightly-2)' AS metric, rmssd_sleep_ms AS value FROM ble_nights WHERE metrics_version = 'ble-nightly-2' AND $__timeFilter(wake_date::timestamp) AND rmssd_sleep_ms IS NOT NULL UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', hrv_rmssd_milli FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND hrv_rmssd_milli IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT wake_date::timestamp AS time, 'Band (ble-nightly-3)' AS metric, rmssd_sleep_ms AS value FROM ble_nights WHERE metrics_version = 'ble-nightly-3' AND $__timeFilter(wake_date::timestamp) AND rmssd_sleep_ms IS NOT NULL UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', hrv_rmssd_milli FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND hrv_rmssd_milli IS NOT NULL ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -656,7 +656,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT wake_date::timestamp AS time, 'Band (ble-nightly-2)' AS metric, resting_hr_median AS value FROM ble_nights WHERE metrics_version = 'ble-nightly-2' AND $__timeFilter(wake_date::timestamp) AND resting_hr_median IS NOT NULL UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', resting_heart_rate FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND resting_heart_rate IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT wake_date::timestamp AS time, 'Band (ble-nightly-3)' AS metric, resting_hr_median AS value FROM ble_nights WHERE metrics_version = 'ble-nightly-3' AND $__timeFilter(wake_date::timestamp) AND resting_hr_median IS NOT NULL UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', resting_heart_rate FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND resting_heart_rate IS NOT NULL ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -702,7 +702,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT wake_date::timestamp AS time, 'Band (ble-nightly-2)' AS metric, extract(epoch FROM sleep_end - sleep_start) / 3600 AS value FROM ble_nights WHERE metrics_version = 'ble-nightly-2' AND $__timeFilter(wake_date::timestamp) AND extract(epoch FROM sleep_end - sleep_start) / 3600 IS NOT NULL UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', asleep_minutes / 60.0 FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND asleep_minutes / 60.0 IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT wake_date::timestamp AS time, 'Band (ble-nightly-3)' AS metric, extract(epoch FROM sleep_end - sleep_start) / 3600 AS value FROM ble_nights WHERE metrics_version = 'ble-nightly-3' AND $__timeFilter(wake_date::timestamp) AND extract(epoch FROM sleep_end - sleep_start) / 3600 IS NOT NULL UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', asleep_minutes / 60.0 FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND asleep_minutes / 60.0 IS NOT NULL ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -748,7 +748,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT wake_date::timestamp AS time, 'Band (ble-nightly-2)' AS metric, respiratory_rate AS value FROM ble_nights WHERE metrics_version = 'ble-nightly-2' AND $__timeFilter(wake_date::timestamp) AND respiratory_rate IS NOT NULL UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', respiratory_rate FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND respiratory_rate IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT wake_date::timestamp AS time, 'Band (ble-nightly-3)' AS metric, respiratory_rate AS value FROM ble_nights WHERE metrics_version = 'ble-nightly-3' AND $__timeFilter(wake_date::timestamp) AND respiratory_rate IS NOT NULL UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', respiratory_rate FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND respiratory_rate IS NOT NULL ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -889,7 +889,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT wake_date::timestamp AS time, 'Band (ble-nightly-2)' AS metric, skin_temp_mean_c AS value FROM ble_nights WHERE metrics_version = 'ble-nightly-2' AND $__timeFilter(wake_date::timestamp) AND skin_temp_mean_c IS NOT NULL UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', skin_temp_celsius FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND skin_temp_celsius IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT wake_date::timestamp AS time, 'Band (ble-nightly-3)' AS metric, skin_temp_mean_c AS value FROM ble_nights WHERE metrics_version = 'ble-nightly-3' AND $__timeFilter(wake_date::timestamp) AND skin_temp_mean_c IS NOT NULL UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', skin_temp_celsius FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND skin_temp_celsius IS NOT NULL ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -935,7 +935,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT wake_date::timestamp AS time, 'Band (ble-nightly-2)' AS metric, spo2_mean AS value FROM ble_nights WHERE metrics_version = 'ble-nightly-2' AND $__timeFilter(wake_date::timestamp) AND spo2_mean IS NOT NULL UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', spo2_percentage FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND spo2_percentage IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT wake_date::timestamp AS time, 'Band (ble-nightly-3)' AS metric, spo2_mean AS value FROM ble_nights WHERE metrics_version = 'ble-nightly-3' AND $__timeFilter(wake_date::timestamp) AND spo2_mean IS NOT NULL UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', spo2_percentage FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND spo2_percentage IS NOT NULL ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"

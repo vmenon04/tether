@@ -3,26 +3,29 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from datetime import date, datetime
 from itertools import pairwise
 from zoneinfo import ZoneInfo
 
+import numpy as np
 import pytest
 
 from whoop_lab.ble.decode import Biometric
 from whoop_lab.ble.metrics import (
     DEFAULT_PARAMS,
     METRICS_VERSION,
-    SleepPeriod,
     clean_rr,
     correct_run,
-    main_sleep_by_wake_date,
+    hdcza,
+    night_sleep,
     nightly,
     respiratory_rate,
     rmssd,
     rr_runs,
-    sleep_periods,
     spo2_windows,
+    sustained_inactivity,
+    z_angle_epochs,
 )
 
 NY = ZoneInfo("America/New_York")
@@ -40,8 +43,13 @@ def second(
     state: str = "SLEEP",
     spo2: int | None = None,
     skin: float | None = 33.5,
+    angle: float = 10.0,
 ) -> Biometric:
-    return Biometric(unix_s, unix_s, hr, rr, state, skin, spo2)
+    """One second; `angle` is the z-angle in degrees the gravity vector describes."""
+    x, z = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    return Biometric(
+        unix_s, unix_s, hr, rr, state, skin, spo2, gravity_x_g=x, gravity_y_g=0.0, gravity_z_g=z
+    )
 
 
 def beats(start: int, intervals: list[int], **fields: object) -> list[Biometric]:
@@ -129,42 +137,101 @@ def test_a_flagged_beat_at_the_edge_is_dropped() -> None:
     assert values == [1000, 1010, 1000, 1010, 1000]
 
 
-# --- sleep windows ------------------------------------------------------------------------
+# --- sleep: GGIR's HDCZA and sustained inactivity ------------------------------------------
 
 
-def night(start: str, end: str, state: str = "SLEEP") -> list[Biometric]:
-    return [second(t, state=state) for t in range(at(start), at(end))]
-
-
-def test_sleep_period_follows_the_band_state_and_bridges_a_short_waking() -> None:
-    records = [
-        *night("2026-06-09 22:00", "2026-06-09 23:30", "WAKE"),
-        *night("2026-06-09 23:30", "2026-06-10 03:00"),
-        *night("2026-06-10 03:00", "2026-06-10 03:06", "WAKE"),  # six minutes awake
-        *night("2026-06-10 03:06", "2026-06-10 07:00"),
-        *night("2026-06-10 07:00", "2026-06-10 08:00", "UP"),
+def moving(start: str, end: str, **fields: object) -> list[Biometric]:
+    """Awake: the wrist's angle swings 20 degrees from one 5-second epoch to the next."""
+    return [
+        second(t, angle=20.0 if (t // 5) % 2 else 0.0, **fields)  # type: ignore[arg-type]
+        for t in range(at(start), at(end))
     ]
-    (period,) = sleep_periods(records)
-    assert period.start_unix == pytest.approx(at("2026-06-09 23:30"), abs=160)
-    assert period.end_unix == pytest.approx(at("2026-06-10 07:00"), abs=160)
 
 
-def test_a_short_doze_is_not_a_sleep_period() -> None:
-    records = [
-        *night("2026-06-10 13:00", "2026-06-10 14:00", "WAKE"),
-        *night("2026-06-10 14:00", "2026-06-10 14:12"),
-        *night("2026-06-10 14:12", "2026-06-10 15:00", "WAKE"),
+def still(start: str, end: str, turns_every_min: int = 40, **fields: object) -> list[Biometric]:
+    """Asleep: the angle holds, with a posture change of 30 degrees now and then."""
+    t0 = at(start)
+    return [
+        second(t, angle=30.0 * (((t - t0) // (turns_every_min * 60)) % 2), **fields)  # type: ignore[arg-type]
+        for t in range(t0, at(end))
     ]
-    assert sleep_periods(records) == []
 
 
-def test_main_sleep_is_the_longest_ending_before_the_cutoff_on_its_wake_date() -> None:
-    long_night = SleepPeriod(at("2026-06-09 23:30"), at("2026-06-10 07:00"))
-    early_fragment = SleepPeriod(at("2026-06-09 21:00"), at("2026-06-10 00:20"))
-    afternoon = SleepPeriod(at("2026-06-10 15:00"), at("2026-06-10 19:00"))
-    next_night = SleepPeriod(at("2026-06-11 00:10"), at("2026-06-11 06:00"))
-    chosen = main_sleep_by_wake_date([early_fragment, long_night, afternoon, next_night], NY)
-    assert chosen == {date(2026, 6, 10): long_night, date(2026, 6, 11): next_night}
+def test_z_angle_is_ggirs_anglez_per_epoch() -> None:
+    t0 = 1_790_000_000
+    records = [second(t0 + i, angle=90.0 if i < 5 else 0.0) for i in range(10)]
+    assert z_angle_epochs(records, t0, 3) == pytest.approx([90.0, 0.0, math.nan], nan_ok=True)
+
+
+def test_the_sleep_period_is_the_long_still_block() -> None:
+    records = [
+        *moving("2026-06-09 12:00", "2026-06-09 23:30"),
+        *still("2026-06-09 23:30", "2026-06-10 07:00"),
+        *moving("2026-06-10 07:00", "2026-06-10 12:00"),
+    ]
+    sleep = night_sleep(records, date(2026, 6, 10), NY)
+    assert sleep is not None
+    assert sleep.period.start_unix == pytest.approx(at("2026-06-09 23:30"), abs=180)
+    assert sleep.period.end_unix == pytest.approx(at("2026-06-10 07:00"), abs=180)
+
+
+def test_getting_up_for_less_than_an_hour_stays_inside_the_period() -> None:
+    records = [
+        *moving("2026-06-09 12:00", "2026-06-09 23:30"),
+        *still("2026-06-09 23:30", "2026-06-10 03:00"),
+        *moving("2026-06-10 03:00", "2026-06-10 03:35"),
+        *still("2026-06-10 03:35", "2026-06-10 07:00"),
+        *moving("2026-06-10 07:00", "2026-06-10 12:00"),
+    ]
+    sleep = night_sleep(records, date(2026, 6, 10), NY)
+    assert sleep is not None
+    assert sleep.period.start_unix == pytest.approx(at("2026-06-09 23:30"), abs=180)
+    assert sleep.period.end_unix == pytest.approx(at("2026-06-10 07:00"), abs=180)
+    # The waking is inside the period but not asleep.
+    assert at("2026-06-10 03:15") not in sleep.asleep
+    assert at("2026-06-10 01:00") in sleep.asleep
+
+
+def test_a_longer_waking_splits_the_night_and_the_longer_part_wins() -> None:
+    records = [
+        *moving("2026-06-09 12:00", "2026-06-09 22:00"),
+        *still("2026-06-09 22:00", "2026-06-10 00:30"),
+        *moving("2026-06-10 00:30", "2026-06-10 02:00"),  # an hour and a half up
+        *still("2026-06-10 02:00", "2026-06-10 07:00"),
+        *moving("2026-06-10 07:00", "2026-06-10 12:00"),
+    ]
+    sleep = night_sleep(records, date(2026, 6, 10), NY)
+    assert sleep is not None
+    assert sleep.period.start_unix == pytest.approx(at("2026-06-10 02:00"), abs=180)
+
+
+def test_a_sleep_past_noon_is_found_in_the_six_pm_window() -> None:
+    records = [
+        *moving("2026-06-09 12:00", "2026-06-10 04:00"),
+        *still("2026-06-10 04:00", "2026-06-10 13:30"),
+        *moving("2026-06-10 13:30", "2026-06-10 18:00"),
+    ]
+    sleep = night_sleep(records, date(2026, 6, 10), NY)
+    assert sleep is not None
+    assert sleep.period.end_unix == pytest.approx(at("2026-06-10 13:30"), abs=180)
+
+
+def test_a_half_empty_window_is_skipped() -> None:
+    records = still("2026-06-09 23:30", "2026-06-10 07:00")  # nothing recorded around it
+    assert night_sleep(records, date(2026, 6, 10), NY) is None
+
+
+def test_hdcza_threshold_stays_within_ggirs_limits() -> None:
+    flat = np.zeros(17_280)  # a day without any movement still yields a period
+    assert hdcza(flat) == (0, 17_279)
+
+
+def test_sustained_inactivity_needs_more_than_five_still_minutes() -> None:
+    angle = np.zeros(400)
+    angle[[10, 50, 130]] = 30.0  # posture changes at epochs 10, 50 and 130
+    bouts = sustained_inactivity(angle)
+    assert not bouts[20:40].any()  # 40 epochs = 200 s between changes: too short
+    assert bouts[60:120].all()  # 80 epochs = 400 s: a bout
 
 
 # --- respiration, blood oxygen ------------------------------------------------------------
@@ -203,16 +270,26 @@ def test_spo2_is_one_median_per_measurement_window() -> None:
 
 
 def test_nightly_metrics_for_a_synthetic_night() -> None:
-    evening = night("2026-06-09 22:00", "2026-06-09 23:00", "WAKE")
     start = at("2026-06-09 23:00")
-    asleep = beats(start, [1200, 1250] * 10_500, hr=49, state="SLEEP", skin=33.5)  # 7.1 hours
-    morning = [second(t, state="UP") for t in range(asleep[-1].unix_s + 1, asleep[-1].unix_s + 900)]
-    (result,) = nightly([*evening, *asleep, *morning], NY)
+    asleep = [
+        replace(r, gravity_x_g=1.0, gravity_y_g=0.0, gravity_z_g=0.0)
+        for r in beats(start, [1200, 1250] * 10_500, hr=49, skin=33.5)  # 7.1 hours, still
+    ]
+    morning = asleep[-1].unix_s + 1
+    records = [
+        *moving("2026-06-09 12:00", "2026-06-09 23:00"),
+        *asleep,
+        *[
+            second(t, angle=20.0 if (t // 5) % 2 else 0.0)
+            for t in range(morning, at("2026-06-10 12:00"))
+        ],
+    ]
+    (result,) = nightly(records, NY)
 
     assert result.wake_date == date(2026, 6, 10)
     assert result.metrics_version == METRICS_VERSION
-    assert result.sleep_start_unix == pytest.approx(start, abs=160)
-    assert result.sleep_end_unix == pytest.approx(asleep[-1].unix_s, abs=160)
+    assert result.sleep_start_unix == pytest.approx(start, abs=180)
+    assert result.sleep_end_unix == pytest.approx(asleep[-1].unix_s, abs=180)
     assert result.rmssd_sleep_ms == pytest.approx(50.0, abs=0.1)
     assert result.rmssd_fixed_ms == pytest.approx(50.0, abs=0.1)  # 02:00 to 06:00 is inside
     assert result.rmssd_segment_median_ms == pytest.approx(50.0, abs=0.1)
@@ -227,18 +304,41 @@ def test_nightly_metrics_for_a_synthetic_night() -> None:
     assert result.spo2_windows == 0
 
 
+def test_the_night_is_measured_only_while_asleep() -> None:
+    # Up for 30 minutes at 95 bpm in the night: inside the sleep period, not in its numbers.
+    records = [
+        *moving("2026-06-09 12:00", "2026-06-09 23:00"),
+        *still("2026-06-09 23:00", "2026-06-10 03:00", hr=49),
+        *moving("2026-06-10 03:00", "2026-06-10 03:30", hr=95, skin=31.0),
+        *still("2026-06-10 03:30", "2026-06-10 07:00", hr=49),
+        *moving("2026-06-10 07:00", "2026-06-10 12:00"),
+    ]
+    (result,) = nightly(records, NY)
+    assert result.sleep_start_unix == pytest.approx(at("2026-06-09 23:00"), abs=180)
+    assert result.sleep_end_unix == pytest.approx(at("2026-06-10 07:00"), abs=180)
+    assert result.resting_hr_median == 49
+    # GGIR counts the epoch where a bout ends as part of it: a few seconds of the
+    # waking get in, which moves the mean by well under a hundredth of a degree.
+    assert result.skin_temp_mean_c == pytest.approx(33.5, abs=0.01)
+
+
 def test_no_sleep_means_no_nights() -> None:
-    assert nightly(night("2026-06-10 09:00", "2026-06-10 12:00", "WAKE"), NY) == []
+    assert nightly(moving("2026-06-10 09:00", "2026-06-10 12:00"), NY) == []
     assert nightly([], NY) == []
 
 
 def test_defaults_are_the_documented_ones() -> None:
     """Changing a default changes what a metric means: bump METRICS_VERSION with it."""
-    assert METRICS_VERSION == "ble-nightly-2"
+    assert METRICS_VERSION == "ble-nightly-3"
     assert (DEFAULT_PARAMS.rr_min_ms, DEFAULT_PARAMS.rr_max_ms) == (300, 2000)
     assert DEFAULT_PARAMS.rr_local_median_beats == 5
     assert DEFAULT_PARAMS.rr_correction_threshold_ms == 200
     assert DEFAULT_PARAMS.rr_corrected_share_limit == 0.05
     assert (DEFAULT_PARAMS.fixed_window_start.hour, DEFAULT_PARAMS.fixed_window_end.hour) == (2, 6)
-    assert DEFAULT_PARAMS.sleep_min_duration_s == 1200
-    assert DEFAULT_PARAMS.wake_cutoff_hour == 14
+    # GGIR's defaults (R/load_params.R).
+    assert DEFAULT_PARAMS.epoch_s == 5
+    assert DEFAULT_PARAMS.hdcza_roll_s == 300
+    assert (DEFAULT_PARAMS.hdcza_percentile, DEFAULT_PARAMS.hdcza_multiplier) == (10.0, 15.0)
+    assert (DEFAULT_PARAMS.hdcza_threshold_min, DEFAULT_PARAMS.hdcza_threshold_max) == (0.13, 0.5)
+    assert (DEFAULT_PARAMS.spt_min_block_s, DEFAULT_PARAMS.spt_max_gap_s) == (1800, 3600)
+    assert (DEFAULT_PARAMS.sib_angle_deg, DEFAULT_PARAMS.sib_time_s) == (5.0, 300)

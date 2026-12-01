@@ -22,21 +22,26 @@ Each second the band records heart rate, the beat-to-beat (R-R) intervals it det
 
 Every method is a published one or comes from the reference projects, and none is tuned to match WHOOP's numbers. Each set of definitions carries a version name, so results from different definitions are never mixed.
 
-### Sleep window
+### Sleep
 
-Taken from the band's own per-second state: smoothed over 5 minutes, gaps of up to 10 minutes bridged, periods under 20 minutes dropped (the reference project's rule[^wearable50]). A night's main sleep is the longest period ending before 14:00 local time.
+Sleep is found with GGIR's published methods for wrist-worn accelerometers, applied to the band's per-second gravity vector, not with WHOOP's own sleep label. Both methods work on the wrist's z-angle, averaged over 5-second epochs, and use GGIR's default settings.
+
+- **The sleep period** runs from falling asleep to the final awakening, found with the HDCZA method.[^vanhees2018] The 5-minute rolling median of the change in angle marks the wrist as still when it is below 15 times its 10th percentile for the night. Still blocks of 30 minutes or less are dropped, gaps under 60 minutes are filled (so getting up in the night stays inside the period), and the longest block is the night's sleep. Each night is searched from noon to noon, and from 6 pm to 6 pm when the sleep runs to within an hour of noon.
+- **The seconds asleep** inside that period are sustained inactivity bouts:[^vanhees2015] stretches of more than 5 minutes without a change in angle above 5 degrees. Every measure below uses only these seconds, so the wake bouts inside the period are left out; only the fixed 02:00 to 06:00 HRV window ignores sleep detection.
+
+Both methods were validated against polysomnography (overnight lab sleep studies) in 28 sleep-clinic patients, and HDCZA also in 22 healthy sleepers, using a research accelerometer on the wrist, not this band. An independent study in children later found much wider disagreement with polysomnography for HDCZA's sleep period.[^children] On 18 nights (12 to 29 November 2026) the sleep period started a median of 2 minutes before WHOOP's and ended 2 minutes after it; two nights ended about an hour earlier than WHOOP's.
 
 ### Heart rate variability (RMSSD)
 
 RMSSD is the root mean square of successive differences between R-R intervals, as defined by the 1996 Task Force standards.[^taskforce] Intervals outside 300 to 2000 ms end a run. Artifacts are corrected with a threshold filter in the style of Kubios HRV:[^kubios] each interval is compared with the median of the intervals around it, and one that differs by more than 200 ms is replaced by cubic interpolation. The 200 ms setting is the one that agreed best with ECG for WHOOP during sleep in an independent validation.[^bellenger] A night with more than 5% corrected intervals is flagged as poor quality.
 
-RMSSD is reported over the whole sleep window, over a fixed 02:00 to 06:00 window that does not depend on sleep detection, and as the median of 5-minute segments, the standard short-term recording length.[^taskforce] Experiments analyse its natural logarithm, as is usual for day-to-day HRV monitoring,[^plews] so effects read as percent changes.
+RMSSD is reported over the seconds asleep, over a fixed 02:00 to 06:00 window that does not depend on sleep detection, and as the median of 5-minute segments, the standard short-term recording length.[^taskforce] Experiments analyse its natural logarithm, as is usual for day-to-day HRV monitoring,[^plews] so effects read as percent changes.
 
 The band records beat-to-beat intervals for most beats during sleep and for few while awake, so HRV here is a sleep-time measure only.
 
 ### Resting heart rate
 
-The median heart rate over the sleep window, and the lowest mean of its 5-minute segments.
+The median heart rate over the seconds asleep, and the lowest mean of its 5-minute segments. There is no standard algorithm for resting heart rate; this is the definition used here.
 
 ### Respiratory rate
 
@@ -44,7 +49,7 @@ Breathing makes heart rate rise and fall (respiratory sinus arrhythmia), so brea
 
 ### Blood oxygen and skin temperature
 
-Skin temperature is the band's own reading, averaged over the sleep window. The blood-oxygen field is reported by one reverse-engineering project and doubted by another,[^wearable50][^noop] so it is shown as unconfirmed.
+Skin temperature is the band's own reading, averaged over the seconds asleep. The blood-oxygen field is reported by one reverse-engineering project and doubted by another,[^wearable50][^noop] so it is shown as unconfirmed.
 
 ### All-day data and wear time
 
@@ -90,4 +95,7 @@ The code is open source under the MIT licence: [github.com/vmenon04/vhoop](https
 [^hollis]: Hollis S, Campbell F. What is meant by intention to treat analysis? Survey of published randomised controlled trials. *BMJ* 1999;319:670–674.
 [^edgington]: Edgington ES, Onghena P. *Randomization Tests*, 4th ed. Chapman & Hall/CRC, 2007.
 [^mackinnon]: MacKinnon JG, White H. Some heteroskedasticity-consistent covariance matrix estimators with improved finite sample properties. *Journal of Econometrics* 1985;29(3):305–325.
+[^vanhees2018]: van Hees VT, Sabia S, Jones SE, et al. Estimating sleep parameters using an accelerometer without sleep diary. *Scientific Reports* 2018;8:12975. [doi:10.1038/s41598-018-31266-z](https://doi.org/10.1038/s41598-018-31266-z)
+[^vanhees2015]: van Hees VT, Sabia S, Anderson KN, et al. A novel, open access method to assess sleep duration using a wrist-worn accelerometer. *PLoS One* 2015;10(11):e0142533. [doi:10.1371/journal.pone.0142533](https://doi.org/10.1371/journal.pone.0142533)
+[^children]: Validation of actigraphy sleep metrics in children aged 8 to 16 years: considerations for device type, placement and algorithms. *International Journal of Behavioral Nutrition and Physical Activity* 2024;21. [doi:10.1186/s12966-024-01590-x](https://doi.org/10.1186/s12966-024-01590-x)
 [^long]: Long JS, Ervin LH. Using heteroscedasticity consistent standard errors in the linear regression model. *The American Statistician* 2000;54(3):217–224.

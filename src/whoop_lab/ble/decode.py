@@ -51,6 +51,11 @@ class Biometric:
     dynamic_accel_g: float | None = None  # movement intensity
     step_counter: int | None = None  # noop and johga agree on this field
     hw_step_counter: int | None = None  # undocumented second counter; resets mid-wear
+    # Gravity vector in g, the band's own estimate of orientation (layout 18, offset 45).
+    # The sleep period and sustained inactivity are derived from its z-angle.
+    gravity_x_g: float | None = None
+    gravity_y_g: float | None = None
+    gravity_z_g: float | None = None
 
 
 def biometric(decoded: dict[str, Any]) -> Biometric | None:
@@ -71,6 +76,9 @@ def biometric(decoded: dict[str, Any]) -> Biometric | None:
         dynamic_accel_g=_float(decoded.get("dynamic_accel_g")),
         step_counter=_int(decoded.get("step_counter")),
         hw_step_counter=_int(decoded.get("hw_step_counter")),
+        gravity_x_g=_float(decoded.get("gravity_x_g")),
+        gravity_y_g=_float(decoded.get("gravity_y_g")),
+        gravity_z_g=_float(decoded.get("gravity_z_g")),
     )
 
 

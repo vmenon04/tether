@@ -15,6 +15,11 @@ Versions:
 - ble-nightly-2: R-R corrected with the Kubios-style threshold filter (Strong, 200 ms),
   the setting that agreed best with ECG for WHOOP during sleep; respiratory rate is
   the reference project's own function, unchanged.
+- ble-nightly-3: the sleep period and the seconds asleep come from GGIR's published
+  methods on the band's gravity vector, no longer from the band's own SLEEP label:
+  HDCZA for the sleep period time window (van Hees et al. 2018) and sustained
+  inactivity bouts for sleep within it (van Hees et al. 2015), with GGIR's defaults.
+  The night's measures use only the seconds asleep inside the window.
 """
 
 from __future__ import annotations
@@ -34,20 +39,41 @@ from scipy.interpolate import CubicSpline
 from whoop_lab.ble.decode import Biometric
 from whoop_lab.ble.vendor.whoop5 import experimental
 
-METRICS_VERSION = "ble-nightly-2"
+METRICS_VERSION = "ble-nightly-3"
 
 
 @dataclass(frozen=True)
 class Params:
     """Every tunable number, with the reason for its default."""
 
-    # Sleep window. The band labels each second WAKE, STILL, SLEEP or UP. Same rule
-    # as LeonardSEO/wearable5.0 `sleep_periods`: smooth, bridge short gaps, drop naps.
-    sleep_smoothing_s: int = 300
-    sleep_merge_gap_s: int = 600
-    sleep_min_duration_s: int = 1200
-    # A main sleep ends before this local hour, as in the daily_outcomes view.
-    wake_cutoff_hour: int = 14
+    # Sleep, as GGIR detects it from a wrist-worn accelerometer, with GGIR's defaults
+    # (GGIR's R/load_params.R, HASPT.R, HASIB.R and g.sib.det.R). The input is the
+    # z-angle, atan(z / sqrt(x^2 + y^2)) in degrees, averaged over 5-second epochs.
+    epoch_s: int = 5
+    # HDCZA, the sleep period time window (van Hees et al., Sci Rep 2018;8:12975):
+    # the 5-minute rolling median of the absolute change in z-angle; below a
+    # threshold of the 10th percentile times 15 (kept within 0.13 to 0.50 degrees)
+    # the arm counts as still; still blocks of 30 minutes or less are dropped, gaps
+    # under 60 minutes are filled, and the longest block is the sleep period.
+    hdcza_roll_s: int = 300
+    hdcza_percentile: float = 10.0
+    hdcza_multiplier: float = 15.0
+    hdcza_threshold_min: float = 0.13
+    hdcza_threshold_max: float = 0.50
+    spt_min_block_s: int = 1800
+    spt_max_gap_s: int = 3600
+    # The night is searched from noon to noon, and again from 6 pm to 6 pm when the
+    # period found ends within an hour of noon (GGIR's rule for late sleepers).
+    night_window_start: time = time(12, 0)
+    late_window_shift_h: int = 6
+    late_window_margin_s: int = 3600
+    # Sustained inactivity bouts, the seconds asleep (van Hees et al., PLoS One
+    # 2015;10:e0142533): no change in z-angle above 5 degrees for more than 5 minutes.
+    sib_angle_deg: float = 5.0
+    sib_time_s: int = 300
+    # Not GGIR's: a window with less than this share of its epochs recorded is skipped,
+    # since GGIR would impute the rest from other days, which a band drain can't offer.
+    min_recorded_share: float = 0.5
 
     # R-R range, as in LeonardSEO/wearable5.0 `rmssd_ms`. Outside it a run ends.
     rr_min_ms: int = 300
@@ -91,52 +117,140 @@ DEFAULT_PARAMS = Params()
 @dataclass(frozen=True)
 class SleepPeriod:
     start_unix: int
-    end_unix: int  # the last second asleep
+    end_unix: int  # the last second of the period
 
     @property
     def duration_s(self) -> int:
         return self.end_unix - self.start_unix + 1
 
 
-def sleep_periods(
-    records: Sequence[Biometric], params: Params = DEFAULT_PARAMS
-) -> list[SleepPeriod]:
-    """Stretches the band itself calls SLEEP, smoothed and merged. `records` oldest first."""
-    if not records:
-        return []
-    first = records[0].unix_s
-    asleep = np.zeros(records[-1].unix_s - first + 1)
+@dataclass(frozen=True)
+class NightSleep:
+    """One night's sleep period time window and the seconds asleep inside it."""
+
+    period: SleepPeriod
+    asleep: frozenset[int]  # unix seconds in sustained inactivity, inside the period
+
+
+def z_angle_epochs(
+    records: Sequence[Biometric], start_unix: int, epochs: int, params: Params = DEFAULT_PARAMS
+) -> np.ndarray:
+    """GGIR's anglez: atan(z / sqrt(x^2 + y^2)) in degrees, averaged per epoch.
+
+    `records` must be oldest first. Epochs with no gravity reading are NaN.
+    """
+    sums = np.zeros(epochs)
+    counts = np.zeros(epochs)
     for record in records:
-        if record.band_state == "SLEEP":
-            asleep[record.unix_s - first] = 1.0
-    width = min(params.sleep_smoothing_s, len(asleep))
-    smoothed = np.convolve(asleep, np.ones(width) / width, mode="same") > 0.5
-
-    periods: list[SleepPeriod] = []
-    edges = np.flatnonzero(np.diff(np.concatenate(([0], smoothed.astype(np.int8), [0]))))
-    for start, stop in zip(edges[::2], edges[1::2], strict=True):
-        period = SleepPeriod(first + int(start), first + int(stop) - 1)
-        if periods and period.start_unix - periods[-1].end_unix - 1 <= params.sleep_merge_gap_s:
-            periods[-1] = SleepPeriod(periods[-1].start_unix, period.end_unix)
-        else:
-            periods.append(period)
-    return [p for p in periods if p.duration_s >= params.sleep_min_duration_s]
-
-
-def main_sleep_by_wake_date(
-    periods: Sequence[SleepPeriod], tz: ZoneInfo, params: Params = DEFAULT_PARAMS
-) -> dict[date, SleepPeriod]:
-    """The longest period ending on each local date before the wake cutoff: the same
-    rule the daily_outcomes view applies to WHOOP's sleeps."""
-    chosen: dict[date, SleepPeriod] = {}
-    for period in periods:
-        woke = datetime.fromtimestamp(period.end_unix, UTC).astimezone(tz)
-        if woke.hour >= params.wake_cutoff_hour:
+        i = (record.unix_s - start_unix) // params.epoch_s
+        x, y, z = record.gravity_x_g, record.gravity_y_g, record.gravity_z_g
+        if not 0 <= i < epochs or x is None or y is None or z is None or (x == 0 and y == 0):
             continue
-        best = chosen.get(woke.date())
-        if best is None or period.duration_s > best.duration_s:
-            chosen[woke.date()] = period
-    return chosen
+        sums[i] += math.degrees(math.atan(z / math.hypot(x, y)))
+        counts[i] += 1
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.where(counts > 0, sums / counts, np.nan)
+
+
+def _runs(values: np.ndarray) -> list[tuple[int, int, int]]:
+    """(value, start, stop) for each run of equal values."""
+    edges = np.flatnonzero(np.diff(values)) + 1
+    starts = np.concatenate(([0], edges))
+    stops = np.concatenate((edges, [len(values)]))
+    return [(int(values[a]), int(a), int(b)) for a, b in zip(starts, stops, strict=True)]
+
+
+def _carry_forward(angle: np.ndarray) -> np.ndarray:
+    filled = angle.copy()
+    last = np.nan
+    for i, value in enumerate(filled):
+        if np.isnan(value):
+            filled[i] = last
+        else:
+            last = value
+    result: np.ndarray = np.nan_to_num(filled, nan=0.0)
+    return result
+
+
+def hdcza(angle: np.ndarray, params: Params = DEFAULT_PARAMS) -> tuple[int, int] | None:
+    """The sleep period time window as (first epoch, last epoch), or None. GGIR's HASPT.
+
+    Epochs with no reading can't count as still. GGIR imputes them from other days
+    before this step; here the rolling median sees the last known angle instead.
+    """
+    a = _carry_forward(angle)
+    width = params.hdcza_roll_s // params.epoch_s
+    half = width // 2
+    x = np.zeros(len(a))  # zoo::rollapply(width, centred, fill = 0)
+    for i in range(half, len(a) - (width - half) + 1):
+        x[i] = np.median(np.abs(np.diff(a[i - half : i - half + width])))
+    threshold = float(np.quantile(x, params.hdcza_percentile / 100) * params.hdcza_multiplier)
+    threshold = min(max(threshold, params.hdcza_threshold_min), params.hdcza_threshold_max)
+    still = np.concatenate(([0], ((x < threshold) & ~np.isnan(angle)).astype(np.int8), [0]))
+
+    min_block = params.spt_min_block_s // params.epoch_s
+    max_gap = params.spt_max_gap_s // params.epoch_s
+    runs = _runs(still)
+    for k, (value, a0, a1) in enumerate(runs):  # drop short still blocks
+        if value == 1 and a1 - a0 <= min_block and 0 < k < len(runs) - 1:
+            still[a0:a1] = 0
+    runs = _runs(still)
+    for k, (value, a0, a1) in enumerate(runs):  # fill short gaps
+        if value == 0 and a1 - a0 < max_gap and 0 < k < len(runs) - 1:
+            still[a0:a1] = 1
+    blocks = [(a0, a1) for value, a0, a1 in _runs(still) if value == 1]
+    if not blocks:
+        return None
+    a0, a1 = max(blocks, key=lambda block: block[1] - block[0])  # the first longest
+    return a0 - 1, a1 - 2  # undo the padding; the end is inclusive
+
+
+def sustained_inactivity(angle: np.ndarray, params: Params = DEFAULT_PARAMS) -> np.ndarray:
+    """Per epoch, True inside a sustained inactivity bout. GGIR's HASIB, vanHees2015."""
+    changes = np.flatnonzero(np.abs(np.diff(_carry_forward(angle))) > params.sib_angle_deg)
+    bouts = np.zeros(len(angle), dtype=bool)
+    longest_still = params.sib_time_s // params.epoch_s
+    for a0, a1 in pairwise(changes):
+        if a1 - a0 > longest_still:
+            bouts[a0 : a1 + 1] = True
+    return bouts
+
+
+def night_sleep(
+    records: Sequence[Biometric], wake_date: date, tz: ZoneInfo, params: Params = DEFAULT_PARAMS
+) -> NightSleep | None:
+    """The sleep that ends on the morning of `wake_date`, searched noon to noon."""
+    noon = datetime.combine(wake_date, params.night_window_start, tz)
+    found = _search(records, int((noon - timedelta(days=1)).timestamp()), params)
+    late = noon.timestamp() - params.late_window_margin_s
+    if found is not None and found.period.end_unix >= late:
+        shift = timedelta(hours=params.late_window_shift_h)
+        later = _search(records, int((noon - timedelta(days=1) + shift).timestamp()), params)
+        if later is not None:
+            found = later
+    return found
+
+
+def _search(records: Sequence[Biometric], start_unix: int, params: Params) -> NightSleep | None:
+    epochs = 24 * 3600 // params.epoch_s
+    inside = [r for r in records if start_unix <= r.unix_s < start_unix + epochs * params.epoch_s]
+    angle = z_angle_epochs(inside, start_unix, epochs, params)
+    if np.mean(~np.isnan(angle)) < params.min_recorded_share:
+        return None
+    window = hdcza(angle, params)
+    if window is None:
+        return None
+    first, last = window
+    period = SleepPeriod(
+        start_unix + first * params.epoch_s, start_unix + (last + 1) * params.epoch_s - 1
+    )
+    bouts = sustained_inactivity(angle, params)
+    asleep = frozenset(
+        start_unix + int(i) * params.epoch_s + k
+        for i in np.flatnonzero(bouts[first : last + 1]) + first
+        for k in range(params.epoch_s)
+    )
+    return NightSleep(period, asleep)
 
 
 def rr_runs(
@@ -309,15 +423,15 @@ class NightMetrics:
     metrics_version: str
     sleep_start_unix: int
     sleep_end_unix: int
-    seconds_recorded: int
+    seconds_recorded: int  # seconds asleep with a record, inside the sleep period
     rr_coverage: float | None  # reported intervals / beats implied by the heart rate
     rr_corrected_share: float | None  # intervals corrected / intervals in range
     rr_quality_ok: bool | None  # corrected share within `rr_corrected_share_limit`
-    rmssd_sleep_ms: float | None  # over the detected sleep window
+    rmssd_sleep_ms: float | None  # over the seconds asleep
     rmssd_fixed_ms: float | None  # over the fixed local window
     rmssd_segment_median_ms: float | None
     rmssd_segments: int
-    resting_hr_median: float | None  # median heart rate over the sleep window
+    resting_hr_median: float | None  # median heart rate over the seconds asleep
     resting_hr_lowest_segment: float | None  # lowest mean over one segment
     respiratory_rate: float | None
     respiratory_windows: int
@@ -337,11 +451,15 @@ def _fixed_window(wake_date: date, tz: ZoneInfo, params: Params) -> tuple[int, i
 def night_metrics(
     records: Sequence[Biometric],
     wake_date: date,
-    period: SleepPeriod,
+    sleep: NightSleep,
     tz: ZoneInfo,
     params: Params = DEFAULT_PARAMS,
 ) -> NightMetrics:
-    asleep = _between(records, period.start_unix, period.end_unix)
+    period = sleep.period
+    # Only the seconds asleep inside the sleep period, never the wake bouts within it.
+    asleep = [
+        r for r in _between(records, period.start_unix, period.end_unix) if r.unix_s in sleep.asleep
+    ]
     rates = [r.heart_rate for r in asleep if r.heart_rate > 0]
     expected_beats = sum(rates) / 60.0
     reported = sum(len(r.rr_ms) for r in asleep)
@@ -385,9 +503,15 @@ def night_metrics(
 def nightly(
     records: Sequence[Biometric], tz: ZoneInfo, params: Params = DEFAULT_PARAMS
 ) -> list[NightMetrics]:
-    """Metrics for every night with a main sleep in `records` (oldest first)."""
-    chosen = main_sleep_by_wake_date(sleep_periods(records, params), tz, params)
-    return [
-        night_metrics(records, wake_date, period, tz, params)
-        for wake_date, period in sorted(chosen.items())
-    ]
+    """Metrics for every night in `records` (oldest first) with a sleep period."""
+    if not records:
+        return []
+    first = datetime.fromtimestamp(records[0].unix_s, UTC).astimezone(tz).date()
+    last = datetime.fromtimestamp(records[-1].unix_s, UTC).astimezone(tz).date()
+    nights = []
+    for offset in range((last - first).days + 2):
+        wake_date = first + timedelta(days=offset)
+        sleep = night_sleep(records, wake_date, tz, params)
+        if sleep is not None and sleep.asleep:
+            nights.append(night_metrics(records, wake_date, sleep, tz, params))
+    return nights

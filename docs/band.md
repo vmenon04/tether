@@ -33,7 +33,7 @@ Then reconnect the band in the WHOOP app.
 
 | Table | Contents |
 | --- | --- |
-| `ble_nights` | Per night: sleep window from the band's own state, RMSSD (HRV) with ectopic-beat correction (Kubios-style 200 ms threshold against a local median), the share of corrected beats (above 5% is flagged), resting heart rate, respiratory rate from R-R intervals, blood oxygen, skin temperature. |
+| `ble_nights` | Per night: the sleep period and the seconds asleep, found with GGIR's published methods (HDCZA and sustained inactivity) on the band's gravity vector, then, over the seconds asleep only: RMSSD (HRV) with ectopic-beat correction (Kubios-style 200 ms threshold against a local median), the share of corrected beats (above 5% is flagged), resting heart rate, respiratory rate from R-R intervals, blood oxygen, skin temperature. |
 | `ble_minutes` | Per minute, all day: heart rate, state, activity class, steps, movement, skin temperature. |
 | `ble_events` | Every event the band logged: wrist on and off, charging, battery level, boots and more. |
 | `ble_wear_days` (view) | Per day: hours the band recorded, and hours it was on the wrist (from the wrist events). |
