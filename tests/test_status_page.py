@@ -4,11 +4,11 @@ import httpx
 
 from tests import payloads
 from tests.fakes import seed_token
-from whoop_lab.api.app import create_app
-from whoop_lab.config import Settings
-from whoop_lab.db import SessionFactory
-from whoop_lab.ingest import upsert
-from whoop_lab.models import SyncRun
+from vhoop.api.app import create_app
+from vhoop.config import Settings
+from vhoop.db import SessionFactory
+from vhoop.ingest import upsert
+from vhoop.models import SyncRun
 
 
 async def test_status_page_before_connecting(api: httpx.AsyncClient) -> None:

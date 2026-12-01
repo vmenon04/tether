@@ -8,10 +8,10 @@ import respx
 
 from tests import payloads
 from tests.fakes import seed_token
-from whoop_lab.config import Settings
-from whoop_lab.db import SessionFactory
-from whoop_lab.health import check_morning_recovery
-from whoop_lab.ingest import upsert
+from vhoop.config import Settings
+from vhoop.db import SessionFactory
+from vhoop.health import check_morning_recovery
+from vhoop.ingest import upsert
 
 NTFY = "https://ntfy.test/whoop-topic"
 NOON = datetime(2026, 6, 10, 12, 0, tzinfo=ZoneInfo("America/New_York"))

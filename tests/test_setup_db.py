@@ -8,9 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from tests.fakes import seed_token
-from whoop_lab.config import Settings
-from whoop_lab.db import SessionFactory
-from whoop_lab.setup_db import apply_app_config, ensure_grafana_role, setup_database
+from vhoop.config import Settings
+from vhoop.db import SessionFactory
+from vhoop.setup_db import apply_app_config, ensure_grafana_role, setup_database
 
 PASSWORD = "gr@f'ana:p%ss"
 

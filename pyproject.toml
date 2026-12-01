@@ -1,5 +1,5 @@
 [project]
-name = "whoop-lab"
+name = "vhoop"
 version = "0.6.1"
 description = "Self-hosted WHOOP archive and band metrics"
 license = "MIT"
@@ -26,20 +26,20 @@ dependencies = [
 ]
 
 [project.scripts]
-whoop-lab = "whoop_lab.cli:main"
+vhoop = "vhoop.cli:main"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/whoop_lab"]
+packages = ["src/vhoop"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py312"
 src = ["src", "tests"]
-extend-exclude = [".claude", "src/whoop_lab/whoop/generated.py", "src/whoop_lab/ble/vendor"]
+extend-exclude = [".claude", "src/vhoop/whoop/generated.py", "src/vhoop/ble/vendor"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC", "S", "RUF", "DTZ", "PT"]
@@ -49,13 +49,13 @@ ignore = ["S101", "S105"]
 "tests/**" = ["S106"]
 "alembic/**" = ["S608"]
 "scripts/gen_dashboards.py" = ["E501", "S608"]
-"src/whoop_lab/setup_db.py" = ["S608"]
+"src/vhoop/setup_db.py" = ["S608"]
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
 files = ["src", "tests"]
-exclude = ["src/whoop_lab/ble/vendor/"]
+exclude = ["src/vhoop/ble/vendor/"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
@@ -63,7 +63,7 @@ module = ["apscheduler.*", "testcontainers.*", "statsmodels.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = ["whoop_lab.whoop.generated", "whoop_lab.ble.vendor.*"]
+module = ["vhoop.whoop.generated", "vhoop.ble.vendor.*"]
 ignore_errors = true
 
 [tool.pytest.ini_options]

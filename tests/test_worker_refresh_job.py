@@ -5,13 +5,13 @@ import respx
 from pydantic import SecretStr
 
 from tests.fakes import FakeTokenServer, seed_token
-from whoop_lab.config import Settings
-from whoop_lab.db import SessionFactory
-from whoop_lab.notify import notify
-from whoop_lab.whoop.oauth import RefreshOutcome
-from whoop_lab.worker.context import WorkerContext
-from whoop_lab.worker.jobs import refresh_token_job
-from whoop_lab.worker.main import build_scheduler
+from vhoop.config import Settings
+from vhoop.db import SessionFactory
+from vhoop.notify import notify
+from vhoop.whoop.oauth import RefreshOutcome
+from vhoop.worker.context import WorkerContext
+from vhoop.worker.jobs import refresh_token_job
+from vhoop.worker.main import build_scheduler
 
 NTFY = "https://ntfy.test/whoop-topic"
 

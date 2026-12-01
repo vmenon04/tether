@@ -1,6 +1,6 @@
 ---
 name: whoop-ble
-description: Facts and hard safety rules for talking to the WHOOP 5.0 band directly over Bluetooth LE. Use when writing or changing anything under src/whoop_lab/ble, scripts/ble_spike.py, the collector, BLE storage or decoders, or when deciding which commands may be sent to the band.
+description: Facts and hard safety rules for talking to the WHOOP 5.0 band directly over Bluetooth LE. Use when writing or changing anything under src/vhoop/ble, scripts/ble_spike.py, the collector, BLE storage or decoders, or when deciding which commands may be sent to the band.
 ---
 
 # WHOOP 5.0 over Bluetooth LE
@@ -16,7 +16,7 @@ When the band contradicts this file, the band wins: update the file and say so.
 
 ## Safety rules, never relaxed
 
-1. Send only commands in `whoop_lab.ble.commands.ALLOWED`, with exactly the argument bytes listed there. `build_allowed()` is the only way to build a command frame. Do not add a function that takes free arguments.
+1. Send only commands in `vhoop.ble.commands.ALLOWED`, with exactly the argument bytes listed there. `build_allowed()` is the only way to build a command frame. Do not add a function that takes free arguments.
 1a. The one exception is `build_history_ack()`, which builds `HISTORICAL_DATA_RESULT` (23) from the band's own `HISTORY_END` frame and can only echo that frame's token. It consumes history (see below), so write and fsync the chunk before sending it. Never build command 23 from a page number: the only other form is `build_trim_restore()`, described under "One bond, one consumer".
 2. Adding a command to `ALLOWED` is the band owner's decision. Ask first, every time, and say what the command changes on the band.
 3. Never send anything in `NEVER`: firmware, reboot, power cycle, trim, read pointer, fuel gauge, calibration, certificates, lock, clock, alarms, advertising name, LED or analog front-end settings, feature flags, device configuration.

@@ -21,10 +21,10 @@ from sqlalchemy.pool import NullPool
 from testcontainers.community.postgres import PostgresContainer
 
 from tests.fakes import FakeTokenServer
-from whoop_lab.api.app import create_app
-from whoop_lab.config import Settings
-from whoop_lab.db import SessionFactory, make_session_factory
-from whoop_lab.models import Base
+from vhoop.api.app import create_app
+from vhoop.config import Settings
+from vhoop.db import SessionFactory, make_session_factory
+from vhoop.models import Base
 
 
 @pytest.fixture(scope="session")

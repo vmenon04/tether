@@ -8,13 +8,13 @@ from pathlib import Path
 
 from sqlalchemy import select, text
 
-from whoop_lab.ble import decode as ble_decode
-from whoop_lab.ble.capture import NOTIFICATIONS_FILE
-from whoop_lab.ble.decode import BandEvent, load_capture
-from whoop_lab.ble.store import store_events
-from whoop_lab.ble.vendor.whoop5 import synth
-from whoop_lab.db import SessionFactory
-from whoop_lab.models import BleEvent
+from vhoop.ble import decode as ble_decode
+from vhoop.ble.capture import NOTIFICATIONS_FILE
+from vhoop.ble.decode import BandEvent, load_capture
+from vhoop.ble.store import store_events
+from vhoop.ble.vendor.whoop5 import synth
+from vhoop.db import SessionFactory
+from vhoop.models import BleEvent
 
 EVENTS_CHAR = "fd4b0004-cce1-4033-93ce-002d5875f58a"
 DATA_CHAR = "fd4b0005-cce1-4033-93ce-002d5875f58a"

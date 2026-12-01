@@ -9,9 +9,9 @@ import pytest
 import respx
 
 from tests.fakes import FakeTokenServer, read_token, seed_token
-from whoop_lab.config import Settings
-from whoop_lab.db import SessionFactory
-from whoop_lab.whoop.oauth import RefreshOutcome, refresh_if_needed
+from vhoop.config import Settings
+from vhoop.db import SessionFactory
+from vhoop.whoop.oauth import RefreshOutcome, refresh_if_needed
 
 
 async def test_no_token_row_makes_no_call(

@@ -6,7 +6,7 @@ It works with a **WHOOP 5.0** band, from a Mac. The protocol was reverse-enginee
 
 ## Safety
 
-The band only receives a short, fixed list of read and transfer commands (`src/whoop_lab/ble/commands.py`). Firmware, configuration, alarms, clock writes and anything undocumented are refused in code, and a test checks that.
+The band only receives a short, fixed list of read and transfer commands (`src/vhoop/ble/commands.py`). Firmware, configuration, alarms, clock writes and anything undocumented are refused in code, and a test checks that.
 
 ## How syncing works, and why it matters
 
@@ -42,6 +42,6 @@ On the Health dashboard they appear next to WHOOP's values, and the Data health 
 
 On one band over a few nights, resting heart rate agreed with WHOOP's within 1 bpm, blood oxygen within about 1 point and skin temperature within about 0.25 °C. HRV followed WHOOP's direction but read lower on high-HRV nights. Respiratory rate read slightly higher, a known bias of deriving it from R-R intervals. A few nights prove nothing, so treat these figures as a sanity check, not a validation.
 
-After a change to the metrics (a new metrics version), the worker recomputes every night from all the captures by itself the first time it starts. To force a full recompute, run `docker compose exec worker whoop-lab ble-import --all`.
+After a change to the metrics (a new metrics version), the worker recomputes every night from all the captures by itself the first time it starts. To force a full recompute, run `docker compose exec worker vhoop ble-import --all`.
 
 The detailed protocol notes, with how well each fact is supported, are in `.claude/skills/whoop-ble/SKILL.md`.

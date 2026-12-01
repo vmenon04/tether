@@ -12,13 +12,13 @@ from typer.testing import CliRunner
 
 from tests import payloads
 from tests.fakes import read_token, seed_token
-from whoop_lab.cli import app as cli_app
-from whoop_lab.config import Settings
-from whoop_lab.db import SessionFactory
-from whoop_lab.ingest import upsert
-from whoop_lab.ingest.sync import backfill, reconcile
-from whoop_lab.models import Base, Cycle, Recovery, Sleep, SyncRun, Workout
-from whoop_lab.whoop.client import WhoopClient
+from vhoop.cli import app as cli_app
+from vhoop.config import Settings
+from vhoop.db import SessionFactory
+from vhoop.ingest import upsert
+from vhoop.ingest.sync import backfill, reconcile
+from vhoop.models import Base, Cycle, Recovery, Sleep, SyncRun, Workout
+from vhoop.whoop.client import WhoopClient
 
 BASE = "https://api.prod.whoop.com/developer"
 PATHS = {

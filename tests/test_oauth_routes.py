@@ -5,8 +5,8 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 
 from tests.fakes import FakeTokenServer, read_token
-from whoop_lab.config import WHOOP_SCOPES, Settings
-from whoop_lab.db import SessionFactory
+from vhoop.config import WHOOP_SCOPES, Settings
+from vhoop.db import SessionFactory
 
 
 async def test_start_redirects_to_whoop_with_eight_char_state(
