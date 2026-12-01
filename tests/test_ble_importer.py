@@ -29,16 +29,24 @@ async def test_imports_only_when_captures_change(
     assert await watcher.check(session_factory, NOW) is None  # nothing copied yet
 
     capture(tmp_path, "20260610-080000-drain")
-    capture(tmp_path, "20260601-080000-drain")  # older than three days: ignored
+    capture(tmp_path, "20260601-080000-drain")
+    # No night stored under the current metrics version: the first import reads every
+    # capture, so past nights are recomputed.
     first = await watcher.check(session_factory, NOW)
     assert first is not None
-    assert [path.parent.name for path in first.files] == ["20260610-080000-drain"]
-    assert await watcher.check(session_factory, NOW) is None  # unchanged
+    assert [path.parent.name for path in first.files] == [
+        "20260601-080000-drain",
+        "20260610-080000-drain",
+    ]
 
     capture(tmp_path, "20260611-080000-drain")
     second = await watcher.check(session_factory, NOW)
-    assert second is not None
-    assert len(second.files) == 2
+    assert second is not None  # after that, only the last three days
+    assert [path.parent.name for path in second.files] == [
+        "20260610-080000-drain",
+        "20260611-080000-drain",
+    ]
+    assert await watcher.check(session_factory, NOW) is None  # unchanged
 
 
 async def test_a_missing_directory_is_not_an_error(session_factory: SessionFactory) -> None:

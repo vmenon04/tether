@@ -12,8 +12,10 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from sqlalchemy import exists, select
+
 from whoop_lab.ble.decode import DECODER_VERSION, BandEvent, load_capture
-from whoop_lab.ble.metrics import NightMetrics, nightly
+from whoop_lab.ble.metrics import METRICS_VERSION, NightMetrics, nightly
 from whoop_lab.ble.minutes import Minute, minutes
 from whoop_lab.ble.store import (
     recent_captures,
@@ -23,6 +25,7 @@ from whoop_lab.ble.store import (
     store_nights,
 )
 from whoop_lab.db import SessionFactory
+from whoop_lab.models import BleNight
 
 # What identifies the captures' contents without reading them: path, size, mtime.
 Fingerprint = tuple[tuple[str, int, int], ...]
@@ -81,6 +84,9 @@ class CaptureWatcher:
     """Imports recent captures when they differ from what it last imported.
 
     The first check after start imports once; rows are upserted, so that is harmless.
+    If no night is stored under the current `METRICS_VERSION` (a new version, or a new
+    install), that first import reads every capture, so past nights are recomputed
+    without anyone running `ble-import --all`.
     """
 
     def __init__(self, root: Path, days: int, tz: ZoneInfo) -> None:
@@ -88,6 +94,7 @@ class CaptureWatcher:
         self.days = days
         self.tz = tz
         self.seen: Fingerprint | None = None
+        self.caught_up = False
 
     def recent(self, now: datetime | None = None) -> list[Path]:
         if not self.root.is_dir():
@@ -98,9 +105,20 @@ class CaptureWatcher:
         self, session_factory: SessionFactory, now: datetime | None = None
     ) -> ImportSummary | None:
         files = self.recent(now)
+        if files and not self.caught_up:
+            self.caught_up = True
+            if not await _has_nights(session_factory):
+                files = recent_captures(self.root, None, self.tz)
         current = fingerprint(files)
         if not files or current == self.seen:
             return None
         summary = await import_captures(session_factory, files, self.tz)
         self.seen = current
         return summary
+
+
+async def _has_nights(session_factory: SessionFactory) -> bool:
+    """Whether any night is stored under the current metrics version."""
+    async with session_factory() as session:
+        query = select(exists().where(BleNight.metrics_version == METRICS_VERSION))
+        return bool(await session.scalar(query))
