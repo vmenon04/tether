@@ -1,6 +1,6 @@
-# How whoop-lab works
+# How vhoop works
 
-whoop-lab is a personal, self-hosted archive of one person's wearable data, and a small laboratory for testing everyday habits on themselves with randomized experiments. This page explains the technology and the exact methods, with their sources. It shows no data.
+vhoop is a personal, self-hosted archive of one person's wearable data, and a small laboratory for testing everyday habits on themselves with randomized experiments. This page explains the technology and the exact methods, with their sources. It shows no data.
 
 The rest of the documentation covers running it yourself: [getting started](../README.md), [experiments](experiments.md), [band data](band.md) and [architecture](architecture.md).
 
@@ -14,9 +14,9 @@ With the owner's permission (OAuth), the app reads their recovery, sleep, cycle 
 
 ### The band itself, over Bluetooth
 
-The WHOOP 5.0 band keeps about three weeks of per-second history on the device. Its Bluetooth protocol is not published; independent projects have documented it by reverse engineering.[^wearable50][^noop] whoop-lab reads that history directly and computes its own metrics from it, so the archive does not depend on a subscription. Only a short allowlist of read commands can be sent to the band; nothing that changes its firmware, settings or alarms. When history is read, the band's sync position is put back afterwards, so the WHOOP app still receives everything.
+The WHOOP 5.0 band keeps about three weeks of per-second history on the device. Its Bluetooth protocol is not published; independent projects have documented it by reverse engineering.[^wearable50][^noop] vhoop reads that history directly and computes its own metrics from it, so the archive does not depend on a subscription. Only a short allowlist of read commands can be sent to the band; nothing that changes its firmware, settings or alarms. When history is read, the band's sync position is put back afterwards, so the WHOOP app still receives everything.
 
-Each second the band records heart rate, the beat-to-beat (R-R) intervals it detected, skin temperature, orientation, movement, a step counter and its own state (awake, still, asleep). It also logs events such as putting the band on or taking it off, charging and battery level. Scores such as Recovery, Strain and sleep stages are not on the band: WHOOP computes them on its servers, and whoop-lab does not try to reproduce them.
+Each second the band records heart rate, the beat-to-beat (R-R) intervals it detected, skin temperature, orientation, movement, a step counter and its own state (awake, still, asleep). It also logs events such as putting the band on or taking it off, charging and battery level. Scores such as Recovery, Strain and sleep stages are not on the band: WHOOP computes them on its servers, and vhoop does not try to reproduce them.
 
 ## What is computed from the band, and how
 
@@ -76,7 +76,7 @@ Before the analysis is trusted it is run on many simulated experiments built wit
 
 One person, one band. The band's protocol is reverse engineered, so any field can be misread, and agreement with WHOOP over a few nights proves little. Treat every result as a careful personal note, not a finding about anyone else.
 
-The code is open source under the MIT licence: [github.com/vmenon04/whoop](https://github.com/vmenon04/whoop).
+The code is open source under the MIT licence: [github.com/vmenon04/vhoop](https://github.com/vmenon04/vhoop).
 
 [^wearable50]: LeonardSEO. wearable5.0: protocol schema and decoders for the WHOOP 5.0 band. [github.com/LeonardSEO/wearable5.0](https://github.com/LeonardSEO/wearable5.0) (MIT licence; its decoder is used here, with its command builders removed).
 [^noop]: ryanbr. noop: protocol documentation for WHOOP bands. [github.com/ryanbr/noop](https://github.com/ryanbr/noop) (facts only; no code is used).

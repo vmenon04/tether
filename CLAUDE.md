@@ -1,6 +1,6 @@
-# whoop-lab
+# vhoop
 
-Single-user, self-hosted WHOOP archive plus randomized n-of-1 experiments. Docker Compose, locally or behind a tunnel. How it works: `docs/architecture.md`; user docs: `README.md`, `docs/experiments.md`, `docs/band.md`. `docs/index.md` is the public overview of the methods, with citations, published with the other docs at docs.vasumenon.com/whoop; keep every claim in it matched to the code and its source.
+Single-user, self-hosted WHOOP archive plus randomized n-of-1 experiments. Docker Compose, locally or behind a tunnel. How it works: `docs/architecture.md`; user docs: `README.md`, `docs/experiments.md`, `docs/band.md`. `docs/index.md` is the public overview of the methods, with citations, published with the other docs at docs.vasumenon.com/vhoop; keep every claim in it matched to the code and its source.
 
 ## Commands
 
