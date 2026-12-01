@@ -48,7 +48,7 @@ def queries(board: dict[str, Any]) -> Iterator[tuple[str, str]]:
 
 def neutral(sql: str) -> str:
     sql = re.sub(r"\$__timeFilter\([^()]*(?:\([^()]*\)[^()]*)*\)", "TRUE", sql)
-    return sql.replace("${experiment}", "0")
+    return sql
 
 
 DASHBOARDS = load_generator().DASHBOARDS

@@ -247,16 +247,10 @@ async def test_day_covariates_come_from_day_d(session_factory: SessionFactory) -
         open_cycle = payloads.cycle(501, score_state="PENDING_SCORE")
         del open_cycle["score"]
         await upsert.upsert_cycle(session, open_cycle)
-        # A workout at 18:00 local on Jun 10, and a tag for the same day.
+        # A workout at 18:00 local on Jun 10.
         await upsert.upsert_workout(
             session,
             payloads.workout(start="2026-06-10T22:00:00.000Z", end="2026-06-10T23:00:00.000Z"),
-        )
-        await session.execute(
-            text(
-                "INSERT INTO daily_tags (local_date, key, value) "
-                "VALUES ('2026-06-10', 'alcohol', 'true')"
-            )
         )
 
     rows = await outcomes(session_factory)
@@ -265,7 +259,7 @@ async def test_day_covariates_come_from_day_d(session_factory: SessionFactory) -
     assert day["day_strain"] == 14.5
     assert day["workout_count"] == 1
     assert day["workout_minutes"] == pytest.approx(60.0)
-    assert day["tags"] == {"alcohol": "true"}
+    assert "tags" not in day  # daily tags were retired with experiments (migration 0012)
     assert rows[date(2026, 6, 9)]["day_strain"] is None
     assert rows[date(2026, 6, 9)]["workout_count"] == 0
     assert rows[date(2026, 6, 11)]["day_strain"] is None  # cycle 501 is not scored yet

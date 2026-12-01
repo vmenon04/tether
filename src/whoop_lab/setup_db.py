@@ -27,10 +27,7 @@ GRAFANA_READABLE = (
     "workouts",
     "sync_runs",
     "app_config",
-    "daily_tags",
     "daily_outcomes",
-    "experiments",
-    "experiment_results",
     "ble_nights",
     "metric_values",
     "hr_max",
@@ -52,18 +49,6 @@ GRAFANA_READABLE_COLUMNS: dict[str, tuple[str, ...]] = {
         "payload",
         "decoder_version",
         "imported_at",
-    ),
-    # No `seed`, `block_index` or `block_position`: with a block's seed anyone can
-    # compute the arms of its days that have not been assigned yet.
-    "assignments": (
-        "id",
-        "experiment_id",
-        "local_date",
-        "arm",
-        "stratum",
-        "complied",
-        "note",
-        "created_at",
     ),
 }
 # webhook_events without `payload`.
@@ -91,21 +76,6 @@ async def apply_app_config(session_factory: SessionFactory, settings: Settings) 
             and current.hr_max_estimate == settings.hr_max_estimate
         ):
             return
-        running = await session.scalar(
-            text("SELECT name FROM experiments WHERE status = 'active' LIMIT 1")
-        )
-        if (
-            current is not None
-            and current.local_timezone != settings.local_timezone
-            and running is not None
-        ):
-            # Experiment days are local calendar dates. Moving the zone mid-experiment
-            # would silently remap which morning belongs to which assigned day.
-            raise RuntimeError(
-                f"LOCAL_TIMEZONE changed from {current.local_timezone} to "
-                f"{settings.local_timezone} while experiment {running!r} is running. "
-                "Set it back, or wait until the experiment has completed."
-            )
         values = {
             "local_timezone": settings.local_timezone,
             "hr_max_estimate": settings.hr_max_estimate,
