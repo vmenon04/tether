@@ -97,6 +97,10 @@ async def test_strain_scores_minutes_by_zone_between_wake_ups(
             session.add(minute(WAKE + timedelta(minutes=i), hr))
     strain = await derived(session_factory, "strain")
     assert strain == {date(2026, 6, 10): 10 * 5 + 30 * 2}
+    # The same minutes as ACSM's bands: 65% is moderate, 92.5% vigorous.
+    assert await derived(session_factory, "moderate_minutes") == {date(2026, 6, 10): 30}
+    assert await derived(session_factory, "vigorous_minutes") == {date(2026, 6, 10): 10}
+    assert await derived(session_factory, "active_minutes") == {date(2026, 6, 10): 30 + 2 * 10}
 
 
 async def test_the_maximum_rises_only_with_a_clean_full_minute(

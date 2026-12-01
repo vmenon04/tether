@@ -47,6 +47,7 @@ class Ring:
     fraction: float  # 0 to 1: how much of the ring is filled
     tone: Tone
     trend: str = ""  # SVG polyline points for the last 7 days, empty if too few
+    extra: str = ""  # an optional second line under the detail
 
 
 @dataclass(frozen=True)
@@ -213,6 +214,8 @@ async def build_home(
         "skin_temp_mean_c",
         "rmssd_sleep_ms",
         "steps",
+        "moderate_minutes",
+        "vigorous_minutes",
     ):
         values[metric] = await _series(session, metric, month[0], day)
 
@@ -228,6 +231,8 @@ async def build_home(
     active = [at("active_minutes", d) for d in active_days]
     active_total = sum(v for v in active if v is not None)
     known_active = sum(1 for v in active if v is not None)
+    moderate = sum(v for d in active_days if (v := at("moderate_minutes", d)) is not None)
+    vigorous = sum(v for d in active_days if (v := at("vigorous_minutes", d)) is not None)
 
     rings = [
         Ring(
@@ -254,6 +259,7 @@ async def build_home(
             min(active_total / WEEKLY_ACTIVE_MINUTES, 1.0),
             tone(active_total if known_active else None, WEEKLY_ACTIVE_MINUTES, 75),
             trend(active),
+            f"{moderate:.0f} moderate · {vigorous:.0f} vigorous" if known_active else "",
         ),
     ]
 

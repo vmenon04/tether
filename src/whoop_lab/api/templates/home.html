@@ -92,7 +92,7 @@
       <text x="50" y="57" text-anchor="middle">{{ ring.value }}</text>
     </svg>
     <div class="name">{{ ring.label }}</div>
-    <div class="sub">{{ ring.detail }}</div>
+    <div class="sub">{{ ring.detail }}{% if ring.extra %}<br>{{ ring.extra }}{% endif %}</div>
   </div>
   {% endfor %}
 </section>

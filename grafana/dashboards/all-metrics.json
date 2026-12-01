@@ -421,6 +421,147 @@
     },
     {
       "type": "timeseries",
+      "title": "Moderate minutes (min)",
+      "datasource": {
+        "type": "postgres",
+        "uid": "whoop-pg"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "whoop-pg"
+          },
+          "rawSql": "SELECT day::timestamp AS time, value AS \"Moderate minutes\" FROM all_metric_values WHERE metric = 'moderate_minutes' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
+          "format": "time_series",
+          "rawQuery": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "description": "Minutes from one wake-up to the next at 64-76% of maximum heart rate, ACSM's moderate band (Garber et al. 2011). Method: published.",
+      "id": 9,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 20
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Vigorous minutes (min)",
+      "datasource": {
+        "type": "postgres",
+        "uid": "whoop-pg"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "whoop-pg"
+          },
+          "rawSql": "SELECT day::timestamp AS time, value AS \"Vigorous minutes\" FROM all_metric_values WHERE metric = 'vigorous_minutes' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
+          "format": "time_series",
+          "rawQuery": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "description": "Minutes from one wake-up to the next at 77% or more of maximum heart rate, ACSM's vigorous band (Garber et al. 2011). Method: published.",
+      "id": 10,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 28
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Steps (steps)",
+      "datasource": {
+        "type": "postgres",
+        "uid": "whoop-pg"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "whoop-pg"
+          },
+          "rawSql": "SELECT day::timestamp AS time, value AS \"Steps\" FROM all_metric_values WHERE metric = 'steps' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
+          "format": "time_series",
+          "rawQuery": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "description": "The band's own step counter, its increases from one wake-up to the next; it matched WHOOP's daily step counts within 2% on 17 days. Method: device.",
+      "id": 11,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 28
+      }
+    },
+    {
+      "type": "timeseries",
       "title": "Resting heart rate (bpm)",
       "datasource": {
         "type": "postgres",
@@ -458,12 +599,12 @@
         }
       },
       "description": "Median heart rate over the seconds asleep. Method: definition.",
-      "id": 9,
+      "id": 12,
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 12,
-        "y": 20
+        "x": 0,
+        "y": 36
       }
     },
     {
@@ -505,12 +646,12 @@
         }
       },
       "description": "Count-adv (Schafer & Kratky 2008) on RRest's beat-interval signal (Charlton et al.). Method: published.",
-      "id": 10,
+      "id": 13,
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 0,
-        "y": 28
+        "x": 12,
+        "y": 36
       }
     },
     {
@@ -552,12 +693,12 @@
         }
       },
       "description": "The band's reading, averaged over the seconds asleep. Method: device.",
-      "id": 11,
+      "id": 14,
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 12,
-        "y": 28
+        "x": 0,
+        "y": 44
       }
     },
     {
@@ -599,12 +740,12 @@
         }
       },
       "description": "The band's reading (layout 18 byte 82), averaged over its measurement windows. Method: device.",
-      "id": 12,
+      "id": 15,
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 0,
-        "y": 36
+        "x": 12,
+        "y": 44
       }
     },
     {
@@ -646,12 +787,12 @@
         }
       },
       "description": "RMSSD over a fixed local window that ignores sleep detection. Method: validated.",
-      "id": 13,
+      "id": 16,
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 12,
-        "y": 36
+        "x": 0,
+        "y": 52
       }
     },
     {
@@ -693,12 +834,12 @@
         }
       },
       "description": "Median RMSSD of 5-minute segments, the standard short-term length (Task Force 1996). Method: validated.",
-      "id": 14,
+      "id": 17,
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 0,
-        "y": 44
+        "x": 12,
+        "y": 52
       }
     },
     {
@@ -740,12 +881,12 @@
         }
       },
       "description": "Lowest mean heart rate of a 5-minute segment asleep. Method: definition.",
-      "id": 15,
+      "id": 18,
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 12,
-        "y": 44
+        "x": 0,
+        "y": 60
       }
     },
     {
@@ -787,12 +928,12 @@
         }
       },
       "description": "Reported R-R intervals over the beats the heart rate implies. Method: quality.",
-      "id": 16,
+      "id": 19,
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 0,
-        "y": 52
+        "x": 12,
+        "y": 60
       }
     },
     {
@@ -834,12 +975,12 @@
         }
       },
       "description": "Share of intervals the artifact correction replaced; above 5% is poor. Method: quality.",
-      "id": 17,
+      "id": 20,
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 12,
-        "y": 52
+        "x": 0,
+        "y": 68
       }
     },
     {
@@ -881,12 +1022,12 @@
         }
       },
       "description": "1 when beats corrected are within 5%, the HRV literature's limit. Method: quality.",
-      "id": 18,
+      "id": 21,
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 0,
-        "y": 60
+        "x": 12,
+        "y": 68
       }
     },
     {
@@ -928,12 +1069,12 @@
         }
       },
       "description": "5-minute segments with enough beats for RMSSD. Method: quality.",
-      "id": 19,
+      "id": 22,
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 12,
-        "y": 60
+        "x": 0,
+        "y": 76
       }
     },
     {
@@ -975,12 +1116,12 @@
         }
       },
       "description": "32-second windows with a respiratory rate. Method: quality.",
-      "id": 20,
+      "id": 23,
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 0,
-        "y": 68
+        "x": 12,
+        "y": 76
       }
     },
     {
@@ -1022,12 +1163,12 @@
         }
       },
       "description": "Measurement windows with enough valid seconds. Method: quality.",
-      "id": 21,
+      "id": 24,
       "gridPos": {
         "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 68
+        "w": 24,
+        "x": 0,
+        "y": 84
       }
     }
   ]

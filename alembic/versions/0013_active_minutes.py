@@ -10,7 +10,8 @@ at 77% or more twice. Those are ACSM's moderate and vigorous bands (Garber et al
 minutes a week (Bull et al. 2020). Unlike strain, a day counts whatever the band
 recorded: a gap can only leave minutes out, never add them.
 
-Also adds `steps`: the band's step counter's increases over the same day (see
+Also adds `moderate_minutes` and `vigorous_minutes`, the two bands counted separately
+(each minute once), and `steps`: the band's step counter's increases over the same day (see
 `ble.minutes`). On 17 days it matched WHOOP's own daily step counts within 2%.
 
 The view is restated in full; recovery and strain are unchanged from 0011.
@@ -88,6 +89,30 @@ JOIN ble_nights nx
 JOIN ble_minutes m
   ON m.minutes_version = (SELECT max(minutes_version) FROM ble_minutes)
  AND m.minute >= n.sleep_end AND m.minute < nx.sleep_end
+GROUP BY n.wake_date, n.metrics_version
+UNION ALL
+SELECT n.wake_date, 'moderate_minutes', n.metrics_version,
+       count(*) FILTER (WHERE m.hr_mean >= 0.64 * x.used AND m.hr_mean < 0.77 * x.used)::float
+FROM ble_nights n
+JOIN ble_nights nx
+  ON nx.metrics_version = n.metrics_version AND nx.wake_date = n.wake_date + 1
+CROSS JOIN hr_max x
+JOIN ble_minutes m
+  ON m.minutes_version = (SELECT max(minutes_version) FROM ble_minutes)
+ AND m.minute >= n.sleep_end AND m.minute < nx.sleep_end
+WHERE x.used IS NOT NULL
+GROUP BY n.wake_date, n.metrics_version
+UNION ALL
+SELECT n.wake_date, 'vigorous_minutes', n.metrics_version,
+       count(*) FILTER (WHERE m.hr_mean >= 0.77 * x.used)::float
+FROM ble_nights n
+JOIN ble_nights nx
+  ON nx.metrics_version = n.metrics_version AND nx.wake_date = n.wake_date + 1
+CROSS JOIN hr_max x
+JOIN ble_minutes m
+  ON m.minutes_version = (SELECT max(minutes_version) FROM ble_minutes)
+ AND m.minute >= n.sleep_end AND m.minute < nx.sleep_end
+WHERE x.used IS NOT NULL
 GROUP BY n.wake_date, n.metrics_version
 """
 )

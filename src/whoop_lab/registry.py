@@ -99,6 +99,28 @@ DERIVED += (
         decimals=0,
     ),
     Metric(
+        "moderate_minutes",
+        "Moderate minutes",
+        "min",
+        "published",
+        "detail",
+        "Minutes from one wake-up to the next at 64-76% of maximum heart rate, ACSM's "
+        "moderate band (Garber et al. 2011)",
+        None,
+        decimals=0,
+    ),
+    Metric(
+        "vigorous_minutes",
+        "Vigorous minutes",
+        "min",
+        "published",
+        "detail",
+        "Minutes from one wake-up to the next at 77% or more of maximum heart rate, ACSM's "
+        "vigorous band (Garber et al. 2011)",
+        None,
+        decimals=0,
+    ),
+    Metric(
         "steps",
         "Steps",
         "steps",
