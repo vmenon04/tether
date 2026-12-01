@@ -477,7 +477,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT current_date - max(wake_date) FROM ble_nights WHERE metrics_version = 'ble-nightly-2'",
+          "rawSql": "SELECT current_date - max(wake_date) FROM ble_nights WHERE metrics_version = 'ble-nightly-3'",
           "format": "table",
           "rawQuery": true,
           "refId": "A"
@@ -540,7 +540,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT rr_corrected_share FROM ble_nights WHERE metrics_version = 'ble-nightly-2' ORDER BY wake_date DESC LIMIT 1",
+          "rawSql": "SELECT rr_corrected_share FROM ble_nights WHERE metrics_version = 'ble-nightly-3' ORDER BY wake_date DESC LIMIT 1",
           "format": "table",
           "rawQuery": true,
           "refId": "A"
@@ -863,7 +863,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT wake_date::timestamp AS time, rr_corrected_share AS corrected FROM ble_nights WHERE metrics_version = 'ble-nightly-2' AND $__timeFilter(wake_date::timestamp) ORDER BY 1",
+          "rawSql": "SELECT wake_date::timestamp AS time, rr_corrected_share AS corrected FROM ble_nights WHERE metrics_version = 'ble-nightly-3' AND $__timeFilter(wake_date::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -1001,7 +1001,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT wake_date, sleep_start, sleep_end, round(rr_coverage::numeric, 3) AS rr_coverage, round(rr_corrected_share::numeric, 3) AS corrected, rr_quality_ok, round(rmssd_sleep_ms::numeric, 1) AS rmssd_sleep, round(rmssd_fixed_ms::numeric, 1) AS rmssd_02_06, round(resting_hr_median::numeric, 1) AS resting_hr, round(respiratory_rate::numeric, 1) AS resp_rate, respiratory_windows, round(spo2_mean::numeric, 1) AS spo2, round(skin_temp_mean_c::numeric, 2) AS skin_temp, decoder_version, computed_at FROM ble_nights WHERE metrics_version = 'ble-nightly-2' ORDER BY wake_date DESC LIMIT 30",
+          "rawSql": "SELECT wake_date, sleep_start, sleep_end, round(rr_coverage::numeric, 3) AS rr_coverage, round(rr_corrected_share::numeric, 3) AS corrected, rr_quality_ok, round(rmssd_sleep_ms::numeric, 1) AS rmssd_sleep, round(rmssd_fixed_ms::numeric, 1) AS rmssd_02_06, round(resting_hr_median::numeric, 1) AS resting_hr, round(respiratory_rate::numeric, 1) AS resp_rate, respiratory_windows, round(spo2_mean::numeric, 1) AS spo2, round(skin_temp_mean_c::numeric, 2) AS skin_temp, decoder_version, computed_at FROM ble_nights WHERE metrics_version = 'ble-nightly-3' ORDER BY wake_date DESC LIMIT 30",
           "format": "table",
           "rawQuery": true,
           "refId": "A"
