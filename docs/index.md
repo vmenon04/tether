@@ -25,8 +25,8 @@ Every metric at a glance, generated from the code's registry. Only headline metr
 <!-- metrics:start -->
 | Metric | Unit | Shown | Method | Status | Against WHOOP |
 | --- | --- | --- | --- | --- | --- |
-| Recovery | z | headline | Last night's ln RMSSD against the previous 7 nights (at least 5), as a z-score: the rolling-baseline approach of HRV-guided monitoring (Plews et al. 2013) | published | not compared yet |
-| Strain | TRIMP | headline | Edwards's TRIMP (Edwards 1993) from one wake-up to the next: minutes at 50-100% of maximum heart rate (the hr_max view), weighted 1 to 5 by zone | published | not compared yet |
+| Recovery | z | headline | Last night's ln RMSSD against the previous 7 nights (at least 5), as a z-score: the rolling-baseline approach of HRV-guided monitoring (Plews et al. 2013) | published | different scale; r 0.84 (13 days) |
+| Strain | TRIMP | headline | Edwards's TRIMP (Edwards 1993) from one wake-up to the next: minutes at 50-100% of maximum heart rate (the hr_max view), weighted 1 to 5 by zone | published | different scale; r 0.95 (17 days) |
 | Sleep | h | headline | Seconds asleep in the sleep period: GGIR's HDCZA and sustained inactivity (van Hees et al. 2018, 2015) | published, validated against a reference | typical difference 0.4, average -0.4, r 0.94 (18 nights) |
 | HRV | ms | headline | RMSSD over the seconds asleep (Task Force 1996), Kubios-style correction validated for WHOOP against ECG (Bellenger et al. 2021) | published, validated against a reference | typical difference 10.0, average -5.6, r 0.96 (18 nights) |
 | Resting heart rate | bpm | detail | Median heart rate over the seconds asleep | a definition (no standard method) | typical difference 0.8, average +0.1, r 0.94 (18 nights) |

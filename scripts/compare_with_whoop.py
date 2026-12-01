@@ -82,7 +82,9 @@ def metrics_table(found: dict[str, dict[str, float] | None]) -> str:
     for metric in ALL:
         f = found.get(metric.key)
         whoop = (
-            f"typical difference {f['typical']:.{metric.decimals}f}, "
+            f"different scale; r {f['r']:.2f} ({int(f['n'])} days)"
+            if f and not metric.same_scale
+            else f"typical difference {f['typical']:.{metric.decimals}f}, "
             f"average {f['bias']:+.{metric.decimals}f}, r {f['r']:.2f} ({int(f['n'])} nights)"
             if f
             else "not compared yet"
@@ -162,7 +164,8 @@ def main() -> int:
             whoop = theirs[day].get(metric.key) or ""
             if band is not None and whoop and not math.isnan(float(whoop)):
                 pairs.append((band, float(whoop)))
-        print(f"{metric.label:20} ({metric.unit:>4})  {agreement(pairs)}")
+        note = "" if metric.same_scale else "  (different scale: read r and direction only)"
+        print(f"{metric.label:20} ({metric.unit:>4})  {agreement(pairs)}{note}")
         found[metric.key] = figures(pairs)
     if args.update_docs:
         update_docs(args.update_docs, found)

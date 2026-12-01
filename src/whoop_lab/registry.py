@@ -45,6 +45,9 @@ class Metric:
     # WHOOP's counterpart, as an expression over the daily_outcomes view, if any.
     whoop: str | None = None
     decimals: int = 1
+    # False when our value and WHOOP's are on different scales (Recovery is a z-score,
+    # WHOOP's a percentage): then only correlation and direction compare.
+    same_scale: bool = True
 
 
 def _bool(value: bool | None) -> float | None:
@@ -63,6 +66,7 @@ DERIVED: tuple[Metric, ...] = (
         None,
         whoop="recovery_score",
         decimals=2,
+        same_scale=False,
     ),
     Metric(
         "strain",
@@ -77,6 +81,7 @@ DERIVED: tuple[Metric, ...] = (
         whoop="(SELECT d.day_strain FROM daily_outcomes d "
         "WHERE d.local_date = daily_outcomes.local_date + 1)",
         decimals=0,
+        same_scale=False,
     ),
 )
 
