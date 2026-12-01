@@ -1,0 +1,93 @@
+# How whoop-lab works
+
+whoop-lab is a personal, self-hosted archive of one person's wearable data, and a small laboratory for testing everyday habits on themselves with randomized experiments. This page explains the technology and the exact methods, with their sources. It shows no data.
+
+The rest of the documentation covers running it yourself: [getting started](../README.md), [experiments](experiments.md), [band data](band.md) and [architecture](architecture.md).
+
+> Independent project, not affiliated with or endorsed by WHOOP. Self-experimentation on everyday habits, not medical advice.
+
+## Where the data comes from
+
+### The WHOOP developer API
+
+With the owner's permission (OAuth), the app reads their recovery, sleep, cycle and workout records from WHOOP's public API. WHOOP announces new records by webhook, and every three hours a reconciliation re-reads the last seven days, so a missed notification is never a missing record. Every record is stored with WHOOP's original payload, and only records WHOOP has finished scoring are ever analysed.
+
+### The band itself, over Bluetooth
+
+The WHOOP 5.0 band keeps about three weeks of per-second history on the device. Its Bluetooth protocol is not published; independent projects have documented it by reverse engineering.[^wearable50][^noop] whoop-lab reads that history directly and computes its own metrics from it, so the archive does not depend on a subscription. Only a short allowlist of read commands can be sent to the band; nothing that changes its firmware, settings or alarms. When history is read, the band's sync position is put back afterwards, so the WHOOP app still receives everything.
+
+Each second the band records heart rate, the beat-to-beat (R-R) intervals it detected, skin temperature, orientation, movement, a step counter and its own state (awake, still, asleep). It also logs events such as putting the band on or taking it off, charging and battery level. Scores such as Recovery, Strain and sleep stages are not on the band: WHOOP computes them on its servers, and whoop-lab does not try to reproduce them.
+
+## What is computed from the band, and how
+
+Every method is a published one or comes from the reference projects, and none is tuned to match WHOOP's numbers. Each set of definitions carries a version name, so results from different definitions are never mixed.
+
+### Sleep window
+
+Taken from the band's own per-second state: smoothed over 5 minutes, gaps of up to 10 minutes bridged, periods under 20 minutes dropped (the reference project's rule[^wearable50]). A night's main sleep is the longest period ending before 14:00 local time.
+
+### Heart rate variability (RMSSD)
+
+RMSSD is the root mean square of successive differences between R-R intervals, as defined by the 1996 Task Force standards.[^taskforce] Intervals outside 300 to 2000 ms end a run. Artifacts are corrected with a threshold filter in the style of Kubios HRV:[^kubios] each interval is compared with the median of the intervals around it, and one that differs by more than 200 ms is replaced by cubic interpolation. The 200 ms setting is the one that agreed best with ECG for WHOOP during sleep in an independent validation.[^bellenger] A night with more than 5% corrected intervals is flagged as poor quality.
+
+RMSSD is reported over the whole sleep window, over a fixed 02:00 to 06:00 window that does not depend on sleep detection, and as the median of 5-minute segments, the standard short-term recording length.[^taskforce] Experiments analyse its natural logarithm, as is usual for day-to-day HRV monitoring,[^plews] so effects read as percent changes.
+
+The band records beat-to-beat intervals for most beats during sleep and for few while awake, so HRV here is a sleep-time measure only.
+
+### Resting heart rate
+
+The median heart rate over the sleep window, and the lowest mean of its 5-minute segments.
+
+### Respiratory rate
+
+Breathing makes heart rate rise and fall (respiratory sinus arrhythmia), so breathing rate can be estimated from R-R intervals.[^charlton] The reference project's method:[^wearable50] the interval series is cut into 60-second windows, resampled at 4 Hz, detrended and windowed, and the strongest frequency between 0.1 and 0.5 Hz (6 to 30 breaths a minute) is taken as the rate; the night's value is the median over windows. Missed beats bias it slightly upwards.
+
+### Blood oxygen and skin temperature
+
+Skin temperature is the band's own reading, averaged over the sleep window. The blood-oxygen field is reported by one reverse-engineering project and doubted by another,[^wearable50][^noop] so it is shown as unconfirmed.
+
+### All-day data and wear time
+
+Every minute is summarised: heart rate, activity class, movement and skin temperature. The band's step counter resets whenever the band goes back on the wrist, so only its increases are counted. A minute counts as worn when the band's latest wrist event before the minute ends is "on".
+
+## Experiments
+
+An experiment asks one question of one person's data, such as "does a noon caffeine cutoff raise my next-morning HRV?". It is an n-of-1 trial: one participant, randomly assigned to treatment or control day by day.[^kravitz]
+
+### Design
+
+- **Fixed in advance.** The hypothesis, the outcome, the number of days and the analysis are locked before the first day, and cannot change afterwards. An experiment ends when its days run out, never because of its results.
+- **Permuted blocks.** Days are randomized in blocks (by default four days, two of each arm, in random order), which keeps the arms balanced over time.[^rosenberger] Weekdays and weekends can be randomized separately. Each block has its own random seed.
+- **Blind until the evening before.** Tomorrow's arm is drawn in the evening, and nothing shows a day's arm before it exists.
+- **Washout.** For habits with carry-over, each assigned day can be followed by days that are left out, whichever arm it was.
+- **The outcome.** Day D's outcome comes from the main sleep that ends on the morning of D+1. WHOOP's Recovery score is deliberately not an outcome: it is a proprietary composite of the measures above, so an effect on it would be hard to interpret.
+
+### Analysis
+
+- **Primary: intention to treat.**[^hollis] Days are compared by the arm they were assigned, whether or not the plan was followed. The p-value comes from a randomization test:[^edgington] the same block randomization is re-drawn 10,000 times (or enumerated in full when there are fewer possible assignments), and the observed difference is compared with those draws. The 95% interval comes from inverting that test. It relies on the randomization itself, not on assumptions about the data's distribution.
+- **Secondary, labelled as such:** a regression adjusted for the previous week's mean of the outcome and the day's strain, with HC3 robust standard errors;[^mackinnon][^long] a per-protocol estimate, labelled biased because following the plan is not randomized; and the other outcomes, as exploratory.
+- **Missing mornings** are dropped and counted. If more than 20% are missing, or the two arms differ by more than three missing days, the result is marked compromised.
+
+### Checking the analysis
+
+Before the analysis is trusted it is run on many simulated experiments built with the same randomization code. With no real effect it must reject the null 3 to 7% of the time, and its intervals must contain the true effect 93 to 97% of the time. The same checks must fail when the test ignores the block design, which shows that the test is tied to the design actually used.
+
+## Limits
+
+One person, one band. The band's protocol is reverse engineered, so any field can be misread, and agreement with WHOOP over a few nights proves little. Treat every result as a careful personal note, not a finding about anyone else.
+
+The code is open source under the MIT licence: [github.com/vmenon04/whoop](https://github.com/vmenon04/whoop).
+
+[^wearable50]: LeonardSEO. wearable5.0: protocol schema and decoders for the WHOOP 5.0 band. [github.com/LeonardSEO/wearable5.0](https://github.com/LeonardSEO/wearable5.0) (MIT licence; its decoder is used here, with its command builders removed).
+[^noop]: ryanbr. noop: protocol documentation for WHOOP bands. [github.com/ryanbr/noop](https://github.com/ryanbr/noop) (facts only; no code is used).
+[^taskforce]: Task Force of the European Society of Cardiology and the North American Society of Pacing and Electrophysiology. Heart rate variability: standards of measurement, physiological interpretation and clinical use. *Circulation* 1996;93(5):1043–1065.
+[^kubios]: Tarvainen MP, Niskanen JP, Lipponen JA, Ranta-aho PO, Karjalainen PA. Kubios HRV: heart rate variability analysis software. *Computer Methods and Programs in Biomedicine* 2014;113(1):210–220.
+[^bellenger]: Bellenger CR, Miller DJ, Halson SL, Roach GD, Sargent C. Wrist-based photoplethysmography assessment of heart rate and heart rate variability: validation of WHOOP. *Sensors* 2021;21(10):3571. [doi:10.3390/s21103571](https://doi.org/10.3390/s21103571)
+[^plews]: Plews DJ, Laursen PB, Stanley J, Kilding AE, Buchheit M. Training adaptation and heart rate variability in elite endurance athletes: opening the door to effective monitoring. *Sports Medicine* 2013;43(9):773–781. [doi:10.1007/s40279-013-0071-8](https://doi.org/10.1007/s40279-013-0071-8)
+[^charlton]: Charlton PH, Bonnici T, Tarassenko L, et al. An assessment of algorithms to estimate respiratory rate from the electrocardiogram and photoplethysmogram. *Physiological Measurement* 2016;37(4):610–626. [doi:10.1088/0967-3334/37/4/610](https://doi.org/10.1088/0967-3334/37/4/610)
+[^kravitz]: Kravitz RL, Duan N, eds. *Design and Implementation of N-of-1 Trials: A User's Guide.* Agency for Healthcare Research and Quality, 2014.
+[^rosenberger]: Rosenberger WF, Lachin JM. *Randomization in Clinical Trials: Theory and Practice*, 2nd ed. Wiley, 2016.
+[^hollis]: Hollis S, Campbell F. What is meant by intention to treat analysis? Survey of published randomised controlled trials. *BMJ* 1999;319:670–674.
+[^edgington]: Edgington ES, Onghena P. *Randomization Tests*, 4th ed. Chapman & Hall/CRC, 2007.
+[^mackinnon]: MacKinnon JG, White H. Some heteroskedasticity-consistent covariance matrix estimators with improved finite sample properties. *Journal of Econometrics* 1985;29(3):305–325.
+[^long]: Long JS, Ervin LH. Using heteroscedasticity consistent standard errors in the linear regression model. *The American Statistician* 2000;54(3):217–224.
