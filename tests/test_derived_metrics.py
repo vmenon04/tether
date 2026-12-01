@@ -92,10 +92,11 @@ async def test_strain_scores_minutes_by_zone_between_wake_ups(
         session.add(night(date(2026, 6, 10), WAKE))
         session.add(night(date(2026, 6, 11), WAKE + timedelta(days=1)))
         for i in range(24 * 60):
-            hr = 185.0 if i < 10 else 130.0 if i < 40 else 60.0  # 10 min zone 5, 30 min zone 3
+            # 10 minutes at 92.5% of 200 (zone 5), 30 at 65% (zone 2), the rest below 50%.
+            hr = 185.0 if i < 10 else 130.0 if i < 40 else 60.0
             session.add(minute(WAKE + timedelta(minutes=i), hr))
     strain = await derived(session_factory, "strain")
-    assert strain == {date(2026, 6, 10): 10 * 5 + 30 * 3}
+    assert strain == {date(2026, 6, 10): 10 * 5 + 30 * 2}
 
 
 async def test_the_maximum_rises_only_with_a_clean_full_minute(
