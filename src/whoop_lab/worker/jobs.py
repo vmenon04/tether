@@ -61,9 +61,10 @@ async def import_captures_job(ctx: WorkerContext, watcher: CaptureWatcher) -> bo
     if summary is None:
         return False
     log.info(
-        "imported %d captures: %d nights and %d minutes written",
+        "imported %d captures: %d nights, %d minutes and %d events written",
         len(summary.files),
         summary.nights_written,
         summary.minutes_written,
+        summary.events_written,
     )
     return True

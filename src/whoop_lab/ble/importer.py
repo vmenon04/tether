@@ -1,4 +1,4 @@
-"""Import Bluetooth captures into `ble_nights` and `ble_minutes`.
+"""Import Bluetooth captures into `ble_nights`, `ble_minutes` and `ble_events`.
 
 Used by `whoop-lab ble-import` and by the worker, which imports whenever the captures
 copied to the server change.
@@ -12,10 +12,16 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from whoop_lab.ble.decode import DECODER_VERSION, load_biometrics
+from whoop_lab.ble.decode import DECODER_VERSION, BandEvent, load_capture
 from whoop_lab.ble.metrics import NightMetrics, nightly
 from whoop_lab.ble.minutes import Minute, minutes
-from whoop_lab.ble.store import recent_captures, since_days, store_minutes, store_nights
+from whoop_lab.ble.store import (
+    recent_captures,
+    since_days,
+    store_events,
+    store_minutes,
+    store_nights,
+)
 from whoop_lab.db import SessionFactory
 
 # What identifies the captures' contents without reading them: path, size, mtime.
@@ -30,6 +36,8 @@ class ImportSummary:
     minutes: int
     nights_written: int
     minutes_written: int
+    events: int
+    events_written: int
 
 
 def fingerprint(files: list[Path]) -> Fingerprint:
@@ -37,23 +45,36 @@ def fingerprint(files: list[Path]) -> Fingerprint:
     return tuple((str(path), stat.st_size, stat.st_mtime_ns) for path, stat in stats)
 
 
-def _compute(files: list[Path], tz: ZoneInfo) -> tuple[int, list[NightMetrics], list[Minute]]:
-    records = load_biometrics(files)
-    return len(records), nightly(records, tz), minutes(records)
+def _compute(
+    files: list[Path], tz: ZoneInfo
+) -> tuple[int, list[NightMetrics], list[Minute], list[BandEvent]]:
+    capture = load_capture(files)
+    records = capture.biometrics
+    return len(records), nightly(records, tz), minutes(records), capture.events
 
 
 async def import_captures(
     session_factory: SessionFactory, files: list[Path], tz: ZoneInfo
 ) -> ImportSummary:
-    """Compute and store nights and minutes from these capture files.
+    """Compute and store nights, minutes and events from these capture files.
 
     Decoding runs in a thread: a day of captures takes long enough to stall the worker's
     other jobs if it ran on the event loop.
     """
-    count, nights, summaries = await asyncio.to_thread(_compute, files, tz)
+    count, nights, summaries, events = await asyncio.to_thread(_compute, files, tz)
     nights_written = await store_nights(session_factory, nights, DECODER_VERSION)
     minutes_written = await store_minutes(session_factory, summaries, DECODER_VERSION)
-    return ImportSummary(files, count, nights, len(summaries), nights_written, minutes_written)
+    events_written = await store_events(session_factory, events, DECODER_VERSION)
+    return ImportSummary(
+        files,
+        count,
+        nights,
+        len(summaries),
+        nights_written,
+        minutes_written,
+        len(events),
+        events_written,
+    )
 
 
 class CaptureWatcher:

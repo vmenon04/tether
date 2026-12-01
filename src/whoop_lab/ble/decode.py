@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from whoop_lab.ble.capture import read_capture
-from whoop_lab.ble.commands import PACKET_HISTORICAL_DATA
+from whoop_lab.ble.commands import PACKET_EVENT, PACKET_HISTORICAL_DATA
 from whoop_lab.ble.framing import Reassembler
 from whoop_lab.ble.vendor.whoop5 import FrameError, decode_frame
 
@@ -82,13 +82,54 @@ def _int(value: Any) -> int | None:
     return int(value) if value is not None else None
 
 
-def load_biometrics(capture_files: Iterable[Path]) -> list[Biometric]:
-    """Every layout-18 record in the given captures, oldest first, each one once.
+@dataclass(frozen=True)
+class BandEvent:
+    """One event frame (packet type 48): wrist on or off, charging, battery level, boot.
+
+    Event numbers and names come from the vendored schema; most payloads are not
+    decoded, so `payload_hex` keeps every byte. `subsec` is the band's sub-second
+    field, kept as sent: its unit is not documented.
+    """
+
+    unix_s: int
+    subsec: int
+    event: int
+    event_name: str
+    payload: dict[str, Any] | None  # decoded fields, only where the schema has them
+    payload_hex: str
+
+
+def band_event(decoded: dict[str, Any]) -> BandEvent | None:
+    """A decoded frame as a BandEvent, or None if it is not an event with a time."""
+    if decoded.get("packet_type") != PACKET_EVENT or decoded.get("unix_s") is None:
+        return None
+    payload = decoded.get("payload")
+    return BandEvent(
+        unix_s=int(decoded["unix_s"]),
+        subsec=int(decoded.get("subsec") or 0),
+        event=int(decoded["event"]),
+        event_name=str(decoded["event_name"]),
+        payload=dict(payload) if payload else None,
+        payload_hex=str(decoded.get("payload_hex") or ""),
+    )
+
+
+@dataclass(frozen=True)
+class Capture:
+    biometrics: list[Biometric]
+    events: list[BandEvent]
+
+
+def load_capture(capture_files: Iterable[Path]) -> Capture:
+    """Every layout-18 record and every event in the given captures, oldest first, each once.
 
     The same history can be drained more than once (a re-read, or an unacknowledged
-    chunk sent again), so records are keyed on the band's own time and record index.
+    chunk sent again), so records are keyed on the band's own time and record index,
+    and events on time, sub-second and event number. An event can also arrive live on
+    the events channel and again in history; the key makes that one event.
     """
     records: dict[tuple[int, int], Biometric] = {}
+    events: dict[tuple[int, int, int], BandEvent] = {}
     for path in capture_files:
         streams: dict[str, Reassembler] = {}
         for line in read_capture(path):
@@ -96,10 +137,22 @@ def load_biometrics(capture_files: Iterable[Path]) -> list[Biometric]:
                 continue
             stream = streams.setdefault(str(line["char"]), Reassembler())
             for frame in stream.feed(bytes.fromhex(line["hex"])):
-                if frame[8] != PACKET_HISTORICAL_DATA or frame[9] != LAYOUT_BIOMETRIC:
-                    continue
-                decoded = decode(frame)
-                record = biometric(decoded) if decoded is not None else None
-                if record is not None:
-                    records[(record.unix_s, record.record_index)] = record
-    return sorted(records.values(), key=lambda r: (r.unix_s, r.record_index))
+                if frame[8] == PACKET_HISTORICAL_DATA and frame[9] == LAYOUT_BIOMETRIC:
+                    decoded = decode(frame)
+                    record = biometric(decoded) if decoded is not None else None
+                    if record is not None:
+                        records[(record.unix_s, record.record_index)] = record
+                elif frame[8] == PACKET_EVENT:
+                    decoded = decode(frame)
+                    event = band_event(decoded) if decoded is not None else None
+                    if event is not None:
+                        events[(event.unix_s, event.subsec, event.event)] = event
+    return Capture(
+        biometrics=sorted(records.values(), key=lambda r: (r.unix_s, r.record_index)),
+        events=sorted(events.values(), key=lambda e: (e.unix_s, e.subsec, e.event)),
+    )
+
+
+def load_biometrics(capture_files: Iterable[Path]) -> list[Biometric]:
+    """Every layout-18 record in the given captures, oldest first, each one once."""
+    return load_capture(capture_files).biometrics

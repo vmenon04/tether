@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import Any
 
-from sqlalchemy import Date, Float, Integer, Text, func
+from sqlalchemy import Date, Float, Index, Integer, SmallInteger, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from whoop_lab.models.base import Base
@@ -67,3 +68,28 @@ class BleMinute(Base):
     accel_mean_g: Mapped[float | None] = mapped_column(Float)
     skin_temp_c: Mapped[float | None] = mapped_column(Float)
     computed_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class BleEvent(Base):
+    """One event the band logged: wrist on or off, charging, battery level, boot and more.
+
+    Keyed by the band's time, sub-second field and event number, so draining the same
+    history twice stores it once. Written only by `ble.store.store_events`. Wear time is
+    derived from these rows in the `ble_wear_periods` and `ble_wear_days` views
+    (migration 0009); nothing else re-derives it.
+    """
+
+    __tablename__ = "ble_events"
+    # The wear views look up the latest wrist event (WRIST_ON 9, WRIST_OFF 10) per minute.
+    __table_args__ = (
+        Index("ix_ble_events_wrist", "occurred_at", postgresql_where=text("event IN (9, 10)")),
+    )
+
+    occurred_at: Mapped[datetime] = mapped_column(primary_key=True)
+    subsec: Mapped[int] = mapped_column(Integer, primary_key=True)
+    event: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    event_name: Mapped[str] = mapped_column(Text)
+    payload: Mapped[dict[str, Any] | None]
+    payload_hex: Mapped[str] = mapped_column(Text)
+    decoder_version: Mapped[str] = mapped_column(Text)
+    imported_at: Mapped[datetime] = mapped_column(server_default=func.now())

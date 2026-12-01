@@ -1,4 +1,5 @@
-"""Write band metrics to `ble_nights` and `ble_minutes`, and pick captures to import."""
+"""Write band metrics to `ble_nights` and `ble_minutes`, band events to `ble_events`,
+and pick captures to import."""
 
 from __future__ import annotations
 
@@ -10,14 +11,15 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func
+from sqlalchemy import func, tuple_
 from sqlalchemy.dialects.postgresql import insert
 
 from whoop_lab.ble.capture import NOTIFICATIONS_FILE
+from whoop_lab.ble.decode import BandEvent
 from whoop_lab.ble.metrics import NightMetrics
 from whoop_lab.ble.minutes import Minute
 from whoop_lab.db import SessionFactory
-from whoop_lab.models import BleMinute, BleNight
+from whoop_lab.models import BleEvent, BleMinute, BleNight
 
 # Capture directories are named by `ble_spike.py` as YYYYMMDD-HHMMSS-<stage>, in the
 # capturing computer's local time.
@@ -114,6 +116,40 @@ async def store_minutes(
             }
         )
     return await _upsert(session_factory, BleMinute, {"minute", "minutes_version"}, rows)
+
+
+async def store_events(
+    session_factory: SessionFactory, events: Sequence[BandEvent], decoder_version: str
+) -> int:
+    """Insert events; an event already stored is rewritten only if a newer decoder reads
+    it differently. Returns how many rows were inserted or changed."""
+    rows = [
+        {
+            "occurred_at": datetime.fromtimestamp(event.unix_s, UTC),
+            "subsec": event.subsec,
+            "event": event.event,
+            "event_name": event.event_name,
+            "payload": event.payload,
+            "payload_hex": event.payload_hex,
+            "decoder_version": decoder_version,
+        }
+        for event in events
+    ]
+    count = 0
+    async with session_factory() as session, session.begin():
+        for offset in range(0, len(rows), CHUNK_ROWS):
+            statement = insert(BleEvent).values(rows[offset : offset + CHUNK_ROWS])
+            changed = ("event_name", "payload", "payload_hex", "decoder_version")
+            statement = statement.on_conflict_do_update(
+                index_elements=["occurred_at", "subsec", "event"],
+                set_={c: statement.excluded[c] for c in changed},
+                where=tuple_(*(getattr(BleEvent, c) for c in changed)).is_distinct_from(
+                    tuple_(*(statement.excluded[c] for c in changed))
+                ),
+            )
+            result = await session.execute(statement)
+            count += result.rowcount  # type: ignore[attr-defined]
+    return count
 
 
 def since_days(days: int | None, now: datetime | None = None) -> datetime | None:

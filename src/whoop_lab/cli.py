@@ -350,6 +350,7 @@ async def _ble_import(captures_dir: Path, days: int | None) -> None:
         f"{MINUTES_VERSION}: {summary.minutes} minutes found; "
         f"rows written: {summary.minutes_written}"
     )
+    typer.echo(f"band events: {summary.events} found; rows written: {summary.events_written}")
 
 
 @app.command("ble-import")
