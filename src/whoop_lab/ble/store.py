@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import delete, func, tuple_
+from sqlalchemy import delete, func, text, tuple_
 from sqlalchemy.dialects.postgresql import insert
 
 from whoop_lab.ble.capture import NOTIFICATIONS_FILE
@@ -215,3 +215,11 @@ def since_days(days: int | None, now: datetime | None = None) -> datetime | None
 def describe_files(files: Iterable[Path]) -> str:
     names = [path.parent.name for path in files]
     return ", ".join(names) if names else "none"
+
+
+async def refresh_derived(session_factory: SessionFactory) -> None:
+    """Recompute the stored derived metrics (Recovery, Strain, activity, steps, sleep
+    efficiency and regularity; migration 0014) from the current nights and minutes.
+    Concurrent: readers keep the previous values until it finishes."""
+    async with session_factory() as session, session.begin():
+        await session.execute(text("REFRESH MATERIALIZED VIEW CONCURRENTLY derived_metric_values"))

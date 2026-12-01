@@ -164,15 +164,22 @@ def ago(then: datetime, now: datetime) -> str:
     return f"{int(seconds // 86400)} days ago"
 
 
-async def _series(session: AsyncSession, metric: str, first: date, last: date) -> dict[date, float]:
+async def _series(
+    session: AsyncSession, metrics: Sequence[str], first: date, last: date
+) -> dict[str, dict[date, float]]:
+    """Every value of these metrics between two days, in one query."""
     rows = await session.execute(
         text(
-            "SELECT day, value FROM all_metric_values "
-            "WHERE metric = :metric AND version = :version AND day BETWEEN :first AND :last"
+            "SELECT metric, day, value FROM all_metric_values "
+            "WHERE metric = ANY(:metrics) AND version = :version "
+            "AND day BETWEEN :first AND :last"
         ),
-        {"metric": metric, "version": METRICS_VERSION, "first": first, "last": last},
+        {"metrics": list(metrics), "version": METRICS_VERSION, "first": first, "last": last},
     )
-    return {row.day: row.value for row in rows}
+    found: dict[str, dict[date, float]] = {metric: {} for metric in metrics}
+    for row in rows:
+        found[row.metric][row.day] = row.value
+    return found
 
 
 def _days(last: date, count: int) -> list[date]:
@@ -207,24 +214,27 @@ async def build_home(
     day = min(max(requested or bounds.last, bounds.first), bounds.last)
     week = _days(day, 7)
     month = _days(day - timedelta(days=1), 30)
-    values: dict[str, dict[date, float]] = {}
-    for metric in (
-        "asleep_hours",
-        "recovery",
-        "active_minutes",
-        "strain",
-        "resting_hr_median",
-        "respiratory_rate",
-        "spo2_mean",
-        "skin_temp_mean_c",
-        "rmssd_sleep_ms",
-        "steps",
-        "moderate_minutes",
-        "vigorous_minutes",
-        "sleep_efficiency",
-        "midpoint_sd_minutes",
-    ):
-        values[metric] = await _series(session, metric, month[0], day)
+    values = await _series(
+        session,
+        (
+            "asleep_hours",
+            "recovery",
+            "active_minutes",
+            "strain",
+            "resting_hr_median",
+            "respiratory_rate",
+            "spo2_mean",
+            "skin_temp_mean_c",
+            "rmssd_sleep_ms",
+            "steps",
+            "moderate_minutes",
+            "vigorous_minutes",
+            "sleep_efficiency",
+            "midpoint_sd_minutes",
+        ),
+        month[0],
+        day,
+    )
 
     def at(metric: str, when: date) -> float | None:
         return values[metric].get(when)

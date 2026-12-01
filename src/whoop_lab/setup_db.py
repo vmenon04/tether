@@ -11,6 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from whoop_lab.ble.store import refresh_derived
 from whoop_lab.config import Settings
 from whoop_lab.db import SessionFactory
 from whoop_lab.models import AppConfig
@@ -139,6 +140,8 @@ async def ensure_grafana_role(session_factory: SessionFactory, password: str) ->
 
 async def setup_database(session_factory: SessionFactory, settings: Settings) -> None:
     await apply_app_config(session_factory, settings)
+    # The derived metrics use the maximum heart rate, which may have just changed.
+    await refresh_derived(session_factory)
     if settings.grafana_db_password is not None:
         await ensure_grafana_role(session_factory, settings.grafana_db_password.get_secret_value())
     else:

@@ -9,6 +9,7 @@ import pytest
 
 from whoop_lab.api.home import Ring, activity_segments, build_home, percentile, ring_svg
 from whoop_lab.ble.metrics import METRICS_VERSION
+from whoop_lab.ble.store import refresh_derived
 from whoop_lab.db import SessionFactory
 from whoop_lab.models import BleEvent, BleMinute, BleNight, MetricValue
 
@@ -83,6 +84,7 @@ async def seed(session_factory: SessionFactory, newest: datetime) -> None:
                 decoder_version="d",
             )
         )
+    await refresh_derived(session_factory)  # as the worker does after an import
 
 
 async def test_the_latest_day_with_rings_and_checks(session_factory: SessionFactory) -> None:

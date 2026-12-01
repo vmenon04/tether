@@ -33,5 +33,5 @@
 | --- | --- |
 | Plumbing | `oauth_token` (one row), `webhook_events`, `sync_runs`, `app_config` |
 | WHOOP | `cycles`, `sleeps`, `recoveries` (keyed on the sleep), `workouts`; column names are WHOOP's field names from the OpenAPI spec |
-| Band | `ble_nights` (each night's sleep period), `metric_values` (one row per day, metric and version; the metrics are declared in `registry.py`), `ble_minutes`, `ble_events`; views `ble_wear_periods`, `ble_wear_days` (see [band.md](band.md)) |
+| Band | `ble_nights` (each night's sleep period), `metric_values` (one row per day, metric and version; the metrics are declared in `registry.py`), `derived_metric_values` (Recovery, Strain and the other derived metrics, a materialized view refreshed after each import), `all_metric_values` (both together), `ble_minutes`, `ble_events`; views `ble_wear_periods`, `ble_wear_days` (see [band.md](band.md)) |
 | Views | `daily_outcomes` |
