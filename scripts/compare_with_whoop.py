@@ -28,13 +28,22 @@ from zoneinfo import ZoneInfo
 from whoop_lab.ble.capture import NOTIFICATIONS_FILE
 from whoop_lab.ble.decode import load_biometrics
 from whoop_lab.ble.metrics import METRICS_VERSION, nightly
-from whoop_lab.registry import NIGHTLY
+from whoop_lab.registry import ALL, Metric
 
-COMPARED = [m for m in NIGHTLY if m.whoop is not None]
+COMPARED = [m for m in ALL if m.whoop is not None]
 
 
 def export_query() -> str:
+    """WHOOP's counterparts, and our own values of derived metrics (computed by the
+    database, not from the captures) as band_<key>."""
     columns = ", ".join(f"{m.whoop} AS {m.key}" for m in COMPARED)
+    derived = "".join(
+        f", (SELECT a.value FROM all_metric_values a WHERE a.metric = '{m.key}' "  # noqa: S608
+        f"AND a.version = '{METRICS_VERSION}' AND a.day = local_date + 1) AS band_{m.key}"
+        for m in COMPARED
+        if m.nightly is None
+    )
+    columns += derived
     return (
         # Built only from the registry's fixed expressions, and printed for a person to run.
         f"SELECT local_date + 1 AS wake_date, {columns} FROM daily_outcomes "  # noqa: S608
@@ -70,12 +79,14 @@ def metrics_table(found: dict[str, dict[str, float] | None]) -> str:
         "| Metric | Unit | Shown | Method | Status | Against WHOOP |",
         "| --- | --- | --- | --- | --- | --- |",
     ]
-    for metric in sorted(NIGHTLY, key=lambda m: m.tier != "headline"):
+    for metric in ALL:
         f = found.get(metric.key)
         whoop = (
             f"typical difference {f['typical']:.{metric.decimals}f}, "
             f"average {f['bias']:+.{metric.decimals}f}, r {f['r']:.2f} ({int(f['n'])} nights)"
             if f
+            else "not compared yet"
+            if metric.whoop
             else "no WHOOP counterpart"
         )
         tier = "headline" if metric.tier == "headline" else "detail"
@@ -91,6 +102,13 @@ def update_docs(path: Path, found: dict[str, dict[str, float] | None]) -> None:
     before, rest = text.split(START, 1)
     _, after = rest.split(END, 1)
     path.write_text(f"{before}{START}\n{metrics_table(found)}\n{END}{after}")
+
+
+def ours_value(metric: Metric, night: object, exported: dict[str, str]) -> float | None:
+    if metric.nightly is not None:
+        return metric.nightly(night)  # type: ignore[arg-type]
+    value = exported.get(f"band_{metric.key}") or ""
+    return float(value) if value else None
 
 
 def agreement(pairs: list[tuple[float, float]]) -> str:
@@ -140,7 +158,8 @@ def main() -> int:
     for metric in COMPARED:
         pairs = []
         for day in sorted(set(ours) & set(theirs)):
-            band, whoop = metric.nightly(ours[day]), theirs[day].get(metric.key) or ""
+            band = ours_value(metric, ours[day], theirs[day])
+            whoop = theirs[day].get(metric.key) or ""
             if band is not None and whoop and not math.isnan(float(whoop)):
                 pairs.append((band, float(whoop)))
         print(f"{metric.label:20} ({metric.unit:>4})  {agreement(pairs)}")

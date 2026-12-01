@@ -7,16 +7,18 @@ from datetime import date
 from pathlib import Path
 
 from whoop_lab.ble.metrics import METRICS_VERSION, NightMetrics
-from whoop_lab.registry import METRICS, NIGHTLY
+from whoop_lab.registry import ALL, DERIVED, METRICS, NIGHTLY
 
 
 def test_keys_are_unique() -> None:
-    assert len(METRICS) == len(NIGHTLY)
+    assert len(METRICS) == len(ALL) == len(NIGHTLY) + len(DERIVED)
+    assert all(m.nightly is None for m in DERIVED)
+    assert all(m.nightly is not None for m in NIGHTLY)
 
 
 def test_headlines_stay_few() -> None:
     """The main view shows headline metrics only; keep it short."""
-    assert len([m for m in NIGHTLY if m.tier == "headline"]) <= 4
+    assert len([m for m in ALL if m.tier == "headline"]) <= 4
 
 
 def test_every_nightly_metric_reads_a_night() -> None:
@@ -41,13 +43,15 @@ def test_every_nightly_metric_reads_a_night() -> None:
         spo2_windows=20,
         skin_temp_mean_c=33.5,
     )
-    values = {m.key: m.nightly(night) for m in NIGHTLY}
+    values = {m.key: m.nightly(night) for m in NIGHTLY if m.nightly}
     assert values["asleep_hours"] == 7.0
     assert values["rr_quality_ok"] == 1.0
     assert all(isinstance(v, float) for v in values.values())
     empty = dataclasses.replace(night, rmssd_sleep_ms=None, rr_quality_ok=None)
-    assert METRICS["rmssd_sleep_ms"].nightly(empty) is None
-    assert METRICS["rr_quality_ok"].nightly(empty) is None
+    for key in ("rmssd_sleep_ms", "rr_quality_ok"):
+        nightly = METRICS[key].nightly
+        assert nightly is not None
+        assert nightly(empty) is None
 
 
 def test_the_methods_page_lists_every_metric() -> None:
@@ -56,5 +60,4 @@ def test_the_methods_page_lists_every_metric() -> None:
     page = (Path(__file__).parent.parent / "docs" / "index.md").read_text()
     table = page.split("<!-- metrics:start -->")[1].split("<!-- metrics:end -->")[0]
     rows = [line.split("|")[1].strip() for line in table.strip().splitlines()[2:]]
-    headlines_first = sorted(NIGHTLY, key=lambda m: m.tier != "headline")
-    assert rows == [m.label for m in headlines_first]
+    assert rows == [m.label for m in ALL]

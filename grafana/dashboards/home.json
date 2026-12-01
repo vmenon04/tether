@@ -53,7 +53,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT value FROM metric_values WHERE metric = 'rmssd_sleep_ms' AND version = 'ble-nightly-3' ORDER BY day DESC LIMIT 1",
+          "rawSql": "SELECT value FROM all_metric_values WHERE metric = 'rmssd_sleep_ms' AND version = 'ble-nightly-3' ORDER BY day DESC LIMIT 1",
           "format": "table",
           "rawQuery": true,
           "refId": "A"
@@ -97,7 +97,7 @@
     },
     {
       "type": "stat",
-      "title": "Resting heart rate last night",
+      "title": "Recovery this morning (z vs your 7-night HRV)",
       "datasource": {
         "type": "postgres",
         "uid": "whoop-pg"
@@ -108,7 +108,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT value FROM metric_values WHERE metric = 'resting_hr_median' AND version = 'ble-nightly-3' ORDER BY day DESC LIMIT 1",
+          "rawSql": "SELECT value FROM all_metric_values WHERE metric = 'recovery' AND version = 'ble-nightly-3' ORDER BY day DESC LIMIT 1",
           "format": "table",
           "rawQuery": true,
           "refId": "A"
@@ -117,14 +117,22 @@
       "fieldConfig": {
         "defaults": {
           "unit": "none",
-          "decimals": 0,
+          "decimals": 1,
           "noValue": "none",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
                 "value": null,
-                "color": "text"
+                "color": "red"
+              },
+              {
+                "value": -1,
+                "color": "orange"
+              },
+              {
+                "value": 0,
+                "color": "green"
               }
             ]
           }
@@ -152,7 +160,7 @@
     },
     {
       "type": "stat",
-      "title": "Sleep last night (h)",
+      "title": "Strain, last full day (TRIMP)",
       "datasource": {
         "type": "postgres",
         "uid": "whoop-pg"
@@ -163,7 +171,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT value FROM metric_values WHERE metric = 'asleep_hours' AND version = 'ble-nightly-3' ORDER BY day DESC LIMIT 1",
+          "rawSql": "SELECT value FROM all_metric_values WHERE metric = 'strain' AND version = 'ble-nightly-3' ORDER BY day DESC LIMIT 1",
           "format": "table",
           "rawQuery": true,
           "refId": "A"
@@ -171,8 +179,8 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "h",
-          "decimals": 1,
+          "unit": "none",
+          "decimals": 0,
           "noValue": "none",
           "thresholds": {
             "mode": "absolute",
@@ -207,7 +215,7 @@
     },
     {
       "type": "stat",
-      "title": "Respiratory rate last night",
+      "title": "Sleep last night (h)",
       "datasource": {
         "type": "postgres",
         "uid": "whoop-pg"
@@ -218,7 +226,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT value FROM metric_values WHERE metric = 'respiratory_rate' AND version = 'ble-nightly-3' ORDER BY day DESC LIMIT 1",
+          "rawSql": "SELECT value FROM all_metric_values WHERE metric = 'asleep_hours' AND version = 'ble-nightly-3' ORDER BY day DESC LIMIT 1",
           "format": "table",
           "rawQuery": true,
           "refId": "A"
@@ -226,7 +234,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "none",
+          "unit": "h",
           "decimals": 1,
           "noValue": "none",
           "thresholds": {
@@ -599,7 +607,7 @@
     },
     {
       "type": "timeseries",
-      "title": "HRV (ms). WHOOP defines it differently: compare trends, not values",
+      "title": "Recovery (z vs 7-night HRV baseline) beside WHOOP's Recovery (%)",
       "datasource": {
         "type": "postgres",
         "uid": "whoop-pg"
@@ -610,7 +618,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM metric_values WHERE metric = 'rmssd_sleep_ms' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', hrv_rmssd_milli FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND hrv_rmssd_milli IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'recovery' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', recovery_score FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND recovery_score IS NOT NULL ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -618,7 +626,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "ms",
+          "unit": "none",
           "custom": {
             "drawStyle": "line",
             "fillOpacity": 0,
@@ -645,7 +653,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Resting heart rate (bpm); band: median while asleep",
+      "title": "Strain (TRIMP) beside WHOOP's Strain (0-21)",
       "datasource": {
         "type": "postgres",
         "uid": "whoop-pg"
@@ -656,7 +664,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM metric_values WHERE metric = 'resting_hr_median' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', resting_heart_rate FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND resting_heart_rate IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'strain' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', (SELECT d.day_strain FROM daily_outcomes d WHERE d.local_date = daily_outcomes.local_date + 1) FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND (SELECT d.day_strain FROM daily_outcomes d WHERE d.local_date = daily_outcomes.local_date + 1) IS NOT NULL ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -691,7 +699,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Sleep (hours asleep)",
+      "title": "HRV (ms). WHOOP defines it differently: compare trends, not values",
       "datasource": {
         "type": "postgres",
         "uid": "whoop-pg"
@@ -702,7 +710,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM metric_values WHERE metric = 'asleep_hours' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', asleep_minutes / 60.0 FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND asleep_minutes / 60.0 IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'rmssd_sleep_ms' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', hrv_rmssd_milli FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND hrv_rmssd_milli IS NOT NULL ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -710,7 +718,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "h",
+          "unit": "ms",
           "custom": {
             "drawStyle": "line",
             "fillOpacity": 0,
@@ -737,7 +745,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Respiratory rate (breaths per minute)",
+      "title": "Resting heart rate (bpm); band: median while asleep",
       "datasource": {
         "type": "postgres",
         "uid": "whoop-pg"
@@ -748,7 +756,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM metric_values WHERE metric = 'respiratory_rate' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', respiratory_rate FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND respiratory_rate IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'resting_hr_median' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', resting_heart_rate FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND resting_heart_rate IS NOT NULL ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -779,6 +787,98 @@
         "w": 12,
         "x": 12,
         "y": 31
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Sleep (hours asleep)",
+      "datasource": {
+        "type": "postgres",
+        "uid": "whoop-pg"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "whoop-pg"
+          },
+          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'asleep_hours' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', asleep_minutes / 60.0 FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND asleep_minutes / 60.0 IS NOT NULL ORDER BY 1",
+          "format": "time_series",
+          "rawQuery": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "h",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "id": 15,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 39
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Respiratory rate (breaths per minute)",
+      "datasource": {
+        "type": "postgres",
+        "uid": "whoop-pg"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "whoop-pg"
+          },
+          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'respiratory_rate' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', respiratory_rate FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND respiratory_rate IS NOT NULL ORDER BY 1",
+          "format": "time_series",
+          "rawQuery": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "id": 16,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 39
       }
     },
     {
@@ -819,12 +919,12 @@
           "placement": "bottom"
         }
       },
-      "id": 15,
+      "id": 17,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 39
+        "y": 47
       }
     },
     {
@@ -868,12 +968,12 @@
           "placement": "bottom"
         }
       },
-      "id": 16,
+      "id": 18,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 39
+        "y": 47
       }
     },
     {
@@ -889,7 +989,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM metric_values WHERE metric = 'skin_temp_mean_c' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', skin_temp_celsius FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND skin_temp_celsius IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'skin_temp_mean_c' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', skin_temp_celsius FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND skin_temp_celsius IS NOT NULL ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -914,12 +1014,12 @@
           "placement": "bottom"
         }
       },
-      "id": 17,
+      "id": 19,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 47
+        "y": 55
       }
     },
     {
@@ -935,7 +1035,7 @@
             "type": "postgres",
             "uid": "whoop-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM metric_values WHERE metric = 'spo2_mean' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', spo2_percentage FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND spo2_percentage IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'spo2_mean' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', spo2_percentage FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND spo2_percentage IS NOT NULL ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -960,12 +1060,12 @@
           "placement": "bottom"
         }
       },
-      "id": 18,
+      "id": 20,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 47
+        "y": 55
       }
     },
     {
@@ -1006,12 +1106,12 @@
           "placement": "bottom"
         }
       },
-      "id": 19,
+      "id": 21,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 55
+        "y": 63
       }
     },
     {
@@ -1052,12 +1152,12 @@
           "placement": "bottom"
         }
       },
-      "id": 20,
+      "id": 22,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 55
+        "y": 63
       }
     },
     {
@@ -1098,12 +1198,12 @@
           "placement": "bottom"
         }
       },
-      "id": 21,
+      "id": 23,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 55
+        "y": 63
       }
     }
   ]

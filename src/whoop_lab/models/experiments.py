@@ -32,6 +32,7 @@ class AppConfig(Base):
 
     id: Mapped[int] = mapped_column(SmallInteger, primary_key=True, autoincrement=False)
     local_timezone: Mapped[str] = mapped_column(Text)
+    hr_max_estimate: Mapped[int | None] = mapped_column(SmallInteger)
 
 
 class DailyTag(Base):

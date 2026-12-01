@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     whoop_api_base_url: str = "https://api.prod.whoop.com/developer"
 
     local_timezone: str = "America/New_York"
+    # Estimated maximum heart rate for training load (Strain), e.g. 208 - 0.7 x age
+    # (Tanaka et al. 2001). The database uses the higher of this and the highest clean
+    # full-minute heart rate the band has recorded (the hr_max view).
+    hr_max_estimate: int | None = Field(default=None, ge=120, le=230)
 
     ntfy_url: str | None = Field(default=None, description="Full topic URL, e.g. https://ntfy.sh/x")
     ntfy_token: SecretStr | None = None
@@ -103,7 +107,14 @@ class Settings(BaseSettings):
             raise ValueError(f"unknown timezone: {value}") from exc
         return value
 
-    @field_validator("ntfy_url", "ntfy_token", "grafana_db_password", "database_url", mode="before")
+    @field_validator(
+        "ntfy_url",
+        "ntfy_token",
+        "grafana_db_password",
+        "database_url",
+        "hr_max_estimate",
+        mode="before",
+    )
     @classmethod
     def _empty_is_none(cls, value: object) -> object:
         return None if value == "" else value

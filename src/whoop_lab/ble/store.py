@@ -65,6 +65,7 @@ def _value_rows(night: NightMetrics, decoder_version: str) -> list[dict[str, Any
     """One row per registered nightly metric that has a value for this night."""
     rows = []
     for metric in NIGHTLY:
+        assert metric.nightly is not None
         value = metric.nightly(night)
         if value is not None:
             rows.append(
