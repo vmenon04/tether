@@ -62,14 +62,6 @@ class Settings(BaseSettings):
     # Local hour at which a missing morning recovery triggers an alert.
     morning_alert_hour: int = Field(default=12, ge=0, le=23)
 
-    # Toggle tags offered on /today, comma-separated.
-    tag_keys: str = "alcohol,late_meal,late_caffeine,late_screens,sick,travel,hard_training"
-
-    # Local hour from which tomorrow's arm may be assigned, and the hour of the daily analysis.
-    # Noon at the earliest: the arm for tomorrow must not exist before the evening before.
-    assign_hour: int = Field(default=20, ge=12, le=23)
-    analysis_hour: int = Field(default=13, ge=0, le=23)
-
     # Token refresh: check often, refresh only when little life remains.
     token_refresh_check_seconds: int = 300
     token_refresh_threshold_seconds: int = 1200
@@ -142,10 +134,6 @@ class Settings(BaseSettings):
             host=self.postgres_host,
             port=self.postgres_port,
         )
-
-    @property
-    def tag_key_list(self) -> list[str]:
-        return [key.strip() for key in self.tag_keys.split(",") if key.strip()]
 
     @property
     def grafana_home(self) -> str:

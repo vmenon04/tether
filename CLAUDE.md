@@ -1,6 +1,6 @@
 # vhoop
 
-Single-user, self-hosted WHOOP archive plus randomized n-of-1 experiments. Docker Compose, locally or behind a tunnel. How it works: `docs/architecture.md`; user docs: `README.md`, `docs/experiments.md`, `docs/band.md`. `docs/index.md` is the public overview of the methods, with citations, published with the other docs at docs.vasumenon.com/vhoop; keep every claim in it matched to the code and its source.
+Single-user, self-hosted WHOOP archive plus the band's own metrics. Experiments were retired on 2026-12-02; their code is at the git tag `experiments-final`. Docker Compose, locally or behind a tunnel. How it works: `docs/architecture.md`; user docs: `README.md`, `docs/band.md`, `docs/whoop-comparison.md`. `docs/index.md` is the public overview of the methods, with citations, published with the other docs at docs.vasumenon.com/vhoop; keep every claim in it matched to the code and its source.
 
 ## Commands
 
@@ -15,9 +15,6 @@ uv run alembic revision -m "..."          # then write the migration by hand
 docker compose up -d --build              # db, migrate, api, worker, grafana
 docker compose exec worker whoop-lab backfill [--since YYYY-MM-DD]
 docker compose exec worker whoop-lab sync [--days N]
-docker compose exec worker whoop-lab power --outcome ln_hrv_rmssd --days 28
-docker compose exec worker whoop-lab analyze <name-or-id>
-uv run whoop-lab simulate                 # analysis validation; needs no database
 uv run --group ble python scripts/ble_spike.py --help   # talk to the band (see the whoop-ble skill)
 uv run whoop-lab ble-nights captures/*   # nightly metrics from Bluetooth captures; needs no database
 ./scripts/push_ble.sh                     # copy captures to the server; the worker imports them
@@ -37,7 +34,7 @@ Run ruff, mypy and pytest before every commit. Small commits, one concern each, 
 6. Cycles have no webhook. The reconcile job polls them and re-fetches the trailing 7 days of every collection. It is the safety net; never remove it.
 7. Every record is stored as `raw jsonb` plus typed columns. Every write is an idempotent upsert keyed on the WHOOP ID. `score_state` is stored; only `SCORED` rows may reach analysis.
 8. All WHOOP data calls go through `WhoopClient`, which handles `X-RateLimit-*` and 429.
-9. Timestamps are UTC (`timestamptz`) with WHOOP's `timezone_offset` kept. An experiment day is a local calendar date (`LOCAL_TIMEZONE`, copied into `app_config` by `setup-db`). The day-to-outcome mapping lives only in the `daily_outcomes` view (migration 0003, replaced by 0006, which adds the 14:00 local wake cutoff); analysis and Grafana read the view and nothing re-derives it. To change the view, add a migration with the full `CREATE OR REPLACE VIEW`.
+9. Timestamps are UTC (`timestamptz`) with WHOOP's `timezone_offset` kept. A day is a local calendar date (`LOCAL_TIMEZONE`, copied into `app_config` by `setup-db`). The day-to-outcome mapping lives only in the `daily_outcomes` view (migration 0003, replaced by 0006, which adds the 14:00 local wake cutoff, and by 0012, which drops its tags column); Grafana and the WHOOP comparison read the view and nothing re-derives it. To change the view, add a migration with the full `CREATE OR REPLACE VIEW`.
 10. Config comes from env vars through `Settings`. The database URL is built from `POSTGRES_*` parts with `URL.create` (never by string interpolation), in `Settings.db_url` and Alembic alike. Never commit secrets. Never log tokens, the client secret or an Authorization header.
 11. Cloudflare Access protects every path except `/webhooks/whoop` and the static `/privacy` page (WHOOP's app registration needs a public privacy URL). No login system in the app. Nothing public may read the database.
 
@@ -52,22 +49,9 @@ Run ruff, mypy and pytest before every commit. Small commits, one concern each, 
 - Functions take `Settings`, a session factory and an `httpx.AsyncClient` as arguments. No module-level engine or client.
 - Tests use real Postgres and mock every outbound HTTP call with respx (`whoop_mock` fails on any unmocked request). Payload builders are in `tests/payloads.py`.
 - Jobs are declared in `worker/main.py:build_scheduler`, in code, with no job store.
-- Before touching WHOOP code read the `whoop-api` skill; before touching experiment or analysis code read the `experiment-analysis` skill. Where a skill is stricter than the docs, the skill wins.
+- Before touching WHOOP code read the `whoop-api` skill. Where a skill is stricter than the docs, the skill wins.
 - Before touching anything under `src/whoop_lab/ble` or `scripts/ble_spike.py` read the `whoop-ble` skill. Only commands in `ble/commands.py:ALLOWED` may be sent to the band, built by `build_allowed()`; adding one is the owner's decision. Captures go to `captures/` (git-ignored) and are never committed. Every computed metric is declared once in `registry.py` (label, unit, method, validation status, headline or detail, WHOOP counterpart) and stored as rows of `metric_values` (day, metric, version); a new metric is a registry entry, not a column. Keep headline metrics to four or fewer (`tests/test_registry.py`). The methods page's metrics table and the All metrics dashboard are generated from the registry: after changing a metric, rerun `scripts/compare_with_whoop.py ... --update-docs docs/index.md` and `scripts/gen_dashboards.py`. Band events go to `ble_events`; wear time is defined only in the `ble_wear_periods` and `ble_wear_days` views (migration 0009), and nothing re-derives it. bleak lives in the optional `ble` dependency group (`uv run --group ble ...`), so the server image does not carry it.
 
-## Experiment and analysis conventions
+## Dashboards
 
-The `experiment-analysis` skill is the authority; these are where its rules live in code.
-
-- `experiments/service.py` is the only writer of `experiments` and `assignments`. Triggers in migrations 0004 and 0005 enforce the same rules: a locked experiment changes only in `status`, assignments change only in `complied` and `note` and are inserted only after the latest assigned day of a running experiment, `experiment_results` is append-only. `TRUNCATE` bypasses row triggers; only tests use it.
-- Locking sets `started_on` to tomorrow. `planned_days` counts assigned days; every assigned day (either arm) is followed by `washout_days` days with no row, which do not count. A missed evening leaves a gap that is never filled in.
-- Tomorrow's arm is drawn by `experiments/jobs.py:assign_tomorrow`, never before `ASSIGN_HOUR`. No page or query shows anything beyond the rows that exist.
-- Each block gets a fresh seed stored on its rows; `randomize.arm_for(seed, block_size, position)` reproduces any arm.
-- `analysis/inference.py` is the vectorised randomization test. `tests/test_inference.py` holds the skill's reference implementation verbatim and checks the two agree. `BlockDesign.from_assignments` rebuilds blocks from stored `stratum`, `block_index`, `block_position`, never from dates.
-- A day D is "due" (`pipeline.due_mask`) once `D + 1 < today`, or on D+1 itself if its recovery is already scored. Days not yet due are neither analysed nor counted as missing.
-- Methods written to `experiment_results.method`: `itt_randomization` (primary), `ols_adjusted_hc3_secondary`, `per_protocol_biased`, `itt_randomization_exploratory`. `analysis/pipeline.py:describe` is the only wording used for results.
-- An experiment closes in `complete_if_finished`, on the calendar alone. Nothing may close one based on results.
-- Any analysis change must pass `whoop-lab simulate` (also `tests/test_simulation.py`): null rejection 0.03 to 0.07, coverage 0.93 to 0.97, a failing calibration under the wrong block design, a plain label shuffle told apart from the real test, and the same calibration for the harder designs in `simulate.SCENARIOS`. The simulator assigns days with the functions in `experiments/randomize.py` that `assign_day` uses; keep it that way.
-- Outcome metrics are listed in `experiments/outcomes.py`. The WHOOP recovery score is deliberately not one of them.
-- Grafana dashboards are generated by `scripts/gen_dashboards.py`; edit the script, not the JSON. Grafana connects as `grafana_ro`, which `setup_db.py` grants `SELECT` on analysis tables only, and on `assignments` without `seed`, `block_index` and `block_position` (a seed gives away the rest of its block). A new table Grafana should read must be added to `GRAFANA_READABLE`.
-- Page POSTs go through `api/deps.py:same_origin` and answer with a 303 redirect; `hx-boost` makes them feel instant. No JSON API.
+- Grafana dashboards are generated by `scripts/gen_dashboards.py`; edit the script, not the JSON. Grafana connects as `grafana_ro`, which `setup_db.py` grants `SELECT` on analysis tables only. A new table Grafana should read must be added to `GRAFANA_READABLE`.
