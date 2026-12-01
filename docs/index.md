@@ -29,6 +29,12 @@ Every metric at a glance, generated from the code's registry. Only headline metr
 | Strain | TRIMP | headline | Edwards's TRIMP (Edwards 1993) from one wake-up to the next: minutes at 50-100% of maximum heart rate (the hr_max view), weighted 1 to 5 by zone | published | different scale; r 0.95 (17 days) |
 | Sleep | h | headline | Seconds asleep in the sleep period: GGIR's HDCZA and sustained inactivity (van Hees et al. 2018, 2015) | published, validated against a reference | typical difference 0.4, average -0.4, r 0.94 (18 nights) |
 | HRV | ms | headline | RMSSD over the seconds asleep (Task Force 1996), Kubios-style correction validated for WHOOP against ECG (Bellenger et al. 2021) | published, validated against a reference | typical difference 10.0, average -5.6, r 0.96 (18 nights) |
+| Active minutes | min | detail | Minutes from one wake-up to the next at 64-76% of maximum heart rate, plus twice those at 77% or more: ACSM's moderate and vigorous bands (Garber et al. 2011), counted as WHO's guideline counts them (Bull et al. 2020) | published | no WHOOP counterpart |
+| Sleep efficiency | % | detail | Time asleep over the time recorded in the sleep period; 85% or more is good sleep quality (Ohayon et al. 2017) | published | not compared yet |
+| Sleep regularity | min | detail | Standard deviation of the sleep midpoint over the last 7 nights (at least 5); under 30 minutes is regular (Chung et al. 2021) | published | no WHOOP counterpart |
+| Moderate minutes | min | detail | Minutes from one wake-up to the next at 64-76% of maximum heart rate, ACSM's moderate band (Garber et al. 2011) | published | no WHOOP counterpart |
+| Vigorous minutes | min | detail | Minutes from one wake-up to the next at 77% or more of maximum heart rate, ACSM's vigorous band (Garber et al. 2011) | published | no WHOOP counterpart |
+| Steps | steps | detail | The band's own step counter, its increases from one wake-up to the next; it matched WHOOP's daily step counts within 2% on 17 days | the band's own reading | no WHOOP counterpart |
 | Resting heart rate | bpm | detail | Median heart rate over the seconds asleep | a definition (no standard method) | typical difference 0.8, average +0.1, r 0.94 (18 nights) |
 | Respiratory rate | /min | detail | Count-adv (Schafer & Kratky 2008) on RRest's beat-interval signal (Charlton et al.) | published | typical difference 1.6, average -1.6, r 0.89 (18 nights) |
 | Skin temperature | C | detail | The band's reading, averaged over the seconds asleep | the band's own reading | typical difference 0.22, average -0.17, r 0.89 (18 nights) |
@@ -84,6 +90,15 @@ These carry WHOOP's names so the two can be compared, but they are not WHOOP's f
 - **Recovery** is last night's HRV (the natural log of RMSSD) compared with your own previous 7 nights, as a z-score: 0 is usual, −1 is one standard deviation below your baseline. Comparing each day's HRV with a rolling personal baseline is the approach of HRV-guided training.[^plews] It needs at least 5 of the 7 nights.
 - **Strain** is Edwards's training impulse (TRIMP)[^edwards] from one wake-up to the next: each minute at 50–60%, 60–70%, 70–80%, 80–90% or 90–100% of maximum heart rate scores 1 to 5. The maximum heart rate is the higher of an estimate from age, 208 − 0.7 × age,[^tanaka] and the highest full-minute average the band has recorded (minutes with at least 55 seconds of readings, so brief spikes never raise it). Only days the band recorded for at least 95% of are scored.
 
+### The Today page
+
+The app's home page answers "how am I today?" with three rings and a health check, all from the metrics above:
+
+- **Sleep** fills against the recommended 7 hours or more for adults[^watson] and is green from 7 hours, amber from 6.
+- **Recovery** shows the Recovery z-score as a percentile (a standard statistical conversion): green in the top third of your usual, amber in the middle third, red in the bottom third.
+- **Activity** fills against WHO's guideline of 150 minutes a week,[^bull] counting the last 7 full days of active minutes: minutes at 64–76% of maximum heart rate once and minutes at 77% or more twice, ACSM's moderate and vigorous bands[^garber] counted as WHO counts them.
+- **Vitals** show last night's values beside your 30-night average, with an arrow when the difference is more than half a standard deviation, and a dot against a published reference for adults at rest: resting heart rate 100 bpm or less (lower is common in fit people), breathing 12 to 20 a minute, blood oxygen 95% or more, sleep efficiency 85% or more,[^ohayon] sleep regularity under 30 minutes (the standard deviation of the sleep midpoint over the last 7 nights),[^chung] skin temperature within two standard deviations of your previous 30 nights, and 8,000 to 10,000 steps a day.[^paluch] These are population references, not diagnoses.
+
 ### All-day data and wear time
 
 Every minute is summarised: heart rate, activity class, movement and skin temperature. The band's step counter resets whenever the band goes back on the wrist, so only its increases are counted. A minute counts as worn when the band's latest wrist event before the minute ends is "on".
@@ -105,5 +120,11 @@ The code is open source under the MIT licence: [github.com/vmenon04/vhoop](https
 [^vanhees2018]: van Hees VT, Sabia S, Jones SE, et al. Estimating sleep parameters using an accelerometer without sleep diary. *Scientific Reports* 2018;8:12975. [doi:10.1038/s41598-018-31266-z](https://doi.org/10.1038/s41598-018-31266-z)
 [^vanhees2015]: van Hees VT, Sabia S, Anderson KN, et al. A novel, open access method to assess sleep duration using a wrist-worn accelerometer. *PLoS One* 2015;10(11):e0142533. [doi:10.1371/journal.pone.0142533](https://doi.org/10.1371/journal.pone.0142533)
 [^children]: Validation of actigraphy sleep metrics in children aged 8 to 16 years: considerations for device type, placement and algorithms. *International Journal of Behavioral Nutrition and Physical Activity* 2024;21. [doi:10.1186/s12966-024-01590-x](https://doi.org/10.1186/s12966-024-01590-x)
+[^watson]: Watson NF, Badr MS, Belenky G, et al. Recommended amount of sleep for a healthy adult: a joint consensus statement of the American Academy of Sleep Medicine and Sleep Research Society. *Sleep* 2015;38(6):843–844. [doi:10.5665/sleep.4716](https://doi.org/10.5665/sleep.4716)
+[^bull]: Bull FC, Al-Ansari SS, Biddle S, et al. World Health Organization 2020 guidelines on physical activity and sedentary behaviour. *British Journal of Sports Medicine* 2020;54(24):1451–1462. [doi:10.1136/bjsports-2020-102955](https://doi.org/10.1136/bjsports-2020-102955)
+[^garber]: Garber CE, Blissmer B, Deschenes MR, et al. Quantity and quality of exercise for developing and maintaining cardiorespiratory, musculoskeletal, and neuromotor fitness in apparently healthy adults. *Medicine & Science in Sports & Exercise* 2011;43(7):1334–1359. [doi:10.1249/MSS.0b013e318213fefb](https://doi.org/10.1249/MSS.0b013e318213fefb)
+[^ohayon]: Ohayon M, Wickwire EM, Hirshkowitz M, et al. National Sleep Foundation's sleep quality recommendations: first report. *Sleep Health* 2017;3(1):6–19. [doi:10.1016/j.sleh.2016.11.006](https://doi.org/10.1016/j.sleh.2016.11.006)
+[^chung]: Chung J, Goodman M, Huang T, Bertisch S, Redline S. Multidimensional sleep health in a diverse, aging adult cohort: concepts, advances, and implications for research and intervention. *Sleep Health* 2021;7(6):699–707. [doi:10.1016/j.sleh.2021.08.005](https://doi.org/10.1016/j.sleh.2021.08.005)
+[^paluch]: Paluch AE, Bajpai S, Bassett DR, et al. Daily steps and all-cause mortality: a meta-analysis of 15 international cohorts. *Lancet Public Health* 2022;7(3):e219–e228. [doi:10.1016/S2468-2667(21)00302-9](https://doi.org/10.1016/S2468-2667(21)00302-9)
 [^edwards]: Edwards S. *The Heart Rate Monitor Book*. Sacramento: Fleet Feet Press, 1993.
 [^tanaka]: Tanaka H, Monahan KD, Seals DR. Age-predicted maximal heart rate revisited. *Journal of the American College of Cardiology* 2001;37(1):153–156. [doi:10.1016/S0735-1097(00)01054-8](https://doi.org/10.1016/S0735-1097(00)01054-8)

@@ -85,6 +85,77 @@ DERIVED: tuple[Metric, ...] = (
     ),
 )
 
+DERIVED += (
+    Metric(
+        "active_minutes",
+        "Active minutes",
+        "min",
+        "published",
+        "detail",
+        "Minutes from one wake-up to the next at 64-76% of maximum heart rate, plus twice "
+        "those at 77% or more: ACSM's moderate and vigorous bands (Garber et al. 2011), "
+        "counted as WHO's guideline counts them (Bull et al. 2020)",
+        None,
+        decimals=0,
+    ),
+    Metric(
+        "sleep_efficiency",
+        "Sleep efficiency",
+        "%",
+        "published",
+        "detail",
+        "Time asleep over the time recorded in the sleep period; 85% or more is good "
+        "sleep quality (Ohayon et al. 2017)",
+        None,
+        whoop="sleep_efficiency_percentage",
+        decimals=0,
+    ),
+    Metric(
+        "midpoint_sd_minutes",
+        "Sleep regularity",
+        "min",
+        "published",
+        "detail",
+        "Standard deviation of the sleep midpoint over the last 7 nights (at least 5); "
+        "under 30 minutes is regular (Chung et al. 2021)",
+        None,
+        decimals=0,
+    ),
+    Metric(
+        "moderate_minutes",
+        "Moderate minutes",
+        "min",
+        "published",
+        "detail",
+        "Minutes from one wake-up to the next at 64-76% of maximum heart rate, ACSM's "
+        "moderate band (Garber et al. 2011)",
+        None,
+        decimals=0,
+    ),
+    Metric(
+        "vigorous_minutes",
+        "Vigorous minutes",
+        "min",
+        "published",
+        "detail",
+        "Minutes from one wake-up to the next at 77% or more of maximum heart rate, ACSM's "
+        "vigorous band (Garber et al. 2011)",
+        None,
+        decimals=0,
+    ),
+    Metric(
+        "steps",
+        "Steps",
+        "steps",
+        "device",
+        "detail",
+        "The band's own step counter, its increases from one wake-up to the next; it "
+        "matched WHOOP's daily step counts within 2% on 17 days",
+        None,
+        decimals=0,
+    ),
+)
+
 NIGHTLY: tuple[Metric, ...] = (
     Metric(
         "asleep_hours",
