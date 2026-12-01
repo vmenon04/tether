@@ -11,12 +11,12 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy import select
 
-from whoop_lab.ble.capture import NOTIFICATIONS_FILE
-from whoop_lab.ble.metrics import METRICS_VERSION, NightMetrics
-from whoop_lab.ble.store import capture_time, recent_captures, store_nights
-from whoop_lab.db import SessionFactory
-from whoop_lab.models import BleNight, MetricValue
-from whoop_lab.registry import NIGHTLY
+from vhoop.ble.capture import NOTIFICATIONS_FILE
+from vhoop.ble.metrics import METRICS_VERSION, NightMetrics
+from vhoop.ble.store import capture_time, recent_captures, store_nights
+from vhoop.db import SessionFactory
+from vhoop.models import BleNight, MetricValue
+from vhoop.registry import NIGHTLY
 
 NY = ZoneInfo("America/New_York")
 

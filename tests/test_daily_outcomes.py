@@ -12,8 +12,8 @@ import pytest
 from sqlalchemy import text
 
 from tests import payloads
-from whoop_lab.db import SessionFactory
-from whoop_lab.ingest import upsert
+from vhoop.db import SessionFactory
+from vhoop.ingest import upsert
 
 
 def uid(n: int) -> str:

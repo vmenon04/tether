@@ -36,7 +36,7 @@ You need Docker with Compose and a WHOOP membership.
 
 4. **Connect WHOOP.** Open <http://localhost:8000/status> (use `localhost`, not `127.0.0.1`), press **Connect WHOOP** and approve. Then load your history:
    ```sh
-   docker compose exec worker whoop-lab backfill
+   docker compose exec worker vhoop backfill
    ```
 
 5. **Look at it.** <http://localhost:8000> opens the Health dashboard in Grafana. `/status` shows what has been loaded.
@@ -76,8 +76,8 @@ Check it: `curl -sI https://whoop.example.com/status` should redirect to the Acc
 | Task | Command |
 | --- | --- |
 | Logs | `docker compose logs -f worker api` |
-| Sync the last week now | `docker compose exec worker whoop-lab sync` |
-| Load history from a date | `docker compose exec worker whoop-lab backfill --since 2025-01-01` |
+| Sync the last week now | `docker compose exec worker vhoop sync` |
+| Load history from a date | `docker compose exec worker vhoop backfill --since 2025-01-01` |
 | Update | `git pull && docker compose up -d --build` (migrations run on start) |
 | Back up | `./scripts/backup.sh` (writes `backups/`, keeps 30) |
 
@@ -117,4 +117,4 @@ CI runs on every push. A version tag (`v0.2.0`, matching `pyproject.toml`) publi
 
 ## License
 
-MIT. The Bluetooth decoder under `src/whoop_lab/ble/vendor/whoop5` comes from [LeonardSEO/wearable5.0](https://github.com/LeonardSEO/wearable5.0) (MIT). WHOOP is a trademark of WHOOP, Inc.
+MIT. The Bluetooth decoder under `src/vhoop/ble/vendor/whoop5` comes from [LeonardSEO/wearable5.0](https://github.com/LeonardSEO/wearable5.0) (MIT). WHOOP is a trademark of WHOOP, Inc.

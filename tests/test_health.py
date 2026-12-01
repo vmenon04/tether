@@ -6,10 +6,10 @@ import httpx
 from sqlalchemy import text
 
 from tests.fakes import seed_token
-from whoop_lab.api.app import create_app
-from whoop_lab.config import Settings
-from whoop_lab.db import SessionFactory
-from whoop_lab.models import SyncRun
+from vhoop.api.app import create_app
+from vhoop.config import Settings
+from vhoop.db import SessionFactory
+from vhoop.models import SyncRun
 
 
 async def test_healthz_ok(settings: Settings, session_factory: SessionFactory) -> None:

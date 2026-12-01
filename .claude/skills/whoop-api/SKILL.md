@@ -10,7 +10,7 @@ Facts marked UNVERIFIED are from memory. Confirm them in the OpenAPI spec before
 
 ## Spec
 
-The OpenAPI spec is saved at `reference/openapi.json` (fetched 2026-11-11 from `https://api.prod.whoop.com/developer/doc/openapi.json`). Read it instead of fetching the docs again. Pydantic models are generated from it into `src/whoop_lab/whoop/generated.py` with `./scripts/gen_models.sh`. Do not hand-type field names.
+The OpenAPI spec is saved at `reference/openapi.json` (fetched 2026-11-11 from `https://api.prod.whoop.com/developer/doc/openapi.json`). Read it instead of fetching the docs again. Pydantic models are generated from it into `src/vhoop/whoop/generated.py` with `./scripts/gen_models.sh`. Do not hand-type field names.
 
 To refresh: download the spec again, replace the file, run the script, then fix whatever the tests flag.
 

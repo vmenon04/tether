@@ -9,15 +9,15 @@ from pathlib import Path
 
 import pytest
 
-from whoop_lab.ble import commands
-from whoop_lab.ble.capture import (
+from vhoop.ble import commands
+from vhoop.ble.capture import (
     HEART_RATE_MEASUREMENT,
     CaptureWriter,
     parse_heart_rate_measurement,
     render,
     summarize,
 )
-from whoop_lab.ble.commands import (
+from vhoop.ble.commands import (
     ALLOWED,
     NEVER,
     OPT_IN_LATER,
@@ -35,7 +35,7 @@ from whoop_lab.ble.commands import (
     parse_response,
     rewind_page,
 )
-from whoop_lab.ble.framing import (
+from vhoop.ble.framing import (
     FrameError,
     Reassembler,
     build_frame,

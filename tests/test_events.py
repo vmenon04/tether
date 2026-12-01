@@ -13,12 +13,12 @@ from sqlalchemy.dialects.postgresql import insert
 
 from tests import payloads
 from tests.fakes import seed_token
-from whoop_lab.config import Settings
-from whoop_lab.db import SessionFactory
-from whoop_lab.ingest import upsert
-from whoop_lab.ingest.events import drain_events, process_next_event
-from whoop_lab.models import Recovery, Sleep, WebhookEvent, Workout
-from whoop_lab.whoop.client import WhoopClient
+from vhoop.config import Settings
+from vhoop.db import SessionFactory
+from vhoop.ingest import upsert
+from vhoop.ingest.events import drain_events, process_next_event
+from vhoop.models import Recovery, Sleep, WebhookEvent, Workout
+from vhoop.whoop.client import WhoopClient
 
 BASE = "https://api.prod.whoop.com/developer"
 SLEEP_URL = f"{BASE}/v2/activity/sleep/{payloads.SLEEP_ID}"

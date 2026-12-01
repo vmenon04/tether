@@ -6,11 +6,11 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from whoop_lab.ble.capture import NOTIFICATIONS_FILE
-from whoop_lab.ble.importer import CaptureWatcher
-from whoop_lab.ble.metrics import METRICS_VERSION
-from whoop_lab.db import SessionFactory
-from whoop_lab.models import BleNight
+from vhoop.ble.capture import NOTIFICATIONS_FILE
+from vhoop.ble.importer import CaptureWatcher
+from vhoop.ble.metrics import METRICS_VERSION
+from vhoop.db import SessionFactory
+from vhoop.models import BleNight
 
 NY = ZoneInfo("America/New_York")
 NOW = datetime(2026, 6, 11, 12, tzinfo=UTC)

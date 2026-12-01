@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from whoop_lab.ble import decode as ble_decode
-from whoop_lab.ble.commands import parse_record_header
-from whoop_lab.ble.framing import check_frame
-from whoop_lab.ble.vendor import whoop5
-from whoop_lab.ble.vendor.whoop5 import decode as vendored_decode
-from whoop_lab.ble.vendor.whoop5 import framing as vendored_framing
-from whoop_lab.ble.vendor.whoop5 import synth
+from vhoop.ble import decode as ble_decode
+from vhoop.ble.commands import parse_record_header
+from vhoop.ble.framing import check_frame
+from vhoop.ble.vendor import whoop5
+from vhoop.ble.vendor.whoop5 import decode as vendored_decode
+from vhoop.ble.vendor.whoop5 import framing as vendored_framing
+from vhoop.ble.vendor.whoop5 import synth
 
 
 def test_biometric_record_decodes_to_named_fields() -> None:
@@ -36,7 +36,7 @@ def test_decoder_version_names_the_vendored_commit() -> None:
 
 
 def test_vendored_code_cannot_build_commands() -> None:
-    """Only whoop_lab.ble.commands may build a frame to send. The upstream builders
+    """Only vhoop.ble.commands may build a frame to send. The upstream builders
     were removed when the decoder was vendored; an update must remove them again."""
     for module in (whoop5, vendored_framing, vendored_decode):
         assert not hasattr(module, "build_command")

@@ -60,7 +60,7 @@ jobs:
           docker build --tag "$GRAFANA:test" grafana
       - name: They run
         run: |
-          docker run --rm "$APP:test" whoop-lab --help
+          docker run --rm "$APP:test" vhoop --help
           docker run --rm "$APP:test" alembic --help
           docker run --rm --entrypoint grafana "$GRAFANA:test" --version
       - name: Publish

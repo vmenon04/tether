@@ -10,13 +10,13 @@ uv run ruff check . && uv run ruff format --check .
 uv run mypy
 uv run pytest                             # needs Docker running (testcontainers starts Postgres 16)
 uv run pytest tests/test_events.py -k backoff
-./scripts/gen_models.sh                   # regenerate src/whoop_lab/whoop/generated.py from the spec
+./scripts/gen_models.sh                   # regenerate src/vhoop/whoop/generated.py from the spec
 uv run alembic revision -m "..."          # then write the migration by hand
 docker compose up -d --build              # db, migrate, api, worker, grafana
-docker compose exec worker whoop-lab backfill [--since YYYY-MM-DD]
-docker compose exec worker whoop-lab sync [--days N]
+docker compose exec worker vhoop backfill [--since YYYY-MM-DD]
+docker compose exec worker vhoop sync [--days N]
 uv run --group ble python scripts/ble_spike.py --help   # talk to the band (see the whoop-ble skill)
-uv run whoop-lab ble-nights captures/*   # nightly metrics from Bluetooth captures; needs no database
+uv run vhoop ble-nights captures/*   # nightly metrics from Bluetooth captures; needs no database
 ./scripts/push_ble.sh                     # copy captures to the server; the worker imports them
 uv run python scripts/gen_dashboards.py   # regenerate grafana/dashboards/*.json
 uv run python scripts/compare_with_whoop.py captures whoop.csv --update-docs docs/index.md --comparison-page docs/whoop-comparison.md  # after any metric change; --print-query for the export
@@ -50,7 +50,7 @@ Run ruff, mypy and pytest before every commit. Small commits, one concern each, 
 - Tests use real Postgres and mock every outbound HTTP call with respx (`whoop_mock` fails on any unmocked request). Payload builders are in `tests/payloads.py`.
 - Jobs are declared in `worker/main.py:build_scheduler`, in code, with no job store.
 - Before touching WHOOP code read the `whoop-api` skill. Where a skill is stricter than the docs, the skill wins.
-- Before touching anything under `src/whoop_lab/ble` or `scripts/ble_spike.py` read the `whoop-ble` skill. Only commands in `ble/commands.py:ALLOWED` may be sent to the band, built by `build_allowed()`; adding one is the owner's decision. Captures go to `captures/` (git-ignored) and are never committed. Every computed metric is declared once in `registry.py` (label, unit, method, validation status, headline or detail, WHOOP counterpart) and stored as rows of `metric_values` (day, metric, version); a new metric is a registry entry, not a column. Derived metrics (Recovery, Strain, activity, steps, sleep efficiency and regularity) are defined only in the materialized view `derived_metric_values` (latest definition: migration 0013, materialized in 0014); after anything that changes nights, minutes or app_config, call `ble.store.refresh_derived`. Read metrics through `all_metric_values`. Keep headline metrics to four or fewer (`tests/test_registry.py`). The methods page's metrics table and the All metrics dashboard are generated from the registry: after changing a metric, rerun `scripts/compare_with_whoop.py ... --update-docs docs/index.md` and `scripts/gen_dashboards.py`. Band events go to `ble_events`; wear time is defined only in the `ble_wear_periods` and `ble_wear_days` views (migration 0009), and nothing re-derives it. bleak lives in the optional `ble` dependency group (`uv run --group ble ...`), so the server image does not carry it.
+- Before touching anything under `src/vhoop/ble` or `scripts/ble_spike.py` read the `whoop-ble` skill. Only commands in `ble/commands.py:ALLOWED` may be sent to the band, built by `build_allowed()`; adding one is the owner's decision. Captures go to `captures/` (git-ignored) and are never committed. Every computed metric is declared once in `registry.py` (label, unit, method, validation status, headline or detail, WHOOP counterpart) and stored as rows of `metric_values` (day, metric, version); a new metric is a registry entry, not a column. Derived metrics (Recovery, Strain, activity, steps, sleep efficiency and regularity) are defined only in the materialized view `derived_metric_values` (latest definition: migration 0013, materialized in 0014); after anything that changes nights, minutes or app_config, call `ble.store.refresh_derived`. Read metrics through `all_metric_values`. Keep headline metrics to four or fewer (`tests/test_registry.py`). The methods page's metrics table and the All metrics dashboard are generated from the registry: after changing a metric, rerun `scripts/compare_with_whoop.py ... --update-docs docs/index.md` and `scripts/gen_dashboards.py`. Band events go to `ble_events`; wear time is defined only in the `ble_wear_periods` and `ble_wear_days` views (migration 0009), and nothing re-derives it. bleak lives in the optional `ble` dependency group (`uv run --group ble ...`), so the server image does not carry it.
 
 ## Dashboards
 

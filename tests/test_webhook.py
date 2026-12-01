@@ -9,9 +9,9 @@ import respx
 from sqlalchemy import select
 
 from tests import payloads
-from whoop_lab.db import SessionFactory
-from whoop_lab.models import WebhookEvent
-from whoop_lab.whoop.signature import sign
+from vhoop.db import SessionFactory
+from vhoop.models import WebhookEvent
+from vhoop.whoop.signature import sign
 
 SECRET = "test-client-secret"
 

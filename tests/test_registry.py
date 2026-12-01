@@ -6,8 +6,8 @@ import dataclasses
 from datetime import date
 from pathlib import Path
 
-from whoop_lab.ble.metrics import METRICS_VERSION, NightMetrics
-from whoop_lab.registry import ALL, DERIVED, METRICS, NIGHTLY
+from vhoop.ble.metrics import METRICS_VERSION, NightMetrics
+from vhoop.registry import ALL, DERIVED, METRICS, NIGHTLY
 
 
 def test_keys_are_unique() -> None:

@@ -7,11 +7,11 @@ from datetime import UTC, date, datetime, timedelta
 import httpx
 import pytest
 
-from whoop_lab.api.home import Ring, activity_segments, build_home, percentile, ring_svg
-from whoop_lab.ble.metrics import METRICS_VERSION
-from whoop_lab.ble.store import refresh_derived
-from whoop_lab.db import SessionFactory
-from whoop_lab.models import BleEvent, BleMinute, BleNight, MetricValue
+from vhoop.api.home import Ring, activity_segments, build_home, percentile, ring_svg
+from vhoop.ble.metrics import METRICS_VERSION
+from vhoop.ble.store import refresh_derived
+from vhoop.db import SessionFactory
+from vhoop.models import BleEvent, BleMinute, BleNight, MetricValue
 
 LAST = date(2026, 6, 10)
 NOW = datetime(2026, 6, 10, 15, tzinfo=UTC)

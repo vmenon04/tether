@@ -5,8 +5,8 @@ from pydantic import SecretStr, ValidationError
 from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from whoop_lab.config import Settings
-from whoop_lab.db import database_url_from_env, make_engine
+from vhoop.config import Settings
+from vhoop.db import database_url_from_env, make_engine
 
 
 def make(**overrides: object) -> Settings:
@@ -43,7 +43,7 @@ def test_database_url_is_built_from_parts_with_any_password() -> None:
         whoop_client_secret=SecretStr("secret"),
         postgres_user="whoop",
         postgres_password=SecretStr(NASTY),
-        postgres_db="whoop_lab",
+        postgres_db="vhoop",
     )
     url = settings.db_url
     assert (url.username, url.password, url.host, url.port, url.database) == (
@@ -51,7 +51,7 @@ def test_database_url_is_built_from_parts_with_any_password() -> None:
         NASTY,
         "db",
         5432,
-        "whoop_lab",
+        "vhoop",
     )
     assert url.drivername == "postgresql+asyncpg"
     assert NASTY not in repr(settings)
@@ -68,7 +68,7 @@ def test_missing_database_settings_are_rejected() -> None:
 
 
 def test_env_helper_matches_settings() -> None:
-    env = {"POSTGRES_USER": "whoop", "POSTGRES_PASSWORD": NASTY, "POSTGRES_DB": "whoop_lab"}
+    env = {"POSTGRES_USER": "whoop", "POSTGRES_PASSWORD": NASTY, "POSTGRES_DB": "vhoop"}
     url = database_url_from_env(env)
     assert url.password == NASTY
     assert url.host == "db"

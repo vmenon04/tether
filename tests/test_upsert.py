@@ -10,10 +10,10 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tests import payloads
-from whoop_lab.db import SessionFactory
-from whoop_lab.ingest import upsert
-from whoop_lab.models import Base, Cycle, Recovery, Sleep, Workout
-from whoop_lab.whoop import generated as gen
+from vhoop.db import SessionFactory
+from vhoop.ingest import upsert
+from vhoop.models import Base, Cycle, Recovery, Sleep, Workout
+from vhoop.whoop import generated as gen
 
 SLEEP = UUID(payloads.SLEEP_ID)
 Upsert = Callable[[AsyncSession, dict[str, Any]], Awaitable[bool]]

@@ -11,8 +11,8 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pytest
 
-from whoop_lab.ble.decode import Biometric
-from whoop_lab.ble.metrics import (
+from vhoop.ble.decode import Biometric
+from vhoop.ble.metrics import (
     DEFAULT_PARAMS,
     METRICS_VERSION,
     clean_rr,

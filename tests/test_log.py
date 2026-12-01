@@ -4,7 +4,7 @@ import logging
 
 import pytest
 
-from whoop_lab.log import RedactingFilter, redact
+from vhoop.log import RedactingFilter, redact
 
 
 @pytest.mark.parametrize(

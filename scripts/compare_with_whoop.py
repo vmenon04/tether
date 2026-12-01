@@ -26,10 +26,10 @@ from datetime import date
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from whoop_lab.ble.capture import NOTIFICATIONS_FILE
-from whoop_lab.ble.decode import load_biometrics
-from whoop_lab.ble.metrics import METRICS_VERSION, nightly
-from whoop_lab.registry import ALL, Metric
+from vhoop.ble.capture import NOTIFICATIONS_FILE
+from vhoop.ble.decode import load_biometrics
+from vhoop.ble.metrics import METRICS_VERSION, nightly
+from vhoop.registry import ALL, Metric
 
 COMPARED = [m for m in ALL if m.whoop is not None]
 

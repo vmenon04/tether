@@ -6,11 +6,11 @@ from datetime import UTC, datetime
 
 from sqlalchemy import select
 
-from whoop_lab.ble.decode import Biometric
-from whoop_lab.ble.minutes import MINUTES_VERSION, counter_increases, minutes
-from whoop_lab.ble.store import store_minutes
-from whoop_lab.db import SessionFactory
-from whoop_lab.models import BleMinute
+from vhoop.ble.decode import Biometric
+from vhoop.ble.minutes import MINUTES_VERSION, counter_increases, minutes
+from vhoop.ble.store import store_minutes
+from vhoop.db import SessionFactory
+from vhoop.models import BleMinute
 
 START = 1_790_000_040 - 1_790_000_040 % 60  # a whole minute
 

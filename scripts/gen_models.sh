@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 uv run datamodel-codegen \
   --input .claude/skills/whoop-api/reference/openapi.json \
   --input-file-type openapi \
-  --output src/whoop_lab/whoop/generated.py \
+  --output src/vhoop/whoop/generated.py \
   --output-model-type pydantic_v2.BaseModel \
   --target-python-version 3.12 \
   --use-standard-collections \
