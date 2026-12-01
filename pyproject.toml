@@ -1,6 +1,6 @@
 [project]
 name = "whoop-lab"
-version = "0.3.0"
+version = "0.3.1"
 description = "Self-hosted WHOOP archive and n-of-1 experiment runner"
 license = "MIT"
 license-files = ["LICENSE"]
