@@ -374,6 +374,53 @@
     },
     {
       "type": "timeseries",
+      "title": "Active minutes (min)",
+      "datasource": {
+        "type": "postgres",
+        "uid": "whoop-pg"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "whoop-pg"
+          },
+          "rawSql": "SELECT day::timestamp AS time, value AS \"Active minutes\" FROM all_metric_values WHERE metric = 'active_minutes' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
+          "format": "time_series",
+          "rawQuery": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 4,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "description": "Minutes from one wake-up to the next at 64-76% of maximum heart rate, plus twice those at 77% or more: ACSM's moderate and vigorous bands (Garber et al. 2011), counted as WHO's guideline counts them (Bull et al. 2020). Method: published.",
+      "id": 8,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 20
+      }
+    },
+    {
+      "type": "timeseries",
       "title": "Resting heart rate (bpm)",
       "datasource": {
         "type": "postgres",
@@ -411,11 +458,11 @@
         }
       },
       "description": "Median heart rate over the seconds asleep. Method: definition.",
-      "id": 8,
+      "id": 9,
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 0,
+        "x": 12,
         "y": 20
       }
     },
@@ -458,12 +505,12 @@
         }
       },
       "description": "Count-adv (Schafer & Kratky 2008) on RRest's beat-interval signal (Charlton et al.). Method: published.",
-      "id": 9,
+      "id": 10,
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 12,
-        "y": 20
+        "x": 0,
+        "y": 28
       }
     },
     {
@@ -505,11 +552,11 @@
         }
       },
       "description": "The band's reading, averaged over the seconds asleep. Method: device.",
-      "id": 10,
+      "id": 11,
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 0,
+        "x": 12,
         "y": 28
       }
     },
@@ -552,12 +599,12 @@
         }
       },
       "description": "The band's reading (layout 18 byte 82), averaged over its measurement windows. Method: device.",
-      "id": 11,
+      "id": 12,
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 12,
-        "y": 28
+        "x": 0,
+        "y": 36
       }
     },
     {
@@ -599,11 +646,11 @@
         }
       },
       "description": "RMSSD over a fixed local window that ignores sleep detection. Method: validated.",
-      "id": 12,
+      "id": 13,
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 0,
+        "x": 12,
         "y": 36
       }
     },
@@ -646,12 +693,12 @@
         }
       },
       "description": "Median RMSSD of 5-minute segments, the standard short-term length (Task Force 1996). Method: validated.",
-      "id": 13,
+      "id": 14,
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 12,
-        "y": 36
+        "x": 0,
+        "y": 44
       }
     },
     {
@@ -693,11 +740,11 @@
         }
       },
       "description": "Lowest mean heart rate of a 5-minute segment asleep. Method: definition.",
-      "id": 14,
+      "id": 15,
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 0,
+        "x": 12,
         "y": 44
       }
     },
@@ -740,12 +787,12 @@
         }
       },
       "description": "Reported R-R intervals over the beats the heart rate implies. Method: quality.",
-      "id": 15,
+      "id": 16,
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 12,
-        "y": 44
+        "x": 0,
+        "y": 52
       }
     },
     {
@@ -787,11 +834,11 @@
         }
       },
       "description": "Share of intervals the artifact correction replaced; above 5% is poor. Method: quality.",
-      "id": 16,
+      "id": 17,
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 0,
+        "x": 12,
         "y": 52
       }
     },
@@ -834,12 +881,12 @@
         }
       },
       "description": "1 when beats corrected are within 5%, the HRV literature's limit. Method: quality.",
-      "id": 17,
+      "id": 18,
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 12,
-        "y": 52
+        "x": 0,
+        "y": 60
       }
     },
     {
@@ -881,11 +928,11 @@
         }
       },
       "description": "5-minute segments with enough beats for RMSSD. Method: quality.",
-      "id": 18,
+      "id": 19,
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 0,
+        "x": 12,
         "y": 60
       }
     },
@@ -928,12 +975,12 @@
         }
       },
       "description": "32-second windows with a respiratory rate. Method: quality.",
-      "id": 19,
+      "id": 20,
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 12,
-        "y": 60
+        "x": 0,
+        "y": 68
       }
     },
     {
@@ -975,11 +1022,11 @@
         }
       },
       "description": "Measurement windows with enough valid seconds. Method: quality.",
-      "id": 20,
+      "id": 21,
       "gridPos": {
         "h": 8,
-        "w": 24,
-        "x": 0,
+        "w": 12,
+        "x": 12,
         "y": 68
       }
     }

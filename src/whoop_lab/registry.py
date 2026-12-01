@@ -85,6 +85,21 @@ DERIVED: tuple[Metric, ...] = (
     ),
 )
 
+DERIVED += (
+    Metric(
+        "active_minutes",
+        "Active minutes",
+        "min",
+        "published",
+        "detail",
+        "Minutes from one wake-up to the next at 64-76% of maximum heart rate, plus twice "
+        "those at 77% or more: ACSM's moderate and vigorous bands (Garber et al. 2011), "
+        "counted as WHO's guideline counts them (Bull et al. 2020)",
+        None,
+        decimals=0,
+    ),
+)
+
 NIGHTLY: tuple[Metric, ...] = (
     Metric(
         "asleep_hours",

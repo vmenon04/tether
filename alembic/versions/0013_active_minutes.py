@@ -1,0 +1,89 @@
+"""Active minutes: moderate and vigorous minutes by heart rate, for the weekly guideline.
+
+Revision ID: 0013
+Revises: 0012
+
+Adds `active_minutes` to `derived_metric_values`: from one wake-up to the next, each
+minute at 64-76% of the maximum heart rate (the `hr_max` view) counts once, and each
+at 77% or more twice. Those are ACSM's moderate and vigorous bands (Garber et al.
+2011), and WHO counts a vigorous minute as two moderate ones against its 150 to 300
+minutes a week (Bull et al. 2020). Unlike strain, a day counts whatever the band
+recorded: a gap can only leave minutes out, never add them.
+
+The view is restated in full; recovery and strain are unchanged from 0011.
+"""
+
+from __future__ import annotations
+
+from alembic import op
+
+revision: str = "0013"
+down_revision: str | None = "0012"
+branch_labels: str | None = None
+depends_on: str | None = None
+
+PREVIOUS = """
+CREATE OR REPLACE VIEW derived_metric_values AS
+WITH hrv AS (
+    SELECT day, version, ln(value) AS v
+    FROM metric_values
+    WHERE metric = 'rmssd_sleep_ms' AND value > 0
+)
+SELECT h.day, 'recovery'::text AS metric, h.version, (h.v - b.mean) / b.sd AS value
+FROM hrv h
+JOIN LATERAL (
+    SELECT avg(p.v) AS mean, stddev_samp(p.v) AS sd, count(*) AS nights
+    FROM hrv p
+    WHERE p.version = h.version AND p.day BETWEEN h.day - 7 AND h.day - 1
+) b ON b.nights >= 5 AND b.sd > 0
+UNION ALL
+SELECT n.wake_date, 'strain', n.metrics_version,
+       sum(CASE
+           WHEN m.hr_mean >= 0.9 * x.used THEN 5
+           WHEN m.hr_mean >= 0.8 * x.used THEN 4
+           WHEN m.hr_mean >= 0.7 * x.used THEN 3
+           WHEN m.hr_mean >= 0.6 * x.used THEN 2
+           WHEN m.hr_mean >= 0.5 * x.used THEN 1
+           ELSE 0
+       END)::float
+FROM ble_nights n
+JOIN ble_nights nx
+  ON nx.metrics_version = n.metrics_version AND nx.wake_date = n.wake_date + 1
+CROSS JOIN hr_max x
+JOIN ble_minutes m
+  ON m.minutes_version = (SELECT max(minutes_version) FROM ble_minutes)
+ AND m.minute >= n.sleep_end AND m.minute < nx.sleep_end
+WHERE x.used IS NOT NULL
+GROUP BY n.wake_date, n.metrics_version, n.sleep_end, nx.sleep_end
+HAVING sum(m.seconds_recorded) >= 0.95 * extract(epoch FROM nx.sleep_end - n.sleep_end)
+"""
+
+DERIVED = (
+    PREVIOUS.rstrip()
+    + """
+UNION ALL
+SELECT n.wake_date, 'active_minutes', n.metrics_version,
+       sum(CASE
+           WHEN m.hr_mean >= 0.77 * x.used THEN 2
+           WHEN m.hr_mean >= 0.64 * x.used THEN 1
+           ELSE 0
+       END)::float
+FROM ble_nights n
+JOIN ble_nights nx
+  ON nx.metrics_version = n.metrics_version AND nx.wake_date = n.wake_date + 1
+CROSS JOIN hr_max x
+JOIN ble_minutes m
+  ON m.minutes_version = (SELECT max(minutes_version) FROM ble_minutes)
+ AND m.minute >= n.sleep_end AND m.minute < nx.sleep_end
+WHERE x.used IS NOT NULL
+GROUP BY n.wake_date, n.metrics_version
+"""
+)
+
+
+def upgrade() -> None:
+    op.execute(DERIVED)
+
+
+def downgrade() -> None:
+    op.execute(PREVIOUS)

@@ -1,0 +1,140 @@
+"""The home page: rings, health check and freshness from stored metrics. Synthetic data."""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime, timedelta
+
+import httpx
+import pytest
+
+from whoop_lab.api.home import build_home, percentile
+from whoop_lab.ble.metrics import METRICS_VERSION
+from whoop_lab.db import SessionFactory
+from whoop_lab.models import BleEvent, BleMinute, BleNight, MetricValue
+
+LAST = date(2026, 6, 10)
+NOW = datetime(2026, 6, 10, 15, tzinfo=UTC)
+
+
+async def seed(session_factory: SessionFactory, newest: datetime) -> None:
+    async with session_factory() as session, session.begin():
+        for i in range(8):
+            day = LAST - timedelta(days=7 - i)
+            end = datetime(day.year, day.month, day.day, 11, tzinfo=UTC)
+            session.add(
+                BleNight(
+                    wake_date=day,
+                    metrics_version=METRICS_VERSION,
+                    decoder_version="d",
+                    sleep_start=end - timedelta(hours=8),
+                    sleep_end=end,
+                    seconds_recorded=27_000,
+                )
+            )
+            last = day == LAST
+            for metric, value in (
+                ("asleep_hours", 6.5 if last else 7.5),
+                ("rmssd_sleep_ms", 45.0 if last else 60.0 + i % 3),
+                ("resting_hr_median", 52.0),
+                ("respiratory_rate", 14.0),
+                ("spo2_mean", 93.0 if last else 96.0),
+                ("skin_temp_mean_c", 33.5 + 0.1 * (i % 2)),
+            ):
+                session.add(
+                    MetricValue(
+                        day=day,
+                        metric=metric,
+                        version=METRICS_VERSION,
+                        value=value,
+                        basis_seconds=27_000,
+                        decoder_version="d",
+                    )
+                )
+        session.add(
+            BleMinute(
+                minute=newest,
+                minutes_version="ble-minutes-1",
+                decoder_version="d",
+                seconds_recorded=60,
+                seconds_with_hr=60,
+                hr_mean=60.0,
+                hr_min=60,
+                hr_max=60,
+                rr_intervals=0,
+                band_state="WAKE",
+                seconds_asleep=0,
+                seconds_still=0,
+                seconds_walk=0,
+                seconds_run=0,
+                steps=0,
+                steps_hw=0,
+                accel_mean_g=None,
+                skin_temp_c=None,
+            )
+        )
+        session.add(
+            BleEvent(
+                occurred_at=newest,
+                subsec=0,
+                event=3,
+                event_name="BATTERY_LEVEL",
+                payload={"soc_percent": 61.6},
+                payload_hex="",
+                decoder_version="d",
+            )
+        )
+
+
+async def test_the_latest_day_with_rings_and_checks(session_factory: SessionFactory) -> None:
+    await seed(session_factory, NOW - timedelta(hours=3))
+    async with session_factory() as session:
+        home = await build_home(session, None, NOW)
+    assert home.day == LAST
+    assert home.following is None
+    assert home.previous == LAST - timedelta(days=1)
+    sleep, recovery, activity = home.rings
+    assert (sleep.value, sleep.tone) == ("6 h 30", "fair")
+    assert recovery.tone == "low"  # 45 ms after a week around 61
+    assert activity.value == "—"  # no heart-rate days recorded
+    assert {c.label: c.ok for c in home.checks} == {
+        "Resting heart rate": True,
+        "Breathing": True,
+        "Blood oxygen": False,
+        "Sleep": False,
+        "Skin temperature": True,
+    }
+    assert (home.checks_ok, home.checks_known) == (3, 5)
+    assert (home.synced, home.stale, home.battery) == ("3 h ago", False, 62)
+
+
+async def test_an_earlier_day_and_stale_data(session_factory: SessionFactory) -> None:
+    await seed(session_factory, NOW - timedelta(days=3))
+    async with session_factory() as session:
+        home = await build_home(session, LAST - timedelta(days=2), NOW)
+    assert home.day == LAST - timedelta(days=2)
+    assert home.following == LAST - timedelta(days=1)
+    assert home.stale
+    assert home.synced == "3 days ago"
+
+
+async def test_no_data_yet(session_factory: SessionFactory) -> None:
+    async with session_factory() as session:
+        home = await build_home(session, None, NOW)
+    assert home.day is None
+    assert home.rings == []
+    assert home.stale
+
+
+@pytest.mark.parametrize(("z", "expected"), [(0.0, 50.0), (-1.0, 15.87), (1.96, 97.5)])
+def test_recovery_percentile(z: float, expected: float) -> None:
+    assert percentile(z) == pytest.approx(expected, abs=0.01)
+
+
+async def test_the_page_renders(api: httpx.AsyncClient, session_factory: SessionFactory) -> None:
+    await seed(session_factory, NOW)
+    page = await api.get("/")
+    assert page.status_code == 200
+    for text in ("Sleep", "Recovery", "Activity", "Health check", "Strain"):
+        assert text in page.text
+    assert (await api.get("/?day=2026-06-05")).status_code == 200
+    assert (await api.get("/health", follow_redirects=False)).status_code == 302

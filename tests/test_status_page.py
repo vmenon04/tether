@@ -50,13 +50,13 @@ async def test_privacy_page_is_static(api: httpx.AsyncClient) -> None:
     assert "set-cookie" not in response.headers
 
 
-async def test_the_front_page_is_the_health_dashboard(api: httpx.AsyncClient) -> None:
-    response = await api.get("/", follow_redirects=False)
+async def test_dashboards_redirect_to_grafana(api: httpx.AsyncClient) -> None:
+    response = await api.get("/health", follow_redirects=False)
     assert response.status_code == 302
     assert response.headers["location"] == "/grafana/"
 
 
-async def test_the_front_page_follows_a_separate_grafana_address(
+async def test_dashboards_follow_a_separate_grafana_address(
     settings: Settings, session_factory: SessionFactory
 ) -> None:
     local = settings.model_copy(update={"grafana_url": "http://localhost:3001/grafana/"})
@@ -67,7 +67,7 @@ async def test_the_front_page_follows_a_separate_grafana_address(
             transport=httpx.ASGITransport(app=app), base_url="https://whoop.test"
         ) as client,
     ):
-        response = await client.get("/", follow_redirects=False)
+        response = await client.get("/health", follow_redirects=False)
         page = await client.get("/status")
     assert response.headers["location"] == "http://localhost:3001/grafana/"
     assert 'href="http://localhost:3001/grafana/"' in page.text

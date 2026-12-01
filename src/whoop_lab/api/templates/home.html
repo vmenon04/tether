@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Today · vhoop{% endblock %}
+{% block content %}
+<style>
+  .top { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; }
+  .daynav { display:flex; align-items:center; gap:6px; }
+  .daynav a, .daynav span.off { display:inline-flex; width:40px; height:40px; align-items:center; justify-content:center; border:1px solid var(--line); border-radius:50%; text-decoration:none; color:var(--fg); }
+  .daynav span.off { opacity:.3; }
+  .daynav strong { min-width:7.5rem; text-align:center; font-size:.95rem; letter-spacing:.04em; }
+  .meta { font-size:.85rem; color:var(--muted); text-align:right; }
+  .meta.stale { color:#e8a33d; font-weight:600; }
+  .rings { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin:18px 0 8px; text-align:center; }
+  .ring svg { width:100%; max-width:118px; }
+  .ring .track { stroke:var(--line); }
+  .ring .good { stroke:#3fb27f; } .ring .fair { stroke:#e8a33d; } .ring .low { stroke:#e5534b; } .ring .none { stroke:transparent; }
+  .ring text.v { font:700 19px system-ui, sans-serif; fill:var(--fg); }
+  .ring .name { font-size:.78rem; letter-spacing:.09em; font-weight:700; text-transform:uppercase; margin-top:4px; }
+  .ring .sub { font-size:.78rem; color:var(--muted); line-height:1.3; }
+  .ring .spark { stroke:var(--muted); fill:none; stroke-width:1.4; }
+  .pair { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .pair .card { margin:0; }
+  .label { font-size:.75rem; letter-spacing:.09em; font-weight:700; text-transform:uppercase; color:var(--muted); }
+  .big { font-size:1.35rem; font-weight:700; margin-top:4px; }
+  .good-t { color:#3fb27f; } .fair-t { color:#e8a33d; } .low-t { color:#e5534b; }
+  details summary { cursor:pointer; list-style:none; }
+  .checks { margin:.6rem 0 0; display:grid; grid-template-columns:1fr auto; gap:.3rem .8rem; font-size:.9rem; }
+  .links { display:flex; gap:10px; margin-top:16px; flex-wrap:wrap; }
+</style>
+
+<div class="top">
+  <div class="daynav">
+    {% if home.previous %}<a href="/?day={{ home.previous }}" aria-label="Previous day">‹</a>{% else %}<span class="off">‹</span>{% endif %}
+    <strong>{{ home.day.strftime("%a %b %-d") if home.day else "No data yet" }}</strong>
+    {% if home.following %}<a href="/?day={{ home.following }}" aria-label="Next day">›</a>{% else %}<span class="off">›</span>{% endif %}
+  </div>
+  <div class="meta {{ 'stale' if home.stale }}">
+    {% if home.battery is not none %}band {{ home.battery }}% · {% endif %}synced {{ home.synced }}
+    {% if home.stale %}<br>drain the band soon{% endif %}
+  </div>
+</div>
+
+{% if home.day %}
+<div class="rings">
+  {% for ring in home.rings %}{% set g = ring_svg(ring) %}
+  <div class="ring">
+    <svg viewBox="0 0 100 100" role="img" aria-label="{{ ring.label }} {{ ring.value }}">
+      <circle class="track" cx="50" cy="50" r="42" fill="none" stroke-width="8"/>
+      <circle class="{{ ring.tone }}" cx="50" cy="50" r="42" fill="none" stroke-width="8" stroke-linecap="round"
+              stroke-dasharray="{{ g.filled }} {{ g.circumference }}" transform="rotate(-90 50 50)"/>
+      <text class="v" x="50" y="57" text-anchor="middle">{{ ring.value }}</text>
+    </svg>
+    <div class="name">{{ ring.label }}</div>
+    <div class="sub">{{ ring.detail }}</div>
+    {% if ring.trend %}<svg viewBox="0 0 70 20" width="70" height="20" aria-hidden="true"><polyline class="spark" points="{{ ring.trend }}"/></svg>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+
+<div class="pair">
+  <div class="card">
+    <details>
+      <summary>
+        <div class="label">Health check ›</div>
+        <div class="big {{ 'good-t' if home.checks_ok == home.checks_known else 'fair-t' }}">
+          {{ home.checks_ok }} of {{ home.checks_known }} in range
+        </div>
+      </summary>
+      <div class="checks">
+        {% for c in home.checks %}
+        <span>{{ c.label }} <span class="muted small">({{ c.reference }})</span></span>
+        <span class="{{ 'good-t' if c.ok else 'low-t' if c.ok is false else 'muted' }}">{{ c.value }}</span>
+        {% endfor %}
+      </div>
+    </details>
+  </div>
+  <div class="card">
+    <div class="label">Strain, yesterday</div>
+    <div class="big">{{ home.strain }}</div>
+    <div class="small muted">{{ home.strain_note or "TRIMP" }}</div>
+  </div>
+</div>
+{% else %}
+<div class="card">No band nights yet. Drain the band and copy the captures to the server.</div>
+{% endif %}
+
+<div class="links">
+  <a class="button" href="{{ request.app.state.settings.grafana_home }}" hx-boost="false">Trends and analytics</a>
+  <a class="button" href="/status">Data status</a>
+</div>
+<p class="small muted">Rings and ranges are explained on the methods page. Population ranges are references, not diagnoses; not medical advice.</p>
+{% endblock %}
