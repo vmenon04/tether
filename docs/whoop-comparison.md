@@ -21,6 +21,7 @@ Three cautions. WHOOP is a yardstick, not ground truth: where the two disagree, 
 | Strain | 17 | different scale | different scale | 0.95 | 15 of 16 |
 | Sleep | 18 | -0.4 h | -1.1 to +0.3 h | 0.94 | 16 of 17 |
 | HRV | 18 | -5.6 ms | -28.5 to +17.2 ms | 0.96 | 15 of 17 |
+| Sleep efficiency | too few | | | | |
 | Resting heart rate | 18 | +0.1 bpm | -2.3 to +2.5 bpm | 0.94 | 17 of 17 |
 | Respiratory rate | 18 | -1.6 /min | -2.3 to -0.9 /min | 0.89 | 14 of 17 |
 | Skin temperature | 18 | -0.17 C | -0.65 to +0.32 C | 0.89 | 16 of 17 |

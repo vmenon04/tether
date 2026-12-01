@@ -120,3 +120,59 @@ async def test_the_maximum_rises_only_with_a_clean_full_minute(
     async with session_factory() as session, session.begin():
         session.add(minute(WAKE + timedelta(minutes=2), 196.4))
     assert await used() == (193, 197, 197)
+
+
+async def test_sleep_efficiency_is_asleep_over_recorded_in_the_period(
+    session_factory: SessionFactory,
+) -> None:
+    start = datetime(2026, 6, 10, 3, tzinfo=UTC)
+    async with session_factory() as session, session.begin():
+        session.add(
+            BleNight(
+                wake_date=date(2026, 6, 10),
+                metrics_version=V,
+                decoder_version="decoder@1",
+                sleep_start=start,
+                sleep_end=start + timedelta(hours=8, seconds=-1),
+                seconds_recorded=25_920,
+            )
+        )
+        session.add(
+            MetricValue(
+                day=date(2026, 6, 10),
+                metric="asleep_hours",
+                version=V,
+                value=7.2,
+                basis_seconds=25_920,
+                decoder_version="decoder@1",
+            )
+        )
+        for i in range(8 * 60):
+            session.add(minute(start + timedelta(minutes=i), 55.0))
+    efficiency = await derived(session_factory, "sleep_efficiency")
+    assert efficiency[date(2026, 6, 10)] == pytest.approx(90.0)
+
+
+async def test_regularity_is_the_spread_of_the_sleep_midpoint(
+    session_factory: SessionFactory,
+) -> None:
+    starts = [0, 10, 20, 30, 40]  # minutes later each night; every night ends at 07:00
+    async with session_factory() as session, session.begin():
+        await session.merge(AppConfig(id=1, local_timezone="America/New_York"))
+        for i, later in enumerate(starts):
+            day = date(2026, 6, 6) + timedelta(days=i)
+            end = datetime(day.year, day.month, day.day, 11, tzinfo=UTC)  # 07:00 in New York
+            session.add(
+                BleNight(
+                    wake_date=day,
+                    metrics_version=V,
+                    decoder_version="decoder@1",
+                    sleep_start=end - timedelta(hours=8) + timedelta(minutes=later),
+                    sleep_end=end,
+                    seconds_recorded=25_000,
+                )
+            )
+    regularity = await derived(session_factory, "midpoint_sd_minutes")
+    # Midpoints 03:00, 03:05, ... 03:20: half of each night's later start.
+    assert regularity[date(2026, 6, 10)] == pytest.approx(statistics.stdev([0, 5, 10, 15, 20]))
+    assert date(2026, 6, 9) not in regularity  # only 4 nights by then

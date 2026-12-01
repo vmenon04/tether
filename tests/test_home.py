@@ -102,10 +102,12 @@ async def test_the_latest_day_with_rings_and_checks(session_factory: SessionFact
         "Resting heart rate": True,
         "Breathing": True,
         "Blood oxygen": False,
+        "Sleep efficiency": None,  # no minutes recorded in the sleep period
+        "Sleep regularity": True,  # every night ends at the same time
         "Skin temperature": True,
         "Steps, yesterday": None,  # no steps recorded
     }
-    assert (home.checks_ok, home.checks_known) == (3, 4)
+    assert (home.checks_ok, home.checks_known) == (4, 5)
     hrv = vitals["HRV"]
     assert (hrv.value, hrv.arrow, hrv.good) == ("45 ms", "down", False)
     assert vitals["Blood oxygen"].arrow == "down"  # 93 after a week of 96

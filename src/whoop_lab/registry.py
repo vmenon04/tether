@@ -99,6 +99,29 @@ DERIVED += (
         decimals=0,
     ),
     Metric(
+        "sleep_efficiency",
+        "Sleep efficiency",
+        "%",
+        "published",
+        "detail",
+        "Time asleep over the time recorded in the sleep period; 85% or more is good "
+        "sleep quality (Ohayon et al. 2017)",
+        None,
+        whoop="sleep_efficiency_percentage",
+        decimals=0,
+    ),
+    Metric(
+        "midpoint_sd_minutes",
+        "Sleep regularity",
+        "min",
+        "published",
+        "detail",
+        "Standard deviation of the sleep midpoint over the last 7 nights (at least 5); "
+        "under 30 minutes is regular (Chung et al. 2021)",
+        None,
+        decimals=0,
+    ),
+    Metric(
         "moderate_minutes",
         "Moderate minutes",
         "min",

@@ -15,8 +15,10 @@ more than half their standard deviation, the smallest change worth noticing in H
 monitoring) and with published ranges for adults at rest: resting heart rate at most
 100 bpm (lower is common in fit people), breathing 12 to 20 a minute, blood oxygen 95%
 or more, and skin temperature within 2 standard deviations of your previous 30 nights.
-Steps are compared with the 8,000 to 10,000 a day at which the benefit for adults under
-60 levels off (Paluch et al. 2022). Not medical advice.
+Sleep efficiency is compared with 85% or more (Ohayon et al. 2017) and sleep
+regularity, the spread of the sleep midpoint over the last 7 nights, with under 30
+minutes (Chung et al. 2021). Steps are compared with the 8,000 to 10,000 a day at which
+the benefit for adults under 60 levels off (Paluch et al. 2022). Not medical advice.
 """
 
 from __future__ import annotations
@@ -219,6 +221,8 @@ async def build_home(
         "steps",
         "moderate_minutes",
         "vigorous_minutes",
+        "sleep_efficiency",
+        "midpoint_sd_minutes",
     ):
         values[metric] = await _series(session, metric, month[0], day)
 
@@ -335,6 +339,24 @@ async def build_home(
         ),
         vital(
             "Blood oxygen", "spo2_mean", day, "{:.0f}%", "up", "95% or more", lambda v, h: v >= 95
+        ),
+        vital(
+            "Sleep efficiency",
+            "sleep_efficiency",
+            day,
+            "{:.0f}%",
+            "up",
+            "85% or more",
+            lambda v, h: v >= 85,
+        ),
+        vital(
+            "Sleep regularity",
+            "midpoint_sd_minutes",
+            day,
+            "±{:.0f} min",
+            "down",
+            "under 30 min",
+            lambda v, h: v < 30,
         ),
         vital(
             "Skin temperature",
