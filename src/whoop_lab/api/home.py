@@ -10,17 +10,20 @@ current metrics version. Rings and colours follow fixed, documented rules:
 - Activity: active minutes over the last 7 full days against WHO's 150 a week (Bull et
   al. 2020). Good from 150, fair from 75.
 
-The health check compares last night with published ranges for adults at rest: resting
-heart rate at most 100 bpm (lower is common in fit people), breathing 12 to 20 a minute,
-blood oxygen 95% or more, sleep 7 h or more, and skin temperature within 2 standard
-deviations of your previous 30 nights. Not medical advice.
+Vitals compare last night with your previous 30 nights (an arrow when the difference is
+more than half their standard deviation, the smallest change worth noticing in HRV
+monitoring) and with published ranges for adults at rest: resting heart rate at most
+100 bpm (lower is common in fit people), breathing 12 to 20 a minute, blood oxygen 95%
+or more, and skin temperature within 2 standard deviations of your previous 30 nights.
+Steps are compared with the 8,000 to 10,000 a day at which the benefit for adults under
+60 levels off (Paluch et al. 2022). Not medical advice.
 """
 
 from __future__ import annotations
 
 import math
 import statistics
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
@@ -55,6 +58,24 @@ class Check:
 
 
 @dataclass(frozen=True)
+class Vital:
+    label: str
+    value: str
+    average: str  # the previous 30 nights' mean, formatted
+    arrow: Literal["up", "down", "flat", ""]
+    good: bool | None  # whether the arrow's direction is good news, None if neutral
+    in_range: bool | None
+    reference: str
+
+
+@dataclass(frozen=True)
+class WeekDay:
+    label: str  # "Mon"
+    recovery: float | None  # percentile
+    strain: float | None
+
+
+@dataclass(frozen=True)
 class Home:
     day: date | None
     previous: date | None
@@ -63,17 +84,42 @@ class Home:
     strain: str = "no data"
     strain_note: str = ""
     checks: list[Check] = field(default_factory=list)
+    vitals: list[Vital] = field(default_factory=list)
+    week: list[WeekDay] = field(default_factory=list)
     synced: str = "never"
     stale: bool = True
     battery: int | None = None
 
     @property
     def checks_ok(self) -> int:
-        return sum(1 for c in self.checks if c.ok)
+        return sum(1 for v in self.vitals if v.in_range)
 
     @property
     def checks_known(self) -> int:
-        return sum(1 for c in self.checks if c.ok is not None)
+        return sum(1 for v in self.vitals if v.in_range is not None)
+
+    def chart(self) -> dict[str, Any]:
+        """The 7-day chart in a 300 x 110 box: Recovery (0-100) and Strain (scaled to
+        the week's highest) as points and polylines, oldest left."""
+        top = max((d.strain for d in self.week if d.strain is not None), default=1.0) or 1.0
+        xs = [20 + i * 260 / max(len(self.week) - 1, 1) for i in range(len(self.week))]
+
+        def points(values: list[float | None], scale: float) -> list[tuple[float, float, float]]:
+            return [
+                (x, 96 - v / scale * 84, v)
+                for x, v in zip(xs, values, strict=True)
+                if v is not None
+            ]
+
+        recovery = points([d.recovery for d in self.week], 100.0)
+        strain = points([d.strain for d in self.week], top)
+        return {
+            "labels": list(zip(xs, [d.label for d in self.week], strict=True)),
+            "recovery": recovery,
+            "strain": strain,
+            "recovery_line": " ".join(f"{x:.1f},{y:.1f}" for x, y, _ in recovery),
+            "strain_line": " ".join(f"{x:.1f},{y:.1f}" for x, y, _ in strain),
+        }
 
 
 def percentile(z: float) -> float:
@@ -165,6 +211,8 @@ async def build_home(
         "respiratory_rate",
         "spo2_mean",
         "skin_temp_mean_c",
+        "rmssd_sleep_ms",
+        "steps",
     ):
         values[metric] = await _series(session, metric, month[0], day)
 
@@ -223,51 +271,87 @@ async def build_home(
             else "usual"
         ) + f" (usual {usual:.0f})"
 
-    skin = at("skin_temp_mean_c", day)
-    skin_history = [v for d in month if d != day and (v := at("skin_temp_mean_c", d)) is not None]
-    skin_ok: bool | None = None
-    if skin is not None and len(skin_history) >= 7:
-        mean, sd = statistics.fmean(skin_history), statistics.stdev(skin_history)
-        skin_ok = abs(skin - mean) <= 2 * sd
+    def vital(
+        label: str,
+        metric: str,
+        when: date,
+        fmt: str,
+        better: Literal["up", "down", ""],
+        reference: str,
+        in_range: Callable[[float, list[float]], bool | None],
+    ) -> Vital:
+        value = at(metric, when)
+        history = [v for d in month if d != when and (v := at(metric, d)) is not None]
+        mean = statistics.fmean(history) if history else None
+        arrow: Literal["up", "down", "flat", ""] = ""
+        if value is not None and mean is not None and len(history) >= 7:
+            sd = statistics.stdev(history)
+            arrow = "flat" if abs(value - mean) <= 0.5 * sd else "up" if value > mean else "down"
+        good = None if not better or arrow in ("", "flat") else arrow == better
+        return Vital(
+            label,
+            fmt.format(value) if value is not None else "—",
+            fmt.format(mean) if mean is not None else "",
+            arrow,
+            good,
+            None if value is None else in_range(value, history),
+            reference,
+        )
 
-    def check(label: str, value: float | None, fmt: str, reference: str, ok: bool | None) -> Check:
-        return Check(label, fmt.format(value) if value is not None else "—", reference, ok)
+    def usual_band(value: float, history: list[float]) -> bool | None:
+        if len(history) < 7:
+            return None
+        return abs(value - statistics.fmean(history)) <= 2 * statistics.stdev(history)
 
-    rhr, breath, oxygen = (
-        at("resting_hr_median", day),
-        at("respiratory_rate", day),
-        at("spo2_mean", day),
-    )
-    checks = [
-        check(
+    vitals = [
+        vital("HRV", "rmssd_sleep_ms", day, "{:.0f} ms", "up", "vs your usual", lambda v, h: None),
+        vital(
             "Resting heart rate",
-            rhr,
+            "resting_hr_median",
+            day,
             "{:.0f} bpm",
+            "down",
             "100 or less",
-            None if rhr is None else rhr <= 100,
+            lambda v, h: v <= 100,
         ),
-        check(
+        vital(
             "Breathing",
-            breath,
+            "respiratory_rate",
+            day,
             "{:.1f} /min",
+            "",
             "12 to 20",
-            None if breath is None else 12 <= breath <= 20,
+            lambda v, h: 12 <= v <= 20,
         ),
-        check(
-            "Blood oxygen",
-            oxygen,
-            "{:.0f}%",
-            "95% or more",
-            None if oxygen is None else oxygen >= 95,
+        vital(
+            "Blood oxygen", "spo2_mean", day, "{:.0f}%", "up", "95% or more", lambda v, h: v >= 95
         ),
-        check(
-            "Sleep",
-            sleep,
-            "{:.1f} h",
-            "7 h or more",
-            None if sleep is None else sleep >= SLEEP_HOURS,
+        vital(
+            "Skin temperature",
+            "skin_temp_mean_c",
+            day,
+            "{:.1f} °C",
+            "",
+            "your usual range",
+            usual_band,
         ),
-        check("Skin temperature", skin, "{:.1f} °C", "within your usual range", skin_ok),
+        vital(
+            "Steps, yesterday",
+            "steps",
+            day - timedelta(days=1),
+            "{:,.0f}",
+            "up",
+            "8,000 to 10,000",
+            lambda v, h: v >= 8000,
+        ),
+    ]
+    week_days = [
+        WeekDay(
+            d.strftime("%a"),
+            percentile(z) if (z := at("recovery", d)) is not None else None,
+            at("strain", d),
+        )
+        for d in week
     ]
 
     return Home(
@@ -277,7 +361,8 @@ async def build_home(
         rings=rings,
         strain=f"{yesterday:.0f}" if yesterday is not None else "no data",
         strain_note=strain_note,
-        checks=checks,
+        vitals=vitals,
+        week=week_days,
         synced=synced,
         stale=stale,
         battery=round(battery) if battery is not None else None,

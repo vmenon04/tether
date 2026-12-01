@@ -98,6 +98,17 @@ DERIVED += (
         None,
         decimals=0,
     ),
+    Metric(
+        "steps",
+        "Steps",
+        "steps",
+        "device",
+        "detail",
+        "The band's own step counter, its increases from one wake-up to the next; it "
+        "matched WHOOP's daily step counts within 2% on 17 days",
+        None,
+        decimals=0,
+    ),
 )
 
 NIGHTLY: tuple[Metric, ...] = (

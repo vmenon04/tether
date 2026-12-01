@@ -96,14 +96,21 @@ async def test_the_latest_day_with_rings_and_checks(session_factory: SessionFact
     assert (sleep.value, sleep.tone) == ("6 h 30", "fair")
     assert recovery.tone == "low"  # 45 ms after a week around 61
     assert activity.value == "—"  # no heart-rate days recorded
-    assert {c.label: c.ok for c in home.checks} == {
+    vitals = {v.label: v for v in home.vitals}
+    assert {label: v.in_range for label, v in vitals.items()} == {
+        "HRV": None,  # no population range applies to this measurement
         "Resting heart rate": True,
         "Breathing": True,
         "Blood oxygen": False,
-        "Sleep": False,
         "Skin temperature": True,
+        "Steps, yesterday": None,  # no steps recorded
     }
-    assert (home.checks_ok, home.checks_known) == (3, 5)
+    assert (home.checks_ok, home.checks_known) == (3, 4)
+    hrv = vitals["HRV"]
+    assert (hrv.value, hrv.arrow, hrv.good) == ("45 ms", "down", False)
+    assert vitals["Blood oxygen"].arrow == "down"  # 93 after a week of 96
+    assert len(home.week) == 7
+    assert home.week[-1].recovery is not None
     assert (home.synced, home.stale, home.battery) == ("3 h ago", False, 62)
 
 
@@ -134,7 +141,7 @@ async def test_the_page_renders(api: httpx.AsyncClient, session_factory: Session
     await seed(session_factory, NOW)
     page = await api.get("/")
     assert page.status_code == 200
-    for text in ("Sleep", "Recovery", "Activity", "Health check", "Strain"):
+    for text in ("Sleep", "Recovery", "Activity", "Vitals", "Strain"):
         assert text in page.text
     assert (await api.get("/?day=2026-06-05")).status_code == 200
     assert (await api.get("/health", follow_redirects=False)).status_code == 302

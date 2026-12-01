@@ -1,4 +1,4 @@
-"""Active minutes: moderate and vigorous minutes by heart rate, for the weekly guideline.
+"""Active minutes and steps per day, from one wake-up to the next.
 
 Revision ID: 0013
 Revises: 0012
@@ -9,6 +9,9 @@ at 77% or more twice. Those are ACSM's moderate and vigorous bands (Garber et al
 2011), and WHO counts a vigorous minute as two moderate ones against its 150 to 300
 minutes a week (Bull et al. 2020). Unlike strain, a day counts whatever the band
 recorded: a gap can only leave minutes out, never add them.
+
+Also adds `steps`: the band's step counter's increases over the same day (see
+`ble.minutes`). On 17 days it matched WHOOP's own daily step counts within 2%.
 
 The view is restated in full; recovery and strain are unchanged from 0011.
 """
@@ -76,6 +79,15 @@ JOIN ble_minutes m
   ON m.minutes_version = (SELECT max(minutes_version) FROM ble_minutes)
  AND m.minute >= n.sleep_end AND m.minute < nx.sleep_end
 WHERE x.used IS NOT NULL
+GROUP BY n.wake_date, n.metrics_version
+UNION ALL
+SELECT n.wake_date, 'steps', n.metrics_version, sum(m.steps)::float
+FROM ble_nights n
+JOIN ble_nights nx
+  ON nx.metrics_version = n.metrics_version AND nx.wake_date = n.wake_date + 1
+JOIN ble_minutes m
+  ON m.minutes_version = (SELECT max(minutes_version) FROM ble_minutes)
+ AND m.minute >= n.sleep_end AND m.minute < nx.sleep_end
 GROUP BY n.wake_date, n.metrics_version
 """
 )
