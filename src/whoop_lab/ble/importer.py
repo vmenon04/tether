@@ -84,9 +84,9 @@ class CaptureWatcher:
     """Imports recent captures when they differ from what it last imported.
 
     The first check after start imports once; rows are upserted, so that is harmless.
-    If no night is stored under the current `METRICS_VERSION` (a new version, or a new
-    install), that first import reads every capture, so past nights are recomputed
-    without anyone running `ble-import --all`.
+    If the current `METRICS_VERSION` lacks a night that an older version has (a new
+    version), or has no night at all (a new install), that first import reads every
+    capture, so past nights are recomputed without anyone running `ble-import --all`.
     """
 
     def __init__(self, root: Path, days: int, tz: ZoneInfo) -> None:
@@ -107,7 +107,7 @@ class CaptureWatcher:
         files = self.recent(now)
         if files and not self.caught_up:
             self.caught_up = True
-            if not await _has_nights(session_factory):
+            if await _behind(session_factory):
                 files = recent_captures(self.root, None, self.tz)
         current = fingerprint(files)
         if not files or current == self.seen:
@@ -117,8 +117,12 @@ class CaptureWatcher:
         return summary
 
 
-async def _has_nights(session_factory: SessionFactory) -> bool:
-    """Whether any night is stored under the current metrics version."""
+async def _behind(session_factory: SessionFactory) -> bool:
+    """Whether the current metrics version has no nights, or lacks one an older has."""
+    current = select(BleNight.wake_date).where(BleNight.metrics_version == METRICS_VERSION)
+    missing = exists().where(
+        BleNight.metrics_version != METRICS_VERSION, BleNight.wake_date.not_in(current)
+    )
     async with session_factory() as session:
-        query = select(exists().where(BleNight.metrics_version == METRICS_VERSION))
-        return bool(await session.scalar(query))
+        has_any = await session.scalar(select(exists(current)))
+        return not has_any or bool(await session.scalar(select(missing)))
