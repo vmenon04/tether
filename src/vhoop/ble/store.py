@@ -219,7 +219,9 @@ def describe_files(files: Iterable[Path]) -> str:
 
 async def refresh_derived(session_factory: SessionFactory) -> None:
     """Recompute the stored derived metrics (Recovery, Strain, activity, steps, sleep
-    efficiency and regularity; migration 0014) from the current nights and minutes.
-    Concurrent: readers keep the previous values until it finishes."""
+    efficiency and regularity; migration 0014) and the detected workouts (0015) from the
+    current nights and minutes. Concurrent: readers keep the previous values until it
+    finishes."""
     async with session_factory() as session, session.begin():
         await session.execute(text("REFRESH MATERIALIZED VIEW CONCURRENTLY derived_metric_values"))
+        await session.execute(text("REFRESH MATERIALIZED VIEW CONCURRENTLY ble_workouts"))

@@ -7,11 +7,19 @@ from datetime import UTC, date, datetime, timedelta
 import httpx
 import pytest
 
-from vhoop.api.home import Ring, activity_segments, build_home, percentile, ring_svg
+from tests.test_derived_metrics import minute
+from vhoop.api.home import (
+    Ring,
+    Workout,
+    activity_segments,
+    build_home,
+    percentile,
+    ring_svg,
+)
 from vhoop.ble.metrics import METRICS_VERSION
 from vhoop.ble.store import refresh_derived
 from vhoop.db import SessionFactory
-from vhoop.models import BleEvent, BleMinute, BleNight, MetricValue
+from vhoop.models import AppConfig, BleEvent, BleMinute, BleNight, MetricValue
 
 LAST = date(2026, 6, 10)
 NOW = datetime(2026, 6, 10, 15, tzinfo=UTC)
@@ -116,6 +124,18 @@ async def test_the_latest_day_with_rings_and_checks(session_factory: SessionFact
     assert len(home.week) == 7
     assert home.week[-1].recovery is not None
     assert (home.synced, home.stale, home.battery) == ("3 h ago", False, 62)
+
+
+async def test_yesterdays_workouts(session_factory: SessionFactory) -> None:
+    async with session_factory() as session, session.begin():
+        await session.merge(AppConfig(id=1, local_timezone="America/New_York", hr_max_estimate=200))
+        start = datetime(2026, 6, 9, 21, 5, tzinfo=UTC)  # 17:05 on 9 June in New York
+        for i in range(12):
+            session.add(minute(start + timedelta(minutes=i), 140.0))  # 70%: zone 3
+    await seed(session_factory, NOW - timedelta(hours=3))
+    async with session_factory() as session:
+        home = await build_home(session, None, NOW)
+    assert home.workouts == [Workout("17:05", "17:17", 12, 140, 36)]
 
 
 async def test_an_earlier_day_and_stale_data(session_factory: SessionFactory) -> None:

@@ -56,6 +56,10 @@
   .vitals .v { display:flex; align-items:baseline; gap:8px; justify-content:flex-end; }
   .vitals .num { font-weight:300; font-size:1.05rem; }
   .vitals .avg { color:var(--soft); font-size:.8rem; min-width:3.5rem; text-align:right; }
+  .workouts .row { padding:11px 0; }
+  .workouts .v { display:flex; align-items:baseline; gap:12px; }
+  .workouts .num { font-weight:300; font-size:1.05rem; }
+  .workouts .avg { color:var(--soft); font-size:.8rem; }
   .arrow { font-size:.7rem; width:.8rem; text-align:center; }
   .arrow.goodd { color:var(--up); } .arrow.badd { color:var(--warn); } .arrow.neutral { color:var(--soft); }
   .row .v { text-align:right; }
@@ -116,6 +120,18 @@
   {% for x, label in c.labels %}<text class="lab" x="{{ x }}" y="112" text-anchor="middle">{{ label }}</text>{% endfor %}
 </svg>
 <div class="legend"><span><i></i>Recovery</span><span><i class="s"></i>Strain{% if home.strain != "no data" %} · yesterday {{ home.strain }}{% if home.strain_note %}, {{ home.strain_note }}{% endif %}{% endif %}</span></div>
+
+{% if home.workouts %}
+<h2>Workouts · yesterday</h2>
+<section class="rows workouts">
+  {% for w in home.workouts %}
+  <div class="row">
+    <span class="k">{{ w.start }}–{{ w.end }}</span>
+    <span class="v"><span class="num">{{ w.minutes }} min</span><span class="avg">{{ w.hr_mean }} bpm · {{ w.trimp }} strain</span></span>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
 
 <h2>Vitals · last night vs your 30-night average</h2>
 <section class="rows vitals">

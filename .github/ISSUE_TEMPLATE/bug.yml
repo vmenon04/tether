@@ -1,0 +1,21 @@
+name: Bug
+description: Something is broken or a number looks wrong.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where
+      description: Page or dashboard, the day or night affected, the version (shown in the image tag in homelab), and any log lines.
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        Don't paste captures, nightly values, tokens or anything from `.env`: this repository is public.
