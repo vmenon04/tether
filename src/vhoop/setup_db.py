@@ -34,6 +34,7 @@ GRAFANA_READABLE = (
     "hr_max",
     "derived_metric_values",
     "all_metric_values",
+    "ble_workouts",
     "ble_minutes",
     "ble_wear_periods",
     "ble_wear_days",

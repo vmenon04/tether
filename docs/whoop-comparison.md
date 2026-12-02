@@ -28,6 +28,15 @@ Three cautions. WHOOP is a yardstick, not ground truth: where the two disagree, 
 | Blood oxygen | 18 | +0.0 % | -0.6 to +0.6 % | 0.98 | 17 of 17 |
 <!-- comparison:end -->
 
+## Workouts
+
+WHOOP detects workouts from heart rate and motion; vhoop only from heart rate (see the [overview](index.md)). Over the WHOOP workouts the band also recorded (14 November to 29 November 2026):
+
+- **Every one of vhoop's 14 detected bouts** fell inside a WHOOP workout: no false detections.
+- **WHOOP workouts averaging moderate intensity or above** (64% of maximum heart rate or more): vhoop found all 4.
+- **Lighter ones, mostly walks:** vhoop found 6 of 21, the ones with a stretch of at least 10 minutes at moderate intensity. The others don't meet the published threshold, by design.
+- **Splits:** one basketball session came out as two bouts, split by a break of over 2 minutes.
+
 ## How the methods changed, and what that did
 
 Each change below was chosen from published methods before comparing, then compared with WHOOP over the same nights.

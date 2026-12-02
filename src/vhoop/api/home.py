@@ -19,6 +19,8 @@ Sleep efficiency is compared with 85% or more (Ohayon et al. 2017) and sleep
 regularity, the spread of the sleep midpoint over the last 7 nights, with under 30
 minutes (Chung et al. 2021). Steps are compared with the 8,000 to 10,000 a day at which
 the benefit for adults under 60 levels off (Paluch et al. 2022). Not medical advice.
+
+Workouts are yesterday's bouts of raised heart rate (`ble_workouts`, migration 0015).
 """
 
 from __future__ import annotations
@@ -82,6 +84,15 @@ class WeekDay:
 
 
 @dataclass(frozen=True)
+class Workout:
+    start: str  # "15:01", local
+    end: str
+    minutes: int
+    hr_mean: int
+    trimp: int  # Strain points
+
+
+@dataclass(frozen=True)
 class Home:
     day: date | None
     previous: date | None
@@ -92,6 +103,7 @@ class Home:
     checks: list[Check] = field(default_factory=list)
     vitals: list[Vital] = field(default_factory=list)
     week: list[WeekDay] = field(default_factory=list)
+    workouts: list[Workout] = field(default_factory=list)
     synced: str = "never"
     stale: bool = True
     battery: int | None = None
@@ -387,6 +399,18 @@ async def build_home(
             lambda v, h: v >= 8000,
         ),
     ]
+    workout_rows = await session.execute(
+        text(
+            "SELECT to_char(started_at AT TIME ZONE c.local_timezone, 'HH24:MI') AS start, "
+            "to_char(ended_at AT TIME ZONE c.local_timezone, 'HH24:MI') AS end, "
+            "minutes, hr_mean, trimp "
+            "FROM ble_workouts CROSS JOIN app_config c WHERE day = :day ORDER BY started_at"
+        ),
+        {"day": day - timedelta(days=1)},
+    )
+    workouts = [
+        Workout(r.start, r.end, r.minutes, round(r.hr_mean), round(r.trimp)) for r in workout_rows
+    ]
     week_days = [
         WeekDay(
             d.strftime("%a"),
@@ -405,6 +429,7 @@ async def build_home(
         strain_note=strain_note,
         vitals=vitals,
         week=week_days,
+        workouts=workouts,
         synced=synced,
         stale=stale,
         battery=round(battery) if battery is not None else None,
