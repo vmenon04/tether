@@ -618,11 +618,11 @@
                 "color": "green"
               },
               {
-                "value": 30,
+                "value": 36.0,
                 "color": "orange"
               },
               {
-                "value": 54,
+                "value": 360.0,
                 "color": "red"
               }
             ]

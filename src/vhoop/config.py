@@ -62,6 +62,13 @@ class Settings(BaseSettings):
     # Local hour at which a missing morning recovery triggers an alert.
     morning_alert_hour: int = Field(default=12, ge=0, le=23)
 
+    # Band data on the server older than this many hours means a drain is overdue: alert
+    # once when it crosses, then each day at `morning_alert_hour` until a drain arrives.
+    band_stale_hours: float = Field(default=36.0, gt=0)
+    # Days of history the band holds before it overwrites the oldest (measured 22 to 27
+    # on the owner's band; the low end, so the countdown errs early).
+    band_history_days: float = Field(default=22.0, gt=0)
+
     # Token refresh: check often, refresh only when little life remains.
     token_refresh_check_seconds: int = 300
     token_refresh_threshold_seconds: int = 1200

@@ -36,9 +36,11 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from vhoop.ble.metrics import METRICS_VERSION
+from vhoop.config import Settings
 
 Tone = Literal["good", "fair", "low", "none"]
-STALE_HOURS = 36
+# The same threshold as the stale-band alert (BAND_STALE_HOURS defaults to it).
+STALE_HOURS = Settings.model_fields["band_stale_hours"].default
 WEEKLY_ACTIVE_MINUTES = 150  # WHO's lower guideline for adults
 SLEEP_HOURS = 7.0  # recommended minimum for adults
 

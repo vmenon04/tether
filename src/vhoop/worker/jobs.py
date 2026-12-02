@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 
 from vhoop.ble.importer import CaptureWatcher
-from vhoop.health import check_morning_recovery
+from vhoop.health import BandFreshness, check_band_freshness, check_morning_recovery
 from vhoop.ingest.events import drain_events
 from vhoop.ingest.sync import SyncSummary, reconcile
 from vhoop.notify import notify
@@ -44,6 +44,10 @@ async def reconcile_job(ctx: WorkerContext) -> SyncSummary:
 
 async def morning_recovery_job(ctx: WorkerContext) -> bool:
     return await check_morning_recovery(ctx.session_factory, ctx.settings, http=ctx.http)
+
+
+async def band_freshness_job(ctx: WorkerContext) -> BandFreshness:
+    return await check_band_freshness(ctx.session_factory, ctx.settings, http=ctx.http)
 
 
 async def import_captures_job(ctx: WorkerContext, watcher: CaptureWatcher) -> bool:

@@ -70,6 +70,12 @@ def build_scheduler(ctx: WorkerContext) -> AsyncIOScheduler:
         timezone=settings.tz,
         id="morning_recovery",
     )
+    scheduler.add_job(
+        _guarded(jobs.band_freshness_job, ctx),
+        "cron",
+        minute=7,
+        id="band_freshness",
+    )
     watcher = CaptureWatcher(settings.captures_dir, settings.capture_import_days, settings.tz)
 
     async def import_captures(ctx: WorkerContext) -> bool:
