@@ -90,6 +90,10 @@ These carry WHOOP's names so the two can be compared, but they are not WHOOP's f
 - **Recovery** is last night's HRV (the natural log of RMSSD) compared with your own previous 7 nights, as a z-score: 0 is usual, −1 is one standard deviation below your baseline. Comparing each day's HRV with a rolling personal baseline is the approach of HRV-guided training.[^plews] It needs at least 5 of the 7 nights.
 - **Strain** is Edwards's training impulse (TRIMP)[^edwards] from one wake-up to the next: each minute at 50–60%, 60–70%, 70–80%, 80–90% or 90–100% of maximum heart rate scores 1 to 5. The maximum heart rate is the higher of an estimate from age, 208 − 0.7 × age,[^tanaka] and the highest full-minute average the band has recorded (minutes with at least 55 seconds of readings, so brief spikes never raise it). Only days the band recorded for at least 95% of are scored.
 
+### Workouts
+
+A workout is a bout of at least 10 minutes at moderate intensity or above, 64% of maximum heart rate (ACSM's threshold,[^garber] the same as active minutes), allowing breaks of up to 2 minutes below it: the bout rule used to measure activity by accelerometer in the US national health survey.[^troiano] Each bout runs from its first to its last minute at that intensity and gets its length, average heart rate and Strain (the same TRIMP zones). Heart rate can't tell one sport from another, so there are no sport names, and easy walks below moderate intensity aren't counted. A long break, such as halftime, splits one session into two bouts.
+
 ### The Today page
 
 The app's home page answers "how am I today?" with three rings and a health check, all from the metrics above:
@@ -97,6 +101,7 @@ The app's home page answers "how am I today?" with three rings and a health chec
 - **Sleep** fills against the recommended 7 hours or more for adults[^watson] and is green from 7 hours, amber from 6.
 - **Recovery** shows the Recovery z-score as a percentile (a standard statistical conversion): green in the top third of your usual, amber in the middle third, red in the bottom third.
 - **Activity** fills against WHO's guideline of 150 minutes a week,[^bull] counting the last 7 full days of active minutes: minutes at 64–76% of maximum heart rate once and minutes at 77% or more twice, ACSM's moderate and vigorous bands[^garber] counted as WHO counts them.
+- **Workouts** lists yesterday's, when there were any.
 - **Vitals** show last night's values beside your 30-night average, with an arrow when the difference is more than half a standard deviation, and a dot against a published reference for adults at rest: resting heart rate 100 bpm or less (lower is common in fit people), breathing 12 to 20 a minute, blood oxygen 95% or more, sleep efficiency 85% or more,[^ohayon] sleep regularity under 30 minutes (the standard deviation of the sleep midpoint over the last 7 nights),[^chung] skin temperature within two standard deviations of your previous 30 nights, and 8,000 to 10,000 steps a day.[^paluch] These are population references, not diagnoses.
 
 ### All-day data and wear time
@@ -127,4 +132,5 @@ The code is open source under the MIT licence: [github.com/vmenon04/vhoop](https
 [^chung]: Chung J, Goodman M, Huang T, Bertisch S, Redline S. Multidimensional sleep health in a diverse, aging adult cohort: concepts, advances, and implications for research and intervention. *Sleep Health* 2021;7(6):699–707. [doi:10.1016/j.sleh.2021.08.005](https://doi.org/10.1016/j.sleh.2021.08.005)
 [^paluch]: Paluch AE, Bajpai S, Bassett DR, et al. Daily steps and all-cause mortality: a meta-analysis of 15 international cohorts. *Lancet Public Health* 2022;7(3):e219–e228. [doi:10.1016/S2468-2667(21)00302-9](https://doi.org/10.1016/S2468-2667(21)00302-9)
 [^edwards]: Edwards S. *The Heart Rate Monitor Book*. Sacramento: Fleet Feet Press, 1993.
+[^troiano]: Troiano RP, Berrigan D, Dodd KW, Mâsse LC, Tilert T, McDowell M. Physical activity in the United States measured by accelerometer. *Medicine & Science in Sports & Exercise* 2008;40(1):181–188. [doi:10.1249/mss.0b013e31815a51b3](https://doi.org/10.1249/mss.0b013e31815a51b3)
 [^tanaka]: Tanaka H, Monahan KD, Seals DR. Age-predicted maximal heart rate revisited. *Journal of the American College of Cardiology* 2001;37(1):153–156. [doi:10.1016/S0735-1097(00)01054-8](https://doi.org/10.1016/S0735-1097(00)01054-8)
