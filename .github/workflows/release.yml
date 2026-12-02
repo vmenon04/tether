@@ -1,0 +1,91 @@
+name: release
+
+# Releases go through a pull request. release-please keeps one open ("chore(main):
+# release 0.9.0") with the next version, worked out from the conventional commits
+# since the last release, and the changelog. Merging it tags the release, creates the
+# GitHub Release, and the publish job below pushes ghcr.io/vmenon04/whoop:<version> and
+# ghcr.io/vmenon04/whoop-grafana:<version>. Renovate then proposes the deploy in homelab.
+#
+# The images keep the project's old name: the repo became vhoop, and the existing
+# packages stay linked to it.
+#
+# "Run workflow" with a version (0.8.0) republishes the images of an existing tag.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Existing version to (re)publish, without the v (0.8.0)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  release-please:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          # A token of the owner's, if set, lets CI run on the release PR (PRs and tags
+          # made with the built-in token start no workflows). Without it the owner
+          # merges the release PR past the required checks: it only changes the version
+          # and the changelog of commits that passed them.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+
+  publish:
+    needs: release-please
+    if: >-
+      always() && (
+        (github.event_name == 'push' && needs.release-please.outputs.created == 'true') ||
+        github.event_name == 'workflow_dispatch'
+      )
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ inputs.version || needs.release-please.outputs.version }}
+      APP: ghcr.io/${{ github.repository_owner }}/whoop
+      GRAFANA: ghcr.io/${{ github.repository_owner }}/whoop-grafana
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v${{ env.VERSION }}
+      - name: The tag matches pyproject.toml
+        run: |
+          if ! grep -qx "version = \"$VERSION\"" pyproject.toml; then
+            echo "::error::v$VERSION doesn't match the version in pyproject.toml"
+            exit 1
+          fi
+      - name: Build
+        run: |
+          docker build --tag "$APP:$VERSION" .
+          docker build --tag "$GRAFANA:$VERSION" grafana
+      - name: They run
+        run: |
+          docker run --rm "$APP:$VERSION" vhoop --help
+          docker run --rm "$APP:$VERSION" alembic --help
+          docker run --rm --entrypoint grafana "$GRAFANA:$VERSION" --version
+      - name: Publish
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          for image in "$APP" "$GRAFANA"; do
+            # GHCR sometimes drops a connection mid-push ("EOF"); a push is safe to repeat.
+            for attempt in 1 2 3; do
+              docker push "$image:$VERSION" && break
+              [ "$attempt" = 3 ] && exit 1
+              echo "::warning::push of $image failed, retrying"; sleep $((attempt * 15))
+            done
+          done

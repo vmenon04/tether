@@ -1,0 +1,41 @@
+name: New or changed metric
+description: A number vhoop should compute, or a change to how one is computed.
+labels: [feature, metrics]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Every metric follows the same rules: a published method chosen first, declared once in `registry.py`, compared with WHOOP where WHOOP has a counterpart, and never tuned to agree with WHOOP. Public docs show statistics only, never a night's own values.
+  - type: textarea
+    id: what
+    attributes:
+      label: What it measures, and why it's worth showing
+      description: Keep headline metrics to four; most metrics are details.
+    validations:
+      required: true
+  - type: textarea
+    id: method
+    attributes:
+      label: Published method
+      description: The method, with a full citation (authors, journal, year, DOI). Include its published accuracy if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: data
+    attributes:
+      label: Data it needs
+      description: Which band fields or stored metrics, and whether the band records them well enough (coverage, gaps).
+    validations:
+      required: true
+  - type: textarea
+    id: whoop
+    attributes:
+      label: Comparison with WHOOP
+      description: WHOOP's counterpart, if any, and how to compare (Bland–Altman, correlation, direction). "None" is a valid answer.
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where it shows
+      description: Today page, Trends, a dashboard, or nowhere yet.

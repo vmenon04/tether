@@ -1,12 +1,12 @@
 name: ci
 
-# Every push and pull request is checked and both images are built. A version tag
-# (v0.2.0), once the checks pass, publishes ghcr.io/vmenon04/whoop:0.2.0 and
-# ghcr.io/vmenon04/whoop-grafana:0.2.0, for running without a checkout. The images keep
-# the project's old name: the repo became vhoop, and the existing packages stay linked to it.
+# Every pull request, and main after each merge, is checked and both images are built.
+# Publishing them is release.yml's job. The job names (check, secrets, images) are the
+# checks main's ruleset requires: rename them there too.
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -38,6 +38,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - name: Fetch gitleaks
+        # A failed pull (exit 125) is the registry, not a finding: retry it.
+        run: |
+          for attempt in 1 2 3; do
+            docker pull -q ghcr.io/gitleaks/gitleaks:v8.21.2 && exit 0
+            sleep $((attempt * 15))
+          done
+          exit 1
       - name: No secrets in the history (gitleaks)
         run: >
           docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.21.2
@@ -46,9 +54,6 @@ jobs:
   images:
     needs: [check, secrets]
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
     env:
       APP: ghcr.io/${{ github.repository_owner }}/whoop
       GRAFANA: ghcr.io/${{ github.repository_owner }}/whoop-grafana
@@ -63,16 +68,3 @@ jobs:
           docker run --rm "$APP:test" vhoop --help
           docker run --rm "$APP:test" alembic --help
           docker run --rm --entrypoint grafana "$GRAFANA:test" --version
-      - name: Publish
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          version=${GITHUB_REF_NAME#v}
-          if ! grep -qx "version = \"$version\"" pyproject.toml; then
-            echo "::error::$GITHUB_REF_NAME doesn't match the version in pyproject.toml"
-            exit 1
-          fi
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          for image in "$APP" "$GRAFANA"; do
-            docker tag "$image:test" "$image:$version"
-            docker push "$image:$version"
-          done

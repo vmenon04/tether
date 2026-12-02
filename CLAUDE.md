@@ -24,6 +24,8 @@ uv run python scripts/compare_with_whoop.py captures whoop.csv --update-docs doc
 
 Run ruff, mypy and pytest before every commit. Small commits, one concern each, conventional messages. No AI attribution anywhere. Do not push unless asked.
 
+Changes reach `main` only through pull requests that pass CI (the ruleset requires the `check`, `secrets` and `images` jobs); PRs are squash-merged, so the PR title is the commit and must be conventional. Releases are never tagged by hand: release-please (`.github/workflows/release.yml`) keeps a release PR open, and merging it tags the version and publishes the images. Renovate then opens the deploy PR in homelab. Issues get one type label (bug, feature, docs, chore) and one area label (band, metrics, pipeline, today-page, integrations, mac-app); `parked` and `blocked` are statuses.
+
 ## Architecture rules
 
 1. Two processes from one image: `api` (FastAPI) and `worker` (APScheduler). Only the worker calls the WHOOP API or refreshes tokens. One exception: `api` does the one-time authorization-code exchange in `/oauth/callback`.
