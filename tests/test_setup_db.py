@@ -52,6 +52,11 @@ async def test_grafana_role_reads_analysis_data_but_not_secrets(
                 "SELECT event_name, payload FROM ble_events",
                 "SELECT count(*) FROM ble_wear_days",
                 "SELECT count(*) FROM ble_wear_periods",
+                # Materialized views, which information_schema.tables leaves out.
+                "SELECT count(*) FROM derived_metric_values",
+                "SELECT count(*) FROM ble_workouts",
+                "SELECT count(*) FROM all_metric_values",
+                "SELECT used FROM hr_max",
             ):
                 await conn.execute(text(readable))
         for forbidden in (

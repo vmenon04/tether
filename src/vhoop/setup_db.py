@@ -121,9 +121,12 @@ async def ensure_grafana_role(session_factory: SessionFactory, password: str) ->
         present = set(
             (
                 await conn.execute(
+                    # pg_class, not information_schema.tables: that one leaves out
+                    # materialized views (derived_metric_values, ble_workouts).
                     text(
-                        "SELECT table_name FROM information_schema.tables "
-                        "WHERE table_schema = 'public'"
+                        "SELECT c.relname FROM pg_class c "
+                        "JOIN pg_namespace n ON n.oid = c.relnamespace "
+                        "WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm')"
                     )
                 )
             ).scalars()
