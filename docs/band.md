@@ -54,7 +54,7 @@ The same alert is repeated at most every 20 hours.
     "ntfy_url": "https://ntfy.example/your-topic", "ntfy_token": null, "restore": true}
    ```
 
-   `restore: true` puts the sync position back after each drain, as `--restore` does. Set it to `false` once nothing else syncs from the band. Optional: `interval_hours` (20), `missing_alert_hours` (48), `alert_repeat_hours` (20), `command_timeout_seconds` (1800).
+   `restore: true` puts the sync position back after each drain, as `--restore` does. Set it to `false` once nothing else syncs from the band. Optional: `interval_hours` (20), `missing_alert_hours` (48), `alert_repeat_hours` (20), `command_timeout_seconds` (10800: three hours, enough for the band's full three weeks of history; a day takes about 7 minutes).
 
 2. Run one drain by hand with the band nearby, `uv run python scripts/auto_drain.py`, and accept any Bluetooth prompt. Check `~/Library/Logs/vhoop/auto-drain.log` and `uv run python scripts/auto_drain.py --status`. macOS grants Bluetooth to the program that asks, so if the agent later logs "Bluetooth permission missing", allow the Python it runs (`.venv/bin/python`) in System Settings, Privacy & Security, Bluetooth.
 

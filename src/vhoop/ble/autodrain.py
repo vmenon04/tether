@@ -57,7 +57,10 @@ class Config:
     interval_hours: float = 20.0  # about once a day
     missing_alert_hours: float = 48.0
     alert_repeat_hours: float = 20.0  # the same alert at most this often
-    command_timeout_seconds: float = 1800.0
+    # A day of history takes about 6.5 minutes (about 220x real time, measured 2026-11-12),
+    # so 3 hours covers a backlog of about three weeks, all the band holds. A drain cut
+    # off here loses nothing, but its restore never runs: hence the generous limit.
+    command_timeout_seconds: float = 10800.0
 
     @classmethod
     def load(cls, path: Path) -> Config:

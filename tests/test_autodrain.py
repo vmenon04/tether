@@ -182,3 +182,8 @@ def test_config_expands_the_repo_path(tmp_path: Path) -> None:
     config = Config.load(path)
     assert config.repo == Path.home() / "vhoop"
     assert config.restore is False
+
+
+def test_default_time_limit_covers_a_full_band() -> None:
+    # 21 days at about 6.5 minutes a day, with room to spare
+    assert Config(repo=Path("/repo"), host="server").command_timeout_seconds >= 21 * 6.5 * 60
