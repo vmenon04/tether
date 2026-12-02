@@ -1,0 +1,189 @@
+"""The automatic drain's decisions (issue #12). No Bluetooth: commands are faked."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from vhoop.ble.autodrain import (
+    RESTORE_FAILED_MARK,
+    STALE_BOND_MARK,
+    Alert,
+    Config,
+    Outcome,
+    State,
+    classify_drain,
+    classify_scan,
+    drain_command,
+    run_once,
+)
+
+NOW = datetime(2026, 12, 12, 9, 0, tzinfo=UTC)
+CONFIG = Config(repo=Path("/repo"), host="server", ntfy_url="https://ntfy.invalid/t")
+
+
+class Fake:
+    """Answers each command by its kind: scan, drain or push."""
+
+    def __init__(
+        self, scan: int = 0, drain: tuple[int, str] = (0, ""), push: int | list[int] = 0
+    ) -> None:
+        self.scan, self.drain = scan, drain
+        self.push = push if isinstance(push, list) else [push]
+        self.calls: list[str] = []
+        self.alerts: list[Alert] = []
+
+    async def run(self, command: list[str], cwd: Path, env: dict[str, str]) -> tuple[int, str]:
+        if "scan" in command:
+            self.calls.append("scan")
+            return self.scan, ""
+        if "drain" in command:
+            self.calls.append("drain")
+            return self.drain
+        self.calls.append("push")
+        assert env == {"WHOOP_HOST": "server", "WHOOP_CAPTURES": "whoop/captures"}
+        return self.push.pop(0) if len(self.push) > 1 else self.push[0], ""
+
+    async def notify(self, alert: Alert) -> bool:
+        self.alerts.append(alert)
+        return True
+
+
+async def go(fake: Fake, state: State, now: datetime = NOW, config: Config = CONFIG) -> Outcome:
+    return await run_once(config, state, now, fake.run, fake.notify)
+
+
+async def test_not_due_touches_nothing() -> None:
+    fake, state = Fake(), State(last_success=NOW - timedelta(hours=19))
+    assert await go(fake, state) == Outcome.NOT_DUE
+    assert fake.calls == []
+    assert fake.alerts == []
+    assert state.last_attempt is None
+
+
+async def test_due_drains_and_copies() -> None:
+    fake, state = Fake(), State(last_success=NOW - timedelta(hours=20))
+    assert await go(fake, state) == Outcome.DRAINED
+    assert fake.calls == ["scan", "drain", "push"]
+    assert state.last_success == NOW
+    assert not state.pending_push
+    assert fake.alerts == []
+
+
+async def test_first_run_is_due() -> None:
+    assert await go(Fake(), State()) == Outcome.DRAINED
+
+
+async def test_out_of_range_stays_quiet_for_two_days() -> None:
+    fake, state = Fake(scan=2), State(last_success=NOW - timedelta(hours=47))
+    assert await go(fake, state) == Outcome.OUT_OF_RANGE
+    assert fake.calls == ["scan"]
+    assert fake.alerts == []
+    assert state.last_success == NOW - timedelta(hours=47)  # not a success
+
+
+async def test_out_of_range_alerts_after_two_days_but_not_every_hour() -> None:
+    fake, state = Fake(scan=2), State(last_success=NOW - timedelta(days=2))
+    await go(fake, state)
+    assert [a.kind for a in fake.alerts] == ["missing"]
+    assert "2 days" in fake.alerts[0].title
+    await go(fake, state, NOW + timedelta(hours=1))
+    assert len(fake.alerts) == 1
+    await go(fake, state, NOW + timedelta(hours=20))
+    assert len(fake.alerts) == 2
+
+
+async def test_busy_band_points_at_the_whoop_app_once_overdue() -> None:
+    fake, state = (
+        Fake(drain=(3, "could not subscribe")),
+        State(last_success=NOW - timedelta(days=3)),
+    )
+    assert await go(fake, state) == Outcome.UNREACHABLE
+    assert [a.kind for a in fake.alerts] == ["missing"]
+    assert "WHOOP app closed" in fake.alerts[0].message
+
+
+async def test_stale_bond_is_recognised_and_explained() -> None:
+    fake = Fake(drain=(3, f"This Mac {STALE_BOND_MARK}: re-pairing ..."))
+    assert await go(fake, State()) == Outcome.STALE_BOND
+    assert "push" not in fake.calls
+    assert "Forget This Device" in fake.alerts[0].message
+
+
+async def test_restore_failure_alerts_every_time_and_still_copies() -> None:
+    fake = Fake(drain=(0, f"WARNING: the band's sync position {RESTORE_FAILED_MARK} to page 9"))
+    state = State()
+    assert await go(fake, state) == Outcome.RESTORE_FAILED
+    assert fake.calls == ["scan", "drain", "push"]
+    assert state.last_success == NOW  # the band was drained: not again for a day
+    assert fake.alerts[0].priority == "high"
+    assert "restore" in fake.alerts[0].message
+    state.last_success = None
+    await go(fake, state, NOW + timedelta(minutes=5))
+    assert len(fake.alerts) == 2  # never rate-limited
+
+
+async def test_failed_copy_is_retried_each_run_without_draining_again() -> None:
+    fake, state = Fake(push=[1, 0]), State()
+    assert await go(fake, state) == Outcome.PUSH_FAILED
+    assert state.pending_push
+    assert state.last_success == NOW
+    assert [a.kind for a in fake.alerts] == ["push_failed"]
+    assert await go(fake, state, NOW + timedelta(hours=1)) == Outcome.NOT_DUE
+    assert fake.calls == ["scan", "drain", "push", "push"]
+    assert not state.pending_push
+
+
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [(0, None), (2, Outcome.OUT_OF_RANGE), (5, Outcome.NO_PERMISSION), (1, Outcome.ERROR)],
+)
+def test_classify_scan(code: int, expected: Outcome | None) -> None:
+    assert classify_scan(code) == expected
+
+
+@pytest.mark.parametrize(
+    ("code", "output", "expected"),
+    [
+        (0, "", None),
+        (3, "", Outcome.UNREACHABLE),
+        (4, "", Outcome.NO_HISTORY),
+        (5, "", Outcome.NO_PERMISSION),
+        (130, "", Outcome.ERROR),
+        (124, "", Outcome.ERROR),  # timed out
+    ],
+)
+def test_classify_drain(code: int, output: str, expected: Outcome | None) -> None:
+    assert classify_drain(code, output) == expected
+
+
+def test_drain_command_never_prompts_and_restores_while_configured() -> None:
+    command = drain_command(CONFIG)
+    assert command[command.index("scripts/ble_spike.py") + 1] == "drain"
+    assert {"--yes", "--no-prompt", "--restore"} <= set(command)
+    assert "--reread-hours" not in command  # rewinding stays a supervised, typed choice
+    no_restore = Config(repo=Path("/repo"), host="server", restore=False)
+    assert "--restore" not in drain_command(no_restore)
+
+
+def test_state_round_trips(tmp_path: Path) -> None:
+    path = tmp_path / "state.json"
+    state = State(NOW, NOW, "drained", True, {"missing": NOW})
+    state.save(path)
+    assert State.load(path) == state
+    assert State.load(tmp_path / "absent.json") == State()
+
+
+def test_config_expands_the_repo_path(tmp_path: Path) -> None:
+    path = tmp_path / "config.json"
+    path.write_text('{"repo": "~/vhoop", "host": "server", "restore": false}')
+    config = Config.load(path)
+    assert config.repo == Path.home() / "vhoop"
+    assert config.restore is False
+
+
+def test_default_time_limit_covers_a_full_band() -> None:
+    # 21 days at about 6.5 minutes a day, with room to spare
+    assert Config(repo=Path("/repo"), host="server").command_timeout_seconds >= 21 * 6.5 * 60

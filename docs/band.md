@@ -29,6 +29,54 @@ WHOOP_HOST=myserver WHOOP_CAPTURES=/path/to/captures ./scripts/push_ble.sh
 
 Then reconnect the band in the WHOOP app.
 
+## Automatic drains
+
+A launchd agent on the Mac can do the above for you, about once a day: it drains when the last good drain was at least 20 hours ago and the band is in range, copies the captures to the server, and tells you through ntfy when something needs you. Most hourly runs do nothing. It sends the band exactly what a manual `drain --restore` sends.
+
+**Switch it on only once you no longer use the WHOOP app.** Every drain takes the band's one bond from the phone, so with the app still in use you would re-pair it every day.
+
+It notifies you when:
+
+- a drain fails, or the captures can't be copied (the copy is retried every hour);
+- this Mac holds a bond the band has dropped (with the fix: forget the band in System Settings, Bluetooth, then one supervised drain);
+- Bluetooth permission is missing;
+- the band's sync position was not put back (sent every time, with the restore command);
+- the band hasn't been drained for two days because it was out of range or busy.
+
+The same alert is repeated at most every 20 hours.
+
+### Set up
+
+1. Write `~/Library/Application Support/vhoop/auto-drain-config.json`:
+
+   ```json
+   {"repo": "/path/to/vhoop", "host": "myserver", "captures": "whoop/captures",
+    "ntfy_url": "https://ntfy.example/your-topic", "ntfy_token": null, "restore": true}
+   ```
+
+   `restore: true` puts the sync position back after each drain, as `--restore` does. Set it to `false` once nothing else syncs from the band. Optional: `interval_hours` (20), `missing_alert_hours` (48), `alert_repeat_hours` (20), `command_timeout_seconds` (10800: three hours, enough for the band's full three weeks of history; a day takes about 7 minutes).
+
+2. Run one drain by hand with the band nearby, `uv run python scripts/auto_drain.py`, and accept any Bluetooth prompt. Check `~/Library/Logs/vhoop/auto-drain.log` and `uv run python scripts/auto_drain.py --status`. macOS grants Bluetooth to the program that asks, so if the agent later logs "Bluetooth permission missing", allow the Python it runs (`.venv/bin/python`) in System Settings, Privacy & Security, Bluetooth.
+
+3. Install the agent, filling in the repository and `uv` paths:
+
+   ```sh
+   sed -e "s#REPO#$PWD#" -e "s#UV#$(command -v uv)#" scripts/launchd/local.vhoop.auto-drain.plist \
+       > ~/Library/LaunchAgents/local.vhoop.auto-drain.plist
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.vhoop.auto-drain.plist
+   ```
+
+It runs only while the Mac is awake and you are logged in; asleep, it catches up at the next run. The band keeps about three weeks of history, so a few missed days lose nothing.
+
+### Switch it off
+
+```sh
+launchctl bootout gui/$(id -u)/local.vhoop.auto-drain
+rm ~/Library/LaunchAgents/local.vhoop.auto-drain.plist
+```
+
+The state (`auto-drain-state.json`) and configuration stay in `~/Library/Application Support/vhoop/`; delete them too to start over.
+
 ## What it computes
 
 | Table | Contents |
