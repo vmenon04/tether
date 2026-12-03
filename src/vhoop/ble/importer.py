@@ -1,4 +1,4 @@
-"""Import Bluetooth captures into `ble_nights`, `ble_minutes` and `ble_events`.
+"""Import Bluetooth captures into `ble_nights`, `ble_minutes`, `ble_events` and `ble_gaps`.
 
 Used by `vhoop ble-import` and by the worker, which imports whenever the captures
 copied to the server change.
@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import exists, select
 
 from vhoop.ble.decode import DECODER_VERSION, BandEvent, load_capture
+from vhoop.ble.gaps import Gap, find_gaps
 from vhoop.ble.metrics import METRICS_VERSION, NightMetrics, nightly
 from vhoop.ble.minutes import Minute, minutes
 from vhoop.ble.store import (
@@ -22,6 +23,7 @@ from vhoop.ble.store import (
     refresh_derived,
     since_days,
     store_events,
+    store_gaps,
     store_minutes,
     store_nights,
 )
@@ -42,6 +44,8 @@ class ImportSummary:
     minutes_written: int
     events: int
     events_written: int
+    gaps: list[Gap]
+    new_gaps: list[Gap]  # not stored before this import
 
 
 def fingerprint(files: list[Path]) -> Fingerprint:
@@ -49,12 +53,27 @@ def fingerprint(files: list[Path]) -> Fingerprint:
     return tuple((str(path), stat.st_size, stat.st_mtime_ns) for path, stat in stats)
 
 
-def _compute(
-    files: list[Path], tz: ZoneInfo
-) -> tuple[int, list[NightMetrics], list[Minute], list[BandEvent]]:
+@dataclass(frozen=True)
+class _Computed:
+    records: int
+    span: tuple[int, int] | None  # first and last record, unix seconds
+    nights: list[NightMetrics]
+    minutes: list[Minute]
+    events: list[BandEvent]
+    gaps: list[Gap]
+
+
+def _compute(files: list[Path], tz: ZoneInfo) -> _Computed:
     capture = load_capture(files)
     records = capture.biometrics
-    return len(records), nightly(records, tz), minutes(records), capture.events
+    return _Computed(
+        len(records),
+        (records[0].unix_s, records[-1].unix_s) if records else None,
+        nightly(records, tz),
+        minutes(records),
+        capture.events,
+        find_gaps(records, capture.events),
+    )
 
 
 async def import_captures(
@@ -65,20 +84,23 @@ async def import_captures(
     Decoding runs in a thread: a day of captures takes long enough to stall the worker's
     other jobs if it ran on the event loop.
     """
-    count, nights, summaries, events = await asyncio.to_thread(_compute, files, tz)
-    nights_written = await store_nights(session_factory, nights, DECODER_VERSION)
-    minutes_written = await store_minutes(session_factory, summaries, DECODER_VERSION)
-    events_written = await store_events(session_factory, events, DECODER_VERSION)
+    c = await asyncio.to_thread(_compute, files, tz)
+    nights_written = await store_nights(session_factory, c.nights, DECODER_VERSION)
+    minutes_written = await store_minutes(session_factory, c.minutes, DECODER_VERSION)
+    events_written = await store_events(session_factory, c.events, DECODER_VERSION)
+    new_gaps = await store_gaps(session_factory, c.gaps, c.span, DECODER_VERSION) if c.span else []
     await refresh_derived(session_factory)
     return ImportSummary(
         files,
-        count,
-        nights,
-        len(summaries),
+        c.records,
+        c.nights,
+        len(c.minutes),
         nights_written,
         minutes_written,
-        len(events),
+        len(c.events),
         events_written,
+        c.gaps,
+        new_gaps,
     )
 
 

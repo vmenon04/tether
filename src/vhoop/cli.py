@@ -8,6 +8,7 @@ They read the stored token and never refresh it; the worker's schedule does that
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
@@ -179,6 +180,13 @@ async def _ble_import(captures_dir: Path, days: int | None) -> None:
         f"rows written: {summary.minutes_written}"
     )
     typer.echo(f"band events: {summary.events} found; rows written: {summary.events_written}")
+    causes = Counter(gap.cause.value for gap in summary.gaps)
+    typer.echo(
+        f"gaps: {len(summary.gaps)} found ({', '.join(f'{n} {c}' for c, n in causes.items())}); "
+        f"new: {len(summary.new_gaps)}"
+        if summary.gaps
+        else "gaps: none"
+    )
 
 
 @app.command("ble-import")

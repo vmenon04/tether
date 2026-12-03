@@ -38,6 +38,7 @@ GRAFANA_READABLE = (
     "ble_minutes",
     "ble_wear_periods",
     "ble_wear_days",
+    "ble_gaps",
 )
 # Tables Grafana may read only in part.
 GRAFANA_READABLE_COLUMNS: dict[str, tuple[str, ...]] = {

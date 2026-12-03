@@ -98,3 +98,21 @@ class BleEvent(Base):
     payload_hex: Mapped[str] = mapped_column(Text)
     decoder_version: Mapped[str] = mapped_column(Text)
     imported_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class BleGap(Base):
+    """A stretch of band history with no per-second record, and its cause (`ble.gaps`).
+
+    Keyed by the last record before the gap. Written only by `ble.store.store_gaps`,
+    which replaces every gap inside the span an import read, so a gap a later drain
+    fills disappears.
+    """
+
+    __tablename__ = "ble_gaps"
+
+    started_at: Mapped[datetime] = mapped_column(primary_key=True)
+    ended_at: Mapped[datetime]
+    missing_records: Mapped[int] = mapped_column(Integer)
+    cause: Mapped[str] = mapped_column(Text)
+    decoder_version: Mapped[str] = mapped_column(Text)
+    detected_at: Mapped[datetime] = mapped_column(server_default=func.now())

@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 from sqlalchemy import text
 
+from vhoop.ble.gaps import Gap
 from vhoop.config import Settings
 from vhoop.db import SessionFactory
 from vhoop.models import OAuthToken
@@ -117,3 +118,41 @@ async def check_band_freshness(
         http=http,
     )
     return freshness
+
+
+async def alert_new_gaps(
+    settings: Settings,
+    gaps: list[Gap],
+    *,
+    http: httpx.AsyncClient | None = None,
+    now: datetime | None = None,
+) -> list[Gap]:
+    """Alert on gaps just found that lost data (issue #9): records the band numbered but
+    never handed over, or a stretch nothing explains. Not-worn time and pauses after a
+    restart are expected and only shown on Data health. Gaps older than the band's
+    history are left out, so a first import of old captures stays quiet. Returns the
+    gaps alerted on."""
+    now = now or datetime.now(UTC)
+    oldest = now - timedelta(days=settings.band_history_days)
+    lost = [
+        g for g in gaps if g.cause.is_loss and datetime.fromtimestamp(g.end_unix, UTC) >= oldest
+    ]
+    if not lost:
+        return []
+
+    def describe(gap: Gap) -> str:
+        start = datetime.fromtimestamp(gap.start_unix, UTC).astimezone(settings.tz)
+        why = f"{gap.missing_records} records missing" if gap.missing_records else gap.cause.value
+        return f"{start:%a %b %-d %H:%M}, {gap.seconds / 60:.0f} min ({why})"
+
+    log.warning("health: %d new gaps in band history", len(lost))
+    await notify(
+        settings,
+        f"vhoop: {len(lost)} new gap{'s' if len(lost) > 1 else ''} in band history",
+        "; ".join(describe(g) for g in lost[:5])
+        + (f"; and {len(lost) - 5} more" if len(lost) > 5 else "")
+        + ". Details on the Data health dashboard.",
+        tags="warning",
+        http=http,
+    )
+    return lost
