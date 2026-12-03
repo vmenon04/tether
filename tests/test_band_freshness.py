@@ -10,9 +10,9 @@ import respx
 from pydantic import SecretStr
 
 from tests.test_derived_metrics import minute
-from vhoop.config import Settings
-from vhoop.db import SessionFactory
-from vhoop.health import band_freshness, check_band_freshness, should_alert
+from tether.config import Settings
+from tether.db import SessionFactory
+from tether.health import band_freshness, check_band_freshness, should_alert
 
 NTFY = "https://ntfy.test/whoop-topic"
 
@@ -73,7 +73,7 @@ async def test_check_alerts_with_the_days_left(
     assert freshness.newest == newest
     assert route.call_count == 1
     request = route.calls[0].request
-    assert request.headers["title"] == "vhoop: band not drained for 1.5 days"
+    assert request.headers["title"] == "tether: band not drained for 1.5 days"
     assert "about 20 left before it starts overwriting" in request.content.decode()
 
     # A drain arrives: quiet again, even at the daily hour.

@@ -11,8 +11,8 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pytest
 
-from vhoop.ble.decode import Biometric
-from vhoop.ble.metrics import (
+from tether.ble.decode import Biometric
+from tether.ble.metrics import (
     DEFAULT_PARAMS,
     METRICS_VERSION,
     clean_rr,

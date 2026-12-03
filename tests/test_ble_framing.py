@@ -9,15 +9,15 @@ from pathlib import Path
 
 import pytest
 
-from vhoop.ble import commands
-from vhoop.ble.capture import (
+from tether.ble import commands
+from tether.ble.capture import (
     HEART_RATE_MEASUREMENT,
     CaptureWriter,
     parse_heart_rate_measurement,
     render,
     summarize,
 )
-from vhoop.ble.commands import (
+from tether.ble.commands import (
     ALLOWED,
     NEVER,
     OPT_IN_LATER,
@@ -35,7 +35,7 @@ from vhoop.ble.commands import (
     parse_response,
     rewind_page,
 )
-from vhoop.ble.framing import (
+from tether.ble.framing import (
     FrameError,
     Reassembler,
     build_frame,

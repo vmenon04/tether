@@ -4,7 +4,7 @@ import logging
 
 import pytest
 
-from vhoop.log import RedactingFilter, redact
+from tether.log import RedactingFilter, redact
 
 
 @pytest.mark.parametrize(

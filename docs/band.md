@@ -6,7 +6,7 @@ It works with a **WHOOP 5.0** band, from a Mac. The protocol was reverse-enginee
 
 ## Safety
 
-The band only receives a short, fixed list of read and transfer commands (`src/vhoop/ble/commands.py`). Firmware, configuration, alarms, clock writes and anything undocumented are refused in code, and a test checks that.
+The band only receives a short, fixed list of read and transfer commands (`src/tether/ble/commands.py`). Firmware, configuration, alarms, clock writes and anything undocumented are refused in code, and a test checks that.
 
 ## How syncing works, and why it matters
 
@@ -47,23 +47,23 @@ The same alert is repeated at most every 20 hours.
 
 ### Set up
 
-1. Write `~/Library/Application Support/vhoop/auto-drain-config.json`:
+1. Write `~/Library/Application Support/tether/auto-drain-config.json`:
 
    ```json
-   {"repo": "/path/to/vhoop", "host": "myserver", "captures": "whoop/captures",
+   {"repo": "/path/to/tether", "host": "myserver", "captures": "whoop/captures",
     "ntfy_url": "https://ntfy.example/your-topic", "ntfy_token": null, "restore": true}
    ```
 
    `restore: true` puts the sync position back after each drain, as `--restore` does. Set it to `false` once nothing else syncs from the band. Optional: `interval_hours` (20), `missing_alert_hours` (48), `alert_repeat_hours` (20), `command_timeout_seconds` (10800: three hours, enough for the band's full three weeks of history; a day takes about 7 minutes).
 
-2. Run one drain by hand with the band nearby, `uv run python scripts/auto_drain.py`, and accept any Bluetooth prompt. Check `~/Library/Logs/vhoop/auto-drain.log` and `uv run python scripts/auto_drain.py --status`. macOS grants Bluetooth to the program that asks, so if the agent later logs "Bluetooth permission missing", allow the Python it runs (`.venv/bin/python`) in System Settings, Privacy & Security, Bluetooth.
+2. Run one drain by hand with the band nearby, `uv run python scripts/auto_drain.py`, and accept any Bluetooth prompt. Check `~/Library/Logs/tether/auto-drain.log` and `uv run python scripts/auto_drain.py --status`. macOS grants Bluetooth to the program that asks, so if the agent later logs "Bluetooth permission missing", allow the Python it runs (`.venv/bin/python`) in System Settings, Privacy & Security, Bluetooth.
 
 3. Install the agent, filling in the repository and `uv` paths:
 
    ```sh
-   sed -e "s#REPO#$PWD#" -e "s#UV#$(command -v uv)#" scripts/launchd/local.vhoop.auto-drain.plist \
-       > ~/Library/LaunchAgents/local.vhoop.auto-drain.plist
-   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.vhoop.auto-drain.plist
+   sed -e "s#REPO#$PWD#" -e "s#UV#$(command -v uv)#" scripts/launchd/local.tether.auto-drain.plist \
+       > ~/Library/LaunchAgents/local.tether.auto-drain.plist
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.tether.auto-drain.plist
    ```
 
 It runs only while the Mac is awake and you are logged in; asleep, it catches up at the next run. The band keeps about three weeks of history, so a few missed days lose nothing.
@@ -71,11 +71,11 @@ It runs only while the Mac is awake and you are logged in; asleep, it catches up
 ### Switch it off
 
 ```sh
-launchctl bootout gui/$(id -u)/local.vhoop.auto-drain
-rm ~/Library/LaunchAgents/local.vhoop.auto-drain.plist
+launchctl bootout gui/$(id -u)/local.tether.auto-drain
+rm ~/Library/LaunchAgents/local.tether.auto-drain.plist
 ```
 
-The state (`auto-drain-state.json`) and configuration stay in `~/Library/Application Support/vhoop/`; delete them too to start over.
+The state (`auto-drain-state.json`) and configuration stay in `~/Library/Application Support/tether/`; delete them too to start over.
 
 ## What it computes
 
@@ -90,6 +90,6 @@ On the Health dashboard they appear next to WHOOP's values, and the Data health 
 
 On one band over a few nights, resting heart rate agreed with WHOOP's within 1 bpm, blood oxygen within about 1 point and skin temperature within about 0.25 °C. HRV followed WHOOP's direction but read lower on high-HRV nights. Respiratory rate read slightly higher, a known bias of deriving it from R-R intervals. A few nights prove nothing, so treat these figures as a sanity check, not a validation.
 
-After a change to the metrics (a new metrics version), the worker recomputes every night from all the captures by itself the first time it starts. To force a full recompute, run `docker compose exec worker vhoop ble-import --all`.
+After a change to the metrics (a new metrics version), the worker recomputes every night from all the captures by itself the first time it starts. To force a full recompute, run `docker compose exec worker tether ble-import --all`.
 
 The detailed protocol notes, with how well each fact is supported, are in `.claude/skills/whoop-ble/SKILL.md`.

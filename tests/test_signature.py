@@ -4,7 +4,7 @@ import base64
 import hashlib
 import hmac
 
-from vhoop.whoop.signature import sign, verify_whoop_signature
+from tether.whoop.signature import sign, verify_whoop_signature
 
 SECRET = "test-client-secret"
 BODY = b'{"user_id":10129,"id":"abc","type":"sleep.updated","trace_id":"t-1"}'

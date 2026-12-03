@@ -8,9 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from tests.fakes import seed_token
-from vhoop.config import Settings
-from vhoop.db import SessionFactory
-from vhoop.setup_db import apply_app_config, ensure_grafana_role, setup_database
+from tether.config import Settings
+from tether.db import SessionFactory
+from tether.setup_db import apply_app_config, ensure_grafana_role, setup_database
 
 PASSWORD = "gr@f'ana:p%ss"
 

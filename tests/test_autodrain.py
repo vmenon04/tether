@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from vhoop.ble.autodrain import (
+from tether.ble.autodrain import (
     RESTORE_FAILED_MARK,
     STALE_BOND_MARK,
     Alert,
@@ -178,9 +178,9 @@ def test_state_round_trips(tmp_path: Path) -> None:
 
 def test_config_expands_the_repo_path(tmp_path: Path) -> None:
     path = tmp_path / "config.json"
-    path.write_text('{"repo": "~/vhoop", "host": "server", "restore": false}')
+    path.write_text('{"repo": "~/tether", "host": "server", "restore": false}')
     config = Config.load(path)
-    assert config.repo == Path.home() / "vhoop"
+    assert config.repo == Path.home() / "tether"
     assert config.restore is False
 
 

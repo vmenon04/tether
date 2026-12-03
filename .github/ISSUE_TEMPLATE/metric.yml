@@ -1,5 +1,5 @@
 name: New or changed metric
-description: A number vhoop should compute, or a change to how one is computed.
+description: A number tether should compute, or a change to how one is computed.
 labels: [feature, metrics]
 body:
   - type: markdown

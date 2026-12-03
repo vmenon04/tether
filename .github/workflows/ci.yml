@@ -55,8 +55,8 @@ jobs:
     needs: [check, secrets]
     runs-on: ubuntu-latest
     env:
-      APP: ghcr.io/${{ github.repository_owner }}/whoop
-      GRAFANA: ghcr.io/${{ github.repository_owner }}/whoop-grafana
+      APP: ghcr.io/${{ github.repository_owner }}/tether
+      GRAFANA: ghcr.io/${{ github.repository_owner }}/tether-grafana
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build
@@ -65,6 +65,6 @@ jobs:
           docker build --tag "$GRAFANA:test" grafana
       - name: They run
         run: |
-          docker run --rm "$APP:test" vhoop --help
+          docker run --rm "$APP:test" tether --help
           docker run --rm "$APP:test" alembic --help
           docker run --rm --entrypoint grafana "$GRAFANA:test" --version

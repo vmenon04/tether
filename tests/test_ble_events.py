@@ -8,13 +8,13 @@ from pathlib import Path
 
 from sqlalchemy import select, text
 
-from vhoop.ble import decode as ble_decode
-from vhoop.ble.capture import NOTIFICATIONS_FILE
-from vhoop.ble.decode import BandEvent, load_capture
-from vhoop.ble.store import store_events
-from vhoop.ble.vendor.whoop5 import synth
-from vhoop.db import SessionFactory
-from vhoop.models import BleEvent
+from tether.ble import decode as ble_decode
+from tether.ble.capture import NOTIFICATIONS_FILE
+from tether.ble.decode import BandEvent, load_capture
+from tether.ble.store import store_events
+from tether.ble.vendor.whoop5 import synth
+from tether.db import SessionFactory
+from tether.models import BleEvent
 
 EVENTS_CHAR = "fd4b0004-cce1-4033-93ce-002d5875f58a"
 DATA_CHAR = "fd4b0005-cce1-4033-93ce-002d5875f58a"

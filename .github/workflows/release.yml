@@ -3,10 +3,10 @@ name: release
 # Releases go through a pull request. release-please keeps one open ("chore(main):
 # release 0.9.0") with the next version, worked out from the conventional commits
 # since the last release, and the changelog. Merging it tags the release, creates the
-# GitHub Release, and the publish job below pushes ghcr.io/vmenon04/whoop:<version> and
-# ghcr.io/vmenon04/whoop-grafana:<version>. Renovate then proposes the deploy in homelab.
+# GitHub Release, and the publish job below pushes ghcr.io/vmenon04/tether:<version> and
+# ghcr.io/vmenon04/tether-grafana:<version>. Renovate then proposes the deploy in homelab.
 #
-# The images keep the project's old name: the repo became vhoop, and the existing
+# The images keep the project's old name: the repo became tether, and the existing
 # packages stay linked to it.
 #
 # "Run workflow" with a version (0.8.0) republishes the images of an existing tag.
@@ -57,8 +57,8 @@ jobs:
       packages: write
     env:
       VERSION: ${{ inputs.version || needs.release-please.outputs.version }}
-      APP: ghcr.io/${{ github.repository_owner }}/whoop
-      GRAFANA: ghcr.io/${{ github.repository_owner }}/whoop-grafana
+      APP: ghcr.io/${{ github.repository_owner }}/tether
+      GRAFANA: ghcr.io/${{ github.repository_owner }}/tether-grafana
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,7 +75,7 @@ jobs:
           docker build --tag "$GRAFANA:$VERSION" grafana
       - name: They run
         run: |
-          docker run --rm "$APP:$VERSION" vhoop --help
+          docker run --rm "$APP:$VERSION" tether --help
           docker run --rm "$APP:$VERSION" alembic --help
           docker run --rm --entrypoint grafana "$GRAFANA:$VERSION" --version
       - name: Publish

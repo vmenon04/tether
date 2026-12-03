@@ -9,10 +9,10 @@ import json
 from pathlib import Path
 from typing import Any
 
-from vhoop.ble.metrics import METRICS_VERSION
-from vhoop.ble.minutes import MINUTES_VERSION
-from vhoop.config import Settings
-from vhoop.registry import ALL, METRICS
+from tether.ble.metrics import METRICS_VERSION
+from tether.ble.minutes import MINUTES_VERSION
+from tether.config import Settings
+from tether.registry import ALL, METRICS
 
 DS = {"type": "postgres", "uid": "whoop-pg"}
 OUT = Path(__file__).resolve().parent.parent / "grafana" / "dashboards"
@@ -165,7 +165,7 @@ def dashboard(
         "templating": {"list": variables or []},
         "uid": uid,
         "title": title,
-        "tags": ["vhoop"],
+        "tags": ["tether"],
         "timezone": "browser",
         "schemaVersion": 39,
         "editable": False,

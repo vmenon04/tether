@@ -1,4 +1,4 @@
-"""Compare vhoop's nightly metrics with WHOOP's, night by night.
+"""Compare tether's nightly metrics with WHOOP's, night by night.
 
 Run it whenever a metric's method changes, and put its output in the pull request.
 WHOOP is the yardstick, not the target: report disagreement, never tune to remove it.
@@ -26,10 +26,10 @@ from datetime import date
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from vhoop.ble.capture import NOTIFICATIONS_FILE
-from vhoop.ble.decode import load_biometrics
-from vhoop.ble.metrics import METRICS_VERSION, nightly
-from vhoop.registry import ALL, Metric
+from tether.ble.capture import NOTIFICATIONS_FILE
+from tether.ble.decode import load_biometrics
+from tether.ble.metrics import METRICS_VERSION, nightly
+from tether.registry import ALL, Metric
 
 COMPARED = [m for m in ALL if m.whoop is not None]
 

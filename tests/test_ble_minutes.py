@@ -6,11 +6,11 @@ from datetime import UTC, datetime
 
 from sqlalchemy import select
 
-from vhoop.ble.decode import Biometric
-from vhoop.ble.minutes import MINUTES_VERSION, counter_increases, minutes
-from vhoop.ble.store import store_minutes
-from vhoop.db import SessionFactory
-from vhoop.models import BleMinute
+from tether.ble.decode import Biometric
+from tether.ble.minutes import MINUTES_VERSION, counter_increases, minutes
+from tether.ble.store import store_minutes
+from tether.db import SessionFactory
+from tether.models import BleMinute
 
 START = 1_790_000_040 - 1_790_000_040 % 60  # a whole minute
 

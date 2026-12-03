@@ -5,7 +5,7 @@ from alembic.migration import MigrationContext
 from sqlalchemy import Connection
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from vhoop.models import Base
+from tether.models import Base
 
 
 def _diff(connection: Connection) -> list[object]:

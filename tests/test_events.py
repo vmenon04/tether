@@ -13,12 +13,12 @@ from sqlalchemy.dialects.postgresql import insert
 
 from tests import payloads
 from tests.fakes import seed_token
-from vhoop.config import Settings
-from vhoop.db import SessionFactory
-from vhoop.ingest import upsert
-from vhoop.ingest.events import drain_events, process_next_event
-from vhoop.models import Recovery, Sleep, WebhookEvent, Workout
-from vhoop.whoop.client import WhoopClient
+from tether.config import Settings
+from tether.db import SessionFactory
+from tether.ingest import upsert
+from tether.ingest.events import drain_events, process_next_event
+from tether.models import Recovery, Sleep, WebhookEvent, Workout
+from tether.whoop.client import WhoopClient
 
 BASE = "https://api.prod.whoop.com/developer"
 SLEEP_URL = f"{BASE}/v2/activity/sleep/{payloads.SLEEP_ID}"

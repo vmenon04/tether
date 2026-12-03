@@ -32,7 +32,7 @@ else happens to it. That directory is git-ignored: it holds biometric data.
             read history the app has already synced, and always restores afterwards.
     restore put the position back for an earlier drain that could not (lost connection).
 
-Only the commands in vhoop.ble.commands.ALLOWED can be sent, plus the history
+Only the commands in tether.ble.commands.ALLOWED can be sent, plus the history
 acknowledgement, which can only echo the token the band itself just sent.
 """
 
@@ -48,7 +48,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from vhoop.ble.capture import (
+from tether.ble.capture import (
     HEART_RATE_MEASUREMENT,
     NOTIFICATIONS_FILE,
     CaptureWriter,
@@ -56,7 +56,7 @@ from vhoop.ble.capture import (
     render,
     summarize,
 )
-from vhoop.ble.commands import (
+from tether.ble.commands import (
     META_HISTORY_COMPLETE,
     META_HISTORY_END,
     META_NAMES,
@@ -75,7 +75,7 @@ from vhoop.ble.commands import (
     parse_response,
     rewind_page,
 )
-from vhoop.ble.framing import Reassembler
+from tether.ble.framing import Reassembler
 
 SERVICE = "fd4b0001-cce1-4033-93ce-002d5875f58a"
 COMMAND_CHARACTERISTIC = "fd4b0002-cce1-4033-93ce-002d5875f58a"

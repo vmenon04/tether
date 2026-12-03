@@ -5,7 +5,7 @@
 | Container | Does |
 | --- | --- |
 | `db` | Postgres 16. All state, and the job queue: there is no Redis or broker. |
-| `migrate` | Runs `alembic upgrade head` and `vhoop setup-db` (time zone, Grafana's read-only role) on every start, then exits. |
+| `migrate` | Runs `alembic upgrade head` and `tether setup-db` (time zone, Grafana's read-only role) on every start, then exits. |
 | `api` | FastAPI: `/status`, OAuth start and callback, the webhook receiver, `/healthz`, `/uptime`. Pages are server-rendered with Jinja and HTMX, with no JavaScript build step. |
 | `worker` | APScheduler, from the same image as `api`. Refreshes the WHOOP token, processes webhook events, polls cycles and reconciles the last 7 days every 3 hours and imports band captures. |
 | `grafana` | Provisioned dashboards (Health, All metrics, Data health), read through a role that can only `SELECT`. |

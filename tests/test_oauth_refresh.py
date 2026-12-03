@@ -9,9 +9,9 @@ import pytest
 import respx
 
 from tests.fakes import FakeTokenServer, read_token, seed_token
-from vhoop.config import Settings
-from vhoop.db import SessionFactory
-from vhoop.whoop.oauth import RefreshOutcome, refresh_if_needed
+from tether.config import Settings
+from tether.db import SessionFactory
+from tether.whoop.oauth import RefreshOutcome, refresh_if_needed
 
 
 async def test_no_token_row_makes_no_call(

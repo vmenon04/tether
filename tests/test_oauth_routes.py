@@ -5,8 +5,8 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 
 from tests.fakes import FakeTokenServer, read_token
-from vhoop.config import WHOOP_SCOPES, Settings
-from vhoop.db import SessionFactory
+from tether.config import WHOOP_SCOPES, Settings
+from tether.db import SessionFactory
 
 
 async def test_start_redirects_to_whoop_with_eight_char_state(

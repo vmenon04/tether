@@ -12,13 +12,13 @@ from typer.testing import CliRunner
 
 from tests import payloads
 from tests.fakes import read_token, seed_token
-from vhoop.cli import app as cli_app
-from vhoop.config import Settings
-from vhoop.db import SessionFactory
-from vhoop.ingest import upsert
-from vhoop.ingest.sync import backfill, reconcile
-from vhoop.models import Base, Cycle, Recovery, Sleep, SyncRun, Workout
-from vhoop.whoop.client import WhoopClient
+from tether.cli import app as cli_app
+from tether.config import Settings
+from tether.db import SessionFactory
+from tether.ingest import upsert
+from tether.ingest.sync import backfill, reconcile
+from tether.models import Base, Cycle, Recovery, Sleep, SyncRun, Workout
+from tether.whoop.client import WhoopClient
 
 BASE = "https://api.prod.whoop.com/developer"
 PATHS = {

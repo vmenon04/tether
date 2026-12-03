@@ -4,11 +4,11 @@ import httpx
 
 from tests import payloads
 from tests.fakes import seed_token
-from vhoop.api.app import create_app
-from vhoop.config import Settings
-from vhoop.db import SessionFactory
-from vhoop.ingest import upsert
-from vhoop.models import SyncRun
+from tether.api.app import create_app
+from tether.config import Settings
+from tether.db import SessionFactory
+from tether.ingest import upsert
+from tether.models import SyncRun
 
 
 async def test_status_page_before_connecting(api: httpx.AsyncClient) -> None:
