@@ -1,5 +1,6 @@
 """Write band nights to `ble_nights` and their measures to `metric_values`, minutes to
-`ble_minutes`, band events to `ble_events`, and pick captures to import."""
+`ble_minutes`, band events to `ble_events`, gaps to `ble_gaps`, and pick captures to
+import."""
 
 from __future__ import annotations
 
@@ -11,15 +12,16 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import delete, func, text, tuple_
+from sqlalchemy import delete, func, select, text, tuple_
 from sqlalchemy.dialects.postgresql import insert
 
 from vhoop.ble.capture import NOTIFICATIONS_FILE
 from vhoop.ble.decode import BandEvent
+from vhoop.ble.gaps import Gap
 from vhoop.ble.metrics import NightMetrics
 from vhoop.ble.minutes import Minute
 from vhoop.db import SessionFactory
-from vhoop.models import BleEvent, BleMinute, BleNight, MetricValue
+from vhoop.models import BleEvent, BleGap, BleMinute, BleNight, MetricValue
 from vhoop.registry import NIGHTLY
 
 # Capture directories are named by `ble_spike.py` as YYYYMMDD-HHMMSS-<stage>, in the
@@ -204,6 +206,47 @@ async def store_events(
             result = await session.execute(statement)
             count += result.rowcount  # type: ignore[attr-defined]
     return count
+
+
+async def store_gaps(
+    session_factory: SessionFactory,
+    gaps: Sequence[Gap],
+    span: tuple[int, int],
+    decoder_version: str,
+) -> list[Gap]:
+    """Replace the gaps inside `span` (the first and last record an import read, unix
+    seconds) with `gaps`, found in that same span. Returns the gaps not stored before.
+
+    Replacing, not upserting: a later drain can fill what looked like a gap, and the
+    gap must then go.
+    """
+    first, last = (datetime.fromtimestamp(s, UTC) for s in span)
+    async with session_factory() as session, session.begin():
+        inside = (BleGap.started_at >= first) & (BleGap.ended_at <= last)
+        known = set((await session.execute(select(BleGap.started_at).where(inside))).scalars())
+        await session.execute(delete(BleGap).where(inside))
+        rows = [
+            {
+                "started_at": datetime.fromtimestamp(gap.start_unix, UTC),
+                "ended_at": datetime.fromtimestamp(gap.end_unix, UTC),
+                "missing_records": gap.missing_records,
+                "cause": gap.cause.value,
+                "decoder_version": decoder_version,
+            }
+            for gap in gaps
+        ]
+        if rows:
+            statement = insert(BleGap).values(rows)
+            await session.execute(
+                statement.on_conflict_do_update(
+                    index_elements=["started_at"],
+                    set_={
+                        c: statement.excluded[c]
+                        for c in ("ended_at", "missing_records", "cause", "decoder_version")
+                    },
+                )
+            )
+    return [g for g in gaps if datetime.fromtimestamp(g.start_unix, UTC) not in known]
 
 
 def since_days(days: int | None, now: datetime | None = None) -> datetime | None:

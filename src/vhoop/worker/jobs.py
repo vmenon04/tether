@@ -5,7 +5,12 @@ from __future__ import annotations
 import logging
 
 from vhoop.ble.importer import CaptureWatcher
-from vhoop.health import BandFreshness, check_band_freshness, check_morning_recovery
+from vhoop.health import (
+    BandFreshness,
+    alert_new_gaps,
+    check_band_freshness,
+    check_morning_recovery,
+)
 from vhoop.ingest.events import drain_events
 from vhoop.ingest.sync import SyncSummary, reconcile
 from vhoop.notify import notify
@@ -62,4 +67,7 @@ async def import_captures_job(ctx: WorkerContext, watcher: CaptureWatcher) -> bo
         summary.minutes_written,
         summary.events_written,
     )
+    if summary.new_gaps:
+        log.info("found %d new gaps in band history", len(summary.new_gaps))
+        await alert_new_gaps(ctx.settings, summary.new_gaps, http=ctx.http)
     return True

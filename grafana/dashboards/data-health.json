@@ -805,6 +805,40 @@
       }
     },
     {
+      "type": "table",
+      "title": "Gaps in band history (not worn and restart pauses are expected; records missing or unexplained means lost data)",
+      "datasource": {
+        "type": "postgres",
+        "uid": "whoop-pg"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "whoop-pg"
+          },
+          "rawSql": "SELECT started_at AS \"Started\", ended_at AS \"Ended\", round(extract(epoch FROM ended_at - started_at) / 60) AS \"Minutes\", cause AS \"Cause\", missing_records AS \"Records missing\" FROM ble_gaps WHERE $__timeFilter(started_at) ORDER BY started_at DESC",
+          "format": "table",
+          "rawQuery": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "cellHeight": "sm"
+      },
+      "id": 16,
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 37
+      }
+    },
+    {
       "type": "timeseries",
       "title": "Share of each day the band recorded",
       "datasource": {
@@ -842,12 +876,12 @@
           "placement": "bottom"
         }
       },
-      "id": 16,
+      "id": 17,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 37
+        "y": 45
       }
     },
     {
@@ -888,12 +922,12 @@
           "placement": "bottom"
         }
       },
-      "id": 17,
+      "id": 18,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 37
+        "y": 45
       }
     },
     {
@@ -934,12 +968,12 @@
           "placement": "bottom"
         }
       },
-      "id": 18,
+      "id": 19,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 45
+        "y": 53
       }
     },
     {
@@ -980,12 +1014,12 @@
           "placement": "bottom"
         }
       },
-      "id": 19,
+      "id": 20,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 45
+        "y": 53
       }
     },
     {
@@ -1014,12 +1048,12 @@
       "options": {
         "cellHeight": "sm"
       },
-      "id": 20,
+      "id": 21,
       "gridPos": {
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 53
+        "y": 61
       }
     }
   ]

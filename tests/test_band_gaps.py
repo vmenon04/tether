@@ -1,0 +1,196 @@
+"""Gaps in band history (issue #9). Synthetic records and frames only; no real data."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import httpx
+import pytest
+import respx
+from pydantic import SecretStr
+from sqlalchemy import select
+
+from vhoop.ble import decode as ble_decode
+from vhoop.ble.capture import NOTIFICATIONS_FILE
+from vhoop.ble.decode import BandEvent, Biometric, load_capture
+from vhoop.ble.gaps import BOOT, WRIST_OFF, WRIST_ON, Cause, Gap, find_gaps
+from vhoop.ble.importer import import_captures
+from vhoop.ble.store import store_gaps
+from vhoop.ble.vendor.whoop5 import synth
+from vhoop.config import Settings
+from vhoop.db import SessionFactory
+from vhoop.health import alert_new_gaps
+from vhoop.models import BleGap
+
+T0 = 1_796_000_000  # 2026-12-01 in UTC
+NY = ZoneInfo("America/New_York")
+NTFY = "https://ntfy.test/whoop-topic"
+DATA_CHAR = "fd4b0005-cce1-4033-93ce-002d5875f58a"
+EVENTS_CHAR = "fd4b0004-cce1-4033-93ce-002d5875f58a"
+
+
+def records(*runs: tuple[int, int, int]) -> list[Biometric]:
+    """Runs of per-second records: (first second after T0, count, first record index)."""
+    return [
+        Biometric(T0 + start + i, index + i, 60, (), "WAKE", None, None)
+        for start, count, index in runs
+        for i in range(count)
+    ]
+
+
+def event(number: int, second: int) -> BandEvent:
+    return BandEvent(T0 + second, 0, number, str(number), None, "")
+
+
+def test_continuous_history_has_no_gaps() -> None:
+    assert find_gaps(records((0, 600, 1)), []) == []
+
+
+def test_a_short_pause_is_not_a_gap() -> None:
+    # A restart alone stops recording for 10 to 70 seconds.
+    assert find_gaps(records((0, 60, 1), (119, 60, 61)), [event(BOOT, 55)]) == []
+
+
+def test_a_pause_after_a_restart() -> None:
+    # Pairing mode restarts the band; the restart logs a wrist on/off blip, then the band
+    # records nothing for a while. The index carries on where it stopped.
+    history = records((0, 60, 1), (60 + 26 * 60, 60, 61))
+    events = [event(BOOT, 52), event(WRIST_ON, 56), event(WRIST_OFF, 57)]
+    assert find_gaps(history, events) == [Gap(T0 + 59, T0 + 60 + 26 * 60, 0, Cause.RESTART)]
+
+
+def test_off_the_wrist_is_not_worn() -> None:
+    history = records((0, 60, 1), (3600, 60, 61))
+    events = [event(WRIST_ON, 0), event(WRIST_OFF, 59), event(WRIST_ON, 3600)]
+    assert [g.cause for g in find_gaps(history, events)] == [Cause.NOT_WORN]
+
+
+def test_a_skipped_index_is_missing_records() -> None:
+    history = records((0, 60, 1), (600, 60, 601))  # indexes 61 to 600 never arrived
+    [gap] = find_gaps(history, [event(WRIST_OFF, 59)])  # missing wins over any other cause
+    assert (gap.cause, gap.missing_records, gap.seconds) == (Cause.MISSING, 540, 541)
+    assert gap.cause.is_loss
+
+
+def test_nothing_explains_it() -> None:
+    [gap] = find_gaps(records((0, 60, 1), (900, 60, 61)), [event(WRIST_ON, 0)])
+    assert gap.cause == Cause.UNEXPLAINED
+    assert gap.cause.is_loss
+    assert not Cause.RESTART.is_loss
+    assert not Cause.NOT_WORN.is_loss
+
+
+def record_frame(index: int, unix: int) -> bytes:
+    return synth.record(18, 124, {22: bytes([60, 0])}, index=index, unix=unix)
+
+
+def write_capture(root: Path, name: str, frames: list[tuple[str, bytes]]) -> Path:
+    directory = root / name
+    directory.mkdir()
+    path = directory / NOTIFICATIONS_FILE
+    lines = [
+        json.dumps({"t": 0.0, "dir": "rx", "char": char, "hex": frame.hex()})
+        for char, frame in frames
+    ]
+    path.write_text("\n".join(lines) + "\n")
+    return path
+
+
+def holed_capture(root: Path) -> Path:
+    """Ten minutes, a restart, a 26-minute pause, ten more minutes, then a hole where
+    300 numbered records never arrived."""
+    frames = [(DATA_CHAR, record_frame(1 + i, T0 + i)) for i in range(600)]
+    frames.append((EVENTS_CHAR, synth.event(BOOT, T0 + 595)))
+    resume = T0 + 600 + 26 * 60
+    frames += [(DATA_CHAR, record_frame(601 + i, resume + i)) for i in range(600)]
+    frames += [(DATA_CHAR, record_frame(1501 + i, resume + 900 + i)) for i in range(60)]
+    return write_capture(root, "20261201-120000-drain", frames)
+
+
+def test_a_synthetic_capture_with_holes(tmp_path: Path) -> None:
+    decoded = ble_decode.decode(record_frame(5, T0))
+    assert decoded is not None
+    assert decoded["record_index"] == 5
+    capture = load_capture([holed_capture(tmp_path)])
+    gaps = find_gaps(capture.biometrics, capture.events)
+    assert [(g.cause, g.missing_records) for g in gaps] == [
+        (Cause.RESTART, 0),
+        (Cause.MISSING, 300),
+    ]
+
+
+async def stored(session_factory: SessionFactory) -> list[tuple[datetime, str]]:
+    async with session_factory() as session:
+        rows = await session.execute(
+            select(BleGap.started_at, BleGap.cause).order_by(BleGap.started_at)
+        )
+        return [(row.started_at, row.cause) for row in rows]
+
+
+def at(second: int) -> datetime:
+    return datetime.fromtimestamp(T0 + second, UTC)
+
+
+async def test_gaps_inside_the_span_are_replaced(session_factory: SessionFactory) -> None:
+    first = Gap(T0 + 100, T0 + 1000, 0, Cause.RESTART)
+    second = Gap(T0 + 5000, T0 + 6000, 0, Cause.UNEXPLAINED)
+    new = await store_gaps(session_factory, [first, second], (T0, T0 + 9000), "d@1")
+    assert new == [first, second]
+    assert await store_gaps(session_factory, [first, second], (T0, T0 + 9000), "d@1") == []
+
+    # A later drain fills the second gap: it disappears. One outside the span stays.
+    later = Gap(T0 + 20_000, T0 + 21_000, 0, Cause.NOT_WORN)
+    await store_gaps(session_factory, [later], (T0 + 19_000, T0 + 22_000), "d@1")
+    assert await store_gaps(session_factory, [first], (T0, T0 + 9000), "d@1") == []
+    assert await stored(session_factory) == [
+        (at(100), "paused after a restart"),
+        (at(20_000), "not worn"),
+    ]
+
+
+async def test_import_stores_gaps_and_reports_new_ones(
+    tmp_path: Path, session_factory: SessionFactory
+) -> None:
+    files = [holed_capture(tmp_path)]
+    summary = await import_captures(session_factory, files, NY)
+    assert [g.cause for g in summary.new_gaps] == [Cause.RESTART, Cause.MISSING]
+    again = await import_captures(session_factory, files, NY)
+    assert len(again.gaps) == 2
+    assert again.new_gaps == []
+    assert [cause for _, cause in await stored(session_factory)] == [
+        "paused after a restart",
+        "records missing",
+    ]
+
+
+@pytest.fixture
+def rules() -> Settings:
+    return Settings(
+        _env_file=None,
+        database_url=SecretStr("postgresql+psycopg://unused/unused"),
+        whoop_client_id="test-client-id",
+        whoop_client_secret=SecretStr("test-client-secret"),
+        public_base_url="https://whoop.test",
+        ntfy_url=NTFY,
+    )
+
+
+@respx.mock
+async def test_alerts_only_on_recent_lost_data(rules: Settings) -> None:
+    route = respx.post(NTFY).mock(return_value=httpx.Response(200))
+    now = at(10_000)
+    restart = Gap(T0 + 100, T0 + 1000, 0, Cause.RESTART)
+    missing = Gap(T0 + 2000, T0 + 2600, 540, Cause.MISSING)
+    old = Gap(T0 - 30 * 86400, T0 - 30 * 86400 + 900, 0, Cause.UNEXPLAINED)
+
+    async with httpx.AsyncClient() as http:
+        assert await alert_new_gaps(rules, [restart, old], http=http, now=now) == []
+        assert route.call_count == 0
+        assert await alert_new_gaps(rules, [restart, missing], http=http, now=now) == [missing]
+    assert route.call_count == 1
+    request = route.calls[0].request
+    assert request.headers["title"] == "vhoop: 1 new gap in band history"
+    assert "10 min (540 records missing)" in request.content.decode()

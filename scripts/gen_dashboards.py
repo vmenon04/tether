@@ -627,6 +627,19 @@ BAND_QUALITY_ROWS: list[tuple[int, list[Panel]]] = [
     (
         8,
         [
+            table(
+                "Gaps in band history (not worn and restart pauses are expected; "
+                "records missing or unexplained means lost data)",
+                'SELECT started_at AS "Started", ended_at AS "Ended", '
+                'round(extract(epoch FROM ended_at - started_at) / 60) AS "Minutes", '
+                'cause AS "Cause", missing_records AS "Records missing" FROM ble_gaps '
+                "WHERE $__timeFilter(started_at) ORDER BY started_at DESC",
+            )
+        ],
+    ),
+    (
+        8,
+        [
             series(
                 "Share of each day the band recorded",
                 f"SELECT {LOCAL_DAY} AS time, sum(seconds_recorded) / 86400.0 AS recorded "

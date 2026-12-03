@@ -86,7 +86,7 @@ The state (`auto-drain-state.json`) and configuration stay in `~/Library/Applica
 | `ble_events` | Every event the band logged: wrist on and off, charging, battery level, boots and more. |
 | `ble_wear_days` (view) | Per day: hours the band recorded, and hours it was on the wrist (from the wrist events). |
 
-On the Health dashboard they appear next to WHOOP's values, and the Data health dashboard compares the two. Data health also shows daily wear time and the band's battery level.
+On the Health dashboard they appear next to WHOOP's values, and the Data health dashboard compares the two. Data health also shows daily wear time, the band's battery level, and every gap in its history with the cause: not worn, a pause after the band restarted (entering pairing mode restarts it), records missing, or unexplained. The last two mean lost data, and send an alert when a new one appears.
 
 On one band over a few nights, resting heart rate agreed with WHOOP's within 1 bpm, blood oxygen within about 1 point and skin temperature within about 0.25 °C. HRV followed WHOOP's direction but read lower on high-HRV nights. Respiratory rate read slightly higher, a known bias of deriving it from R-R intervals. A few nights prove nothing, so treat these figures as a sanity check, not a validation.
 
