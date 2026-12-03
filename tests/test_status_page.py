@@ -80,3 +80,8 @@ async def test_pages_link_the_icons_and_they_are_served(api: httpx.AsyncClient) 
         response = await api.get(path)
         assert response.status_code == 200
         assert response.content
+
+
+async def test_pages_link_the_source(api: httpx.AsyncClient) -> None:
+    for path in ("/status", "/privacy"):
+        assert 'href="https://github.com/vmenon04/tether"' in (await api.get(path)).text

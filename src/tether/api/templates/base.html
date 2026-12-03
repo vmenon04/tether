@@ -16,6 +16,8 @@
     nav { max-width:34rem; margin:0 auto 14px; display:flex; gap:16px; flex-wrap:wrap; font-size:.95rem; }
     nav a { color:var(--muted); text-decoration:none; padding:6px 0; }
     nav a.here { color:var(--fg); font-weight:600; }
+    footer { max-width:34rem; margin:2.5rem auto 0; text-align:center; font-size:.8rem; }
+    footer a { color:var(--muted); text-decoration:none; }
     h1 { font-size:1.3rem; margin:.2rem 0 1rem; }
     h2 { font-size:1rem; margin:1.6rem 0 .4rem; color:var(--muted); font-weight:600; }
     a { color:var(--accent); }
@@ -54,5 +56,6 @@
 <main>
 {% block content %}{% endblock %}
 </main>
+<footer><a href="https://github.com/vmenon04/tether" hx-boost="false">source</a></footer>
 </body>
 </html>
