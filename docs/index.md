@@ -25,20 +25,20 @@ Every metric at a glance, generated from the code's registry. Only headline metr
 <!-- metrics:start -->
 | Metric | Unit | Shown | Method | Status | Against WHOOP |
 | --- | --- | --- | --- | --- | --- |
-| Recovery | z | headline | Last night's ln RMSSD against the previous 7 nights (at least 5), as a z-score: the rolling-baseline approach of HRV-guided monitoring (Plews et al. 2013) | published | different scale; r 0.84 (13 days) |
-| Strain | TRIMP | headline | Edwards's TRIMP (Edwards 1993) from one wake-up to the next: minutes at 50-100% of maximum heart rate (the hr_max view), weighted 1 to 5 by zone | published | different scale; r 0.95 (17 days) |
-| Sleep | h | headline | Seconds asleep in the sleep period: GGIR's HDCZA and sustained inactivity (van Hees et al. 2018, 2015) | published, validated against a reference | typical difference 0.4, average -0.4, r 0.94 (18 nights) |
-| HRV | ms | headline | RMSSD over the seconds asleep (Task Force 1996), Kubios-style correction validated for WHOOP against ECG (Bellenger et al. 2021) | published, validated against a reference | typical difference 10.0, average -5.6, r 0.96 (18 nights) |
+| Recovery | z | headline | Last night's ln RMSSD against the previous 7 nights (at least 5), as a z-score: the rolling-baseline approach of HRV-guided monitoring (Plews et al. 2013) | published | different scale; r 0.81 (16 days) |
+| Strain | TRIMP | headline | Edwards's TRIMP (Edwards 1993) from one wake-up to the next: minutes at 50-100% of maximum heart rate (the hr_max view), weighted 1 to 5 by zone | published | different scale; r 0.95 (19 days) |
+| Sleep | h | headline | Seconds asleep in the sleep period: GGIR's HDCZA and sustained inactivity (van Hees et al. 2018, 2015) | published, validated against a reference | typical difference 0.4, average -0.4, r 0.95 (21 nights) |
+| HRV | ms | headline | RMSSD over the seconds asleep (Task Force 1996), Kubios-style correction validated for WHOOP against ECG (Bellenger et al. 2021) | published, validated against a reference | typical difference 9.5, average -3.9, r 0.96 (21 nights) |
 | Active minutes | min | detail | Minutes from one wake-up to the next at 64-76% of maximum heart rate, plus twice those at 77% or more: ACSM's moderate and vigorous bands (Garber et al. 2011), counted as WHO's guideline counts them (Bull et al. 2020) | published | no WHOOP counterpart |
-| Sleep efficiency | % | detail | Time asleep over the time recorded in the sleep period; 85% or more is good sleep quality (Ohayon et al. 2017) | published | not compared yet |
+| Sleep efficiency | % | detail | Time asleep over the time recorded in the sleep period; 85% or more is good sleep quality (Ohayon et al. 2017) | published | typical difference 6, average -6, r 0.28 (21 nights) |
 | Sleep regularity | min | detail | Standard deviation of the sleep midpoint over the last 7 nights (at least 5); under 30 minutes is regular (Chung et al. 2021) | published | no WHOOP counterpart |
 | Moderate minutes | min | detail | Minutes from one wake-up to the next at 64-76% of maximum heart rate, ACSM's moderate band (Garber et al. 2011) | published | no WHOOP counterpart |
 | Vigorous minutes | min | detail | Minutes from one wake-up to the next at 77% or more of maximum heart rate, ACSM's vigorous band (Garber et al. 2011) | published | no WHOOP counterpart |
 | Steps | steps | detail | The band's own step counter, its increases from one wake-up to the next; it matched WHOOP's daily step counts within 2% on 17 days | the band's own reading | no WHOOP counterpart |
-| Resting heart rate | bpm | detail | Median heart rate over the seconds asleep | a definition (no standard method) | typical difference 0.8, average +0.1, r 0.94 (18 nights) |
-| Respiratory rate | /min | detail | Count-adv (Schafer & Kratky 2008) on RRest's beat-interval signal (Charlton et al.) | published | typical difference 1.6, average -1.6, r 0.89 (18 nights) |
-| Skin temperature | C | detail | The band's reading, averaged over the seconds asleep | the band's own reading | typical difference 0.22, average -0.17, r 0.89 (18 nights) |
-| Blood oxygen | % | detail | The band's reading (layout 18 byte 82), averaged over its measurement windows | the band's own reading | typical difference 0.2, average +0.0, r 0.98 (18 nights) |
+| Resting heart rate | bpm | detail | Median heart rate over the seconds asleep | a definition (no standard method) | typical difference 0.8, average +0.2, r 0.95 (21 nights) |
+| Respiratory rate | /min | detail | Count-adv (Schafer & Kratky 2008) on RRest's beat-interval signal (Charlton et al.) | published | typical difference 1.7, average -1.7, r 0.88 (21 nights) |
+| Skin temperature | C | detail | The band's reading, averaged over the seconds asleep | the band's own reading | typical difference 0.22, average -0.15, r 0.87 (21 nights) |
+| Blood oxygen | % | detail | The band's reading (layout 18 byte 82), averaged over its measurement windows | the band's own reading | typical difference 0.2, average -0.0, r 0.98 (21 nights) |
 | HRV, 02:00 to 06:00 | ms | detail | RMSSD over a fixed local window that ignores sleep detection | published, validated against a reference | no WHOOP counterpart |
 | HRV, median of 5-minute segments | ms | detail | Median RMSSD of 5-minute segments, the standard short-term length (Task Force 1996) | published, validated against a reference | no WHOOP counterpart |
 | Resting heart rate, lowest 5 minutes | bpm | detail | Lowest mean heart rate of a 5-minute segment asleep | a definition (no standard method) | no WHOOP counterpart |
