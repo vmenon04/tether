@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.10.0](https://github.com/vmenon04/vhoop/compare/v0.9.0...v0.10.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* rename vhoop to Tether ([#51](https://github.com/vmenon04/vhoop/issues/51))
+
+### Features
+
+* **today-page:** add the Tether icon as favicon and home-screen icon ([#50](https://github.com/vmenon04/vhoop/issues/50)) ([ab08e1d](https://github.com/vmenon04/vhoop/commit/ab08e1df69d8b7cf07e7333b8b39eb490f3a75d8))
+
+
+### Documentation
+
+* compare with WHOOP over 21 nights ([#46](https://github.com/vmenon04/vhoop/issues/46)) ([0a6142d](https://github.com/vmenon04/vhoop/commit/0a6142da47a2bbdb9bdd2d28a8beea7c6e2099e9))
+* describe the images by their new names ([#53](https://github.com/vmenon04/vhoop/issues/53)) ([d545f23](https://github.com/vmenon04/vhoop/commit/d545f237a2db178022754f4c1d8c5c5983331a0d))
+
+
+### Internal
+
+* rename vhoop to Tether ([#51](https://github.com/vmenon04/vhoop/issues/51)) ([fa6e1fb](https://github.com/vmenon04/vhoop/commit/fa6e1fb825134d1259f1432ff2d171662806362b))
+
 ## [0.9.0](https://github.com/vmenon04/vhoop/compare/v0.8.1...v0.9.0) (2026-12-03)
 
 
