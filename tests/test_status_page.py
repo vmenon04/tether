@@ -71,3 +71,12 @@ async def test_dashboards_follow_a_separate_grafana_address(
         page = await client.get("/status")
     assert response.headers["location"] == "http://localhost:3001/grafana/"
     assert 'href="http://localhost:3001/grafana/"' in page.text
+
+
+async def test_pages_link_the_icons_and_they_are_served(api: httpx.AsyncClient) -> None:
+    page = (await api.get("/status")).text
+    for path in ("/static/favicon.svg", "/static/favicon.ico", "/static/apple-touch-icon.png"):
+        assert f'href="{path}"' in page
+        response = await api.get(path)
+        assert response.status_code == 200
+        assert response.content
