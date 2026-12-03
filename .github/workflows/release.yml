@@ -6,9 +6,6 @@ name: release
 # GitHub Release, and the publish job below pushes ghcr.io/vmenon04/tether:<version> and
 # ghcr.io/vmenon04/tether-grafana:<version>. Renovate then proposes the deploy in homelab.
 #
-# The images keep the project's old name: the repo became tether, and the existing
-# packages stay linked to it.
-#
 # "Run workflow" with a version (0.8.0) republishes the images of an existing tag.
 
 on:
