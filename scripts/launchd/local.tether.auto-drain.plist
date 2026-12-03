@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Template for the automatic drain agent (issue #12). Do not load it as it is:
+  docs/band.md, "Automatic drains", says how to fill in REPO and UV and install it.
+  launchd runs one copy at a time, so an hourly start never overlaps a long drain.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>local.tether.auto-drain</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>UV</string>
+        <string>run</string>
+        <string>python</string>
+        <string>scripts/auto_drain.py</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>REPO</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    </dict>
+    <!-- Every 67 minutes, and once at login. Most runs exit at once: not due yet. -->
+    <key>StartInterval</key>
+    <integer>4020</integer>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>ProcessType</key>
+    <string>Background</string>
+    <!-- Only launchd's own messages land here; the script logs to auto-drain.log. -->
+    <key>StandardOutPath</key>
+    <string>/tmp/tether-auto-drain.out</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/tether-auto-drain.err</string>
+</dict>
+</plist>

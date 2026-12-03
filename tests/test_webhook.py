@@ -9,9 +9,9 @@ import respx
 from sqlalchemy import select
 
 from tests import payloads
-from vhoop.db import SessionFactory
-from vhoop.models import WebhookEvent
-from vhoop.whoop.signature import sign
+from tether.db import SessionFactory
+from tether.models import WebhookEvent
+from tether.whoop.signature import sign
 
 SECRET = "test-client-secret"
 

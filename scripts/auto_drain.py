@@ -2,18 +2,18 @@
 
 A launchd agent runs this every hour or so (see docs/band.md, "Automatic drains"). Most
 runs do nothing: a drain is due only about a day after the last good one, and only
-when the band is in range. The decisions live in `vhoop.ble.autodrain`; the drain is
+when the band is in range. The decisions live in `tether.ble.autodrain`; the drain is
 `scripts/ble_spike.py drain`, so the band gets only the commands it already sends.
 
     uv run python scripts/auto_drain.py            # one run, as the agent does
     uv run python scripts/auto_drain.py --status   # print the saved state; no Bluetooth
 
-Configuration: ~/Library/Application Support/vhoop/auto-drain-config.json, e.g.
+Configuration: ~/Library/Application Support/tether/auto-drain-config.json, e.g.
 
     {"repo": "~/Desktop/whoop-lab", "host": "slimjim", "captures": "whoop/captures",
      "ntfy_url": "https://ntfy.example/topic", "ntfy_token": null, "restore": true}
 
-Log: ~/Library/Logs/vhoop/auto-drain.log (outcomes only: never capture contents, the
+Log: ~/Library/Logs/tether/auto-drain.log (outcomes only: never capture contents, the
 drain's own output, or the ntfy token).
 """
 
@@ -29,14 +29,14 @@ from pathlib import Path
 
 import httpx
 
-from vhoop.ble.autodrain import Alert, Config, Notifier, Outcome, Runner, State, run_once
+from tether.ble.autodrain import Alert, Config, Notifier, Outcome, Runner, State, run_once
 
-SUPPORT = Path.home() / "Library" / "Application Support" / "vhoop"
+SUPPORT = Path.home() / "Library" / "Application Support" / "tether"
 CONFIG = SUPPORT / "auto-drain-config.json"
 STATE = SUPPORT / "auto-drain-state.json"
-LOG = Path.home() / "Library" / "Logs" / "vhoop" / "auto-drain.log"
+LOG = Path.home() / "Library" / "Logs" / "tether" / "auto-drain.log"
 
-log = logging.getLogger("vhoop.auto_drain")
+log = logging.getLogger("tether.auto_drain")
 
 
 def setup_logging() -> None:

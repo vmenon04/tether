@@ -1,4 +1,4 @@
-# vhoop's api, worker and migrations, published to ghcr.io/vmenon04/whoop by
+# tether's api, worker and migrations, published to ghcr.io/vmenon04/whoop by
 # .github/workflows/ci.yml. It holds no data or secrets: they come from the environment.
 FROM python:3.12-slim AS build
 COPY --from=ghcr.io/astral-sh/uv:0.8.1 /uv /bin/uv
@@ -19,4 +19,4 @@ COPY alembic ./alembic
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
 USER app
 EXPOSE 8000
-CMD ["uvicorn", "vhoop.api.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+CMD ["uvicorn", "tether.api.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]

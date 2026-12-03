@@ -1,7 +1,7 @@
-name: vhoop
+name: tether
 
 x-app: &app
-  image: vhoop:local
+  image: tether:local
   restart: unless-stopped
   environment: &app-env
     # Passed as parts, not as one URL, so the password may contain any character.
@@ -42,7 +42,7 @@ services:
     # the result; three parallel builds of the same tag can collide.
     build: .
     restart: "no"
-    command: ["sh", "-c", "alembic upgrade head && vhoop setup-db"]
+    command: ["sh", "-c", "alembic upgrade head && tether setup-db"]
     depends_on:
       db:
         condition: service_healthy
@@ -63,7 +63,7 @@ services:
 
   worker:
     <<: *app
-    command: ["python", "-m", "vhoop.worker.main"]
+    command: ["python", "-m", "tether.worker.main"]
     volumes:
       # Bluetooth captures (optional; see docs/band.md), imported by the worker.
       # Biometric data: git-ignored, never committed.

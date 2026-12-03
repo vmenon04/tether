@@ -12,8 +12,8 @@ import pytest
 from sqlalchemy import text
 
 from tests import payloads
-from vhoop.db import SessionFactory
-from vhoop.ingest import upsert
+from tether.db import SessionFactory
+from tether.ingest import upsert
 
 
 def uid(n: int) -> str:

@@ -1,0 +1,26 @@
+apiVersion: 1
+
+# The datasource was called whoop-lab, then vhoop, before the renames. Grafana refuses to
+# start if a provisioned datasource keeps its uid under a new name, so the old ones are
+# deleted first (deleteDatasources runs before datasources).
+deleteDatasources:
+  - name: whoop-lab
+    orgId: 1
+  - name: vhoop
+    orgId: 1
+
+datasources:
+  - name: tether
+    uid: whoop-pg
+    type: postgres
+    access: proxy
+    url: db:5432
+    user: grafana_ro
+    isDefault: true
+    editable: false
+    jsonData:
+      database: ${WHOOP_DB_NAME}
+      sslmode: disable
+      postgresVersion: 1600
+    secureJsonData:
+      password: ${GRAFANA_DB_PASSWORD}

@@ -10,8 +10,8 @@ from sqlalchemy import URL, make_url, pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from vhoop.db import database_url_from_env
-from vhoop.models import Base
+from tether.db import database_url_from_env
+from tether.models import Base
 
 config = context.config
 target_metadata = Base.metadata

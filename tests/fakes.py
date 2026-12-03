@@ -9,8 +9,8 @@ from urllib.parse import parse_qsl
 import httpx
 from sqlalchemy.dialects.postgresql import insert
 
-from vhoop.db import SessionFactory
-from vhoop.models import OAuthToken
+from tether.db import SessionFactory
+from tether.models import OAuthToken
 
 
 class FakeTokenServer:

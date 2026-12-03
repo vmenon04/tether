@@ -8,9 +8,9 @@ import respx
 from sqlalchemy import text
 
 from tests.fakes import seed_token
-from vhoop.config import Settings
-from vhoop.db import SessionFactory
-from vhoop.whoop.client import (
+from tether.config import Settings
+from tether.db import SessionFactory
+from tether.whoop.client import (
     WhoopAPIError,
     WhoopAuthError,
     WhoopClient,

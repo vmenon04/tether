@@ -10,9 +10,9 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from sqlalchemy import text
 
-from vhoop.ble.store import refresh_derived
-from vhoop.db import SessionFactory
-from vhoop.models import AppConfig, BleMinute, BleNight, MetricValue
+from tether.ble.store import refresh_derived
+from tether.db import SessionFactory
+from tether.models import AppConfig, BleMinute, BleNight, MetricValue
 
 V = "ble-nightly-test"
 WAKE = datetime(2026, 6, 10, 11, tzinfo=UTC)  # 07:00 in New York

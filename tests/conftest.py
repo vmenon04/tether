@@ -21,10 +21,10 @@ from sqlalchemy.pool import NullPool
 from testcontainers.community.postgres import PostgresContainer
 
 from tests.fakes import FakeTokenServer
-from vhoop.api.app import create_app
-from vhoop.config import Settings
-from vhoop.db import SessionFactory, make_session_factory
-from vhoop.models import Base
+from tether.api.app import create_app
+from tether.config import Settings
+from tether.db import SessionFactory, make_session_factory
+from tether.models import Base
 
 
 @pytest.fixture(scope="session")

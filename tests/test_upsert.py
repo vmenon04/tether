@@ -10,10 +10,10 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tests import payloads
-from vhoop.db import SessionFactory
-from vhoop.ingest import upsert
-from vhoop.models import Base, Cycle, Recovery, Sleep, Workout
-from vhoop.whoop import generated as gen
+from tether.db import SessionFactory
+from tether.ingest import upsert
+from tether.models import Base, Cycle, Recovery, Sleep, Workout
+from tether.whoop import generated as gen
 
 SLEEP = UUID(payloads.SLEEP_ID)
 Upsert = Callable[[AsyncSession, dict[str, Any]], Awaitable[bool]]

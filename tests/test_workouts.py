@@ -8,9 +8,9 @@ from typing import Any
 from sqlalchemy import text
 
 from tests.test_derived_metrics import minute
-from vhoop.ble.store import refresh_derived
-from vhoop.db import SessionFactory
-from vhoop.models import AppConfig
+from tether.ble.store import refresh_derived
+from tether.db import SessionFactory
+from tether.models import AppConfig
 
 START = datetime(2026, 6, 10, 18, tzinfo=UTC)  # 14:00 in New York
 EASY, MODERATE, VIGOROUS, DIP = 80.0, 140.0, 160.0, 100.0  # of a maximum of 200

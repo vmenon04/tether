@@ -1,13 +1,13 @@
 # Compared with WHOOP
 
-Every metric vhoop computes from the band is compared, night by night, with WHOOP's own figure for the same night, over the nights both recorded. This page shows how closely they agree. It lists summary statistics only, never a night's own values.
+Every metric Tether computes from the band is compared, night by night, with WHOOP's own figure for the same night, over the nights both recorded. This page shows how closely they agree. It lists summary statistics only, never a night's own values.
 
 ## How to read it
 
-- **Average difference** is vhoop minus WHOOP, on average. A steady offset says the two measure on slightly different terms; it does not stop a metric from tracking changes.
+- **Average difference** is Tether minus WHOOP, on average. A steady offset says the two measure on slightly different terms; it does not stop a metric from tracking changes.
 - **95% of differences within** is the range most nights' differences fall in (Bland–Altman limits of agreement[^bland]). Narrow means the offset is consistent.
 - **Correlation** (Pearson's r, from 0 to 1 here) says how well the two rise and fall together across nights.
-- **Same direction night to night** counts how often vhoop moved up or down from one night to the next when WHOOP did, out of the nights WHOOP changed.
+- **Same direction night to night** counts how often Tether moved up or down from one night to the next when WHOOP did, out of the nights WHOOP changed.
 - **Recovery and Strain** are on different scales from WHOOP's (a z-score against your own baseline and TRIMP points, against WHOOP's percentage and 0–21), so only their correlation and direction compare.
 
 Three cautions. WHOOP is a yardstick, not ground truth: where the two disagree, either may be closer to the real value, and only a reference measurement (ECG, a sleep lab, a breathing sensor) can settle it. The sample is one person over a few weeks, so every figure here is rough. And no method was tuned to agree with WHOOP: each was chosen from the literature first and compared after.
@@ -30,11 +30,11 @@ Three cautions. WHOOP is a yardstick, not ground truth: where the two disagree, 
 
 ## Workouts
 
-WHOOP detects workouts from heart rate and motion; vhoop only from heart rate (see the [overview](index.md)). Over the WHOOP workouts the band also recorded (14 November to 29 November 2026):
+WHOOP detects workouts from heart rate and motion; Tether only from heart rate (see the [overview](index.md)). Over the WHOOP workouts the band also recorded (14 November to 29 November 2026):
 
-- **Every one of vhoop's 14 detected bouts** fell inside a WHOOP workout: no false detections.
-- **WHOOP workouts averaging moderate intensity or above** (64% of maximum heart rate or more): vhoop found all 4.
-- **Lighter ones, mostly walks:** vhoop found 6 of 21, the ones with a stretch of at least 10 minutes at moderate intensity. The others don't meet the published threshold, by design.
+- **Every one of Tether's 14 detected bouts** fell inside a WHOOP workout: no false detections.
+- **WHOOP workouts averaging moderate intensity or above** (64% of maximum heart rate or more): Tether found all 4.
+- **Lighter ones, mostly walks:** Tether found 6 of 21, the ones with a stretch of at least 10 minutes at moderate intensity. The others don't meet the published threshold, by design.
 - **Splits:** one basketball session came out as two bouts, split by a break of over 2 minutes.
 
 ## How the methods changed, and what that did

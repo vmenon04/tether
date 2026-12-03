@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from tests.test_derived_metrics import minute
-from vhoop.api.home import (
+from tether.api.home import (
     Ring,
     Workout,
     activity_segments,
@@ -16,10 +16,10 @@ from vhoop.api.home import (
     percentile,
     ring_svg,
 )
-from vhoop.ble.metrics import METRICS_VERSION
-from vhoop.ble.store import refresh_derived
-from vhoop.db import SessionFactory
-from vhoop.models import AppConfig, BleEvent, BleMinute, BleNight, MetricValue
+from tether.ble.metrics import METRICS_VERSION
+from tether.ble.store import refresh_derived
+from tether.db import SessionFactory
+from tether.models import AppConfig, BleEvent, BleMinute, BleNight, MetricValue
 
 LAST = date(2026, 6, 10)
 NOW = datetime(2026, 6, 10, 15, tzinfo=UTC)

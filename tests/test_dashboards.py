@@ -19,10 +19,10 @@ from pydantic import SecretStr
 from sqlalchemy import text
 
 from tests.test_setup_db import PASSWORD, grafana_engine
-from vhoop.ble.minutes import MINUTES_VERSION
-from vhoop.config import Settings
-from vhoop.db import SessionFactory
-from vhoop.setup_db import setup_database
+from tether.ble.minutes import MINUTES_VERSION
+from tether.config import Settings
+from tether.db import SessionFactory
+from tether.setup_db import setup_database
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "gen_dashboards.py"
 
