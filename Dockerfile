@@ -10,7 +10,7 @@ COPY src ./src
 RUN uv sync --frozen --no-dev --no-editable
 
 FROM python:3.12-slim
-LABEL org.opencontainers.image.source=https://github.com/vmenon04/vhoop
+LABEL org.opencontainers.image.source=https://github.com/vmenon04/tether
 RUN useradd --create-home --uid 10001 app
 WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
