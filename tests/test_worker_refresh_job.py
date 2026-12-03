@@ -59,5 +59,6 @@ async def test_scheduler_declares_jobs(
         "process_events",
         "reconcile",
         "morning_recovery",
+        "band_freshness",
         "import_captures",
     } == {job.id for job in scheduler.get_jobs()}

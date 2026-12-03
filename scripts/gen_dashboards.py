@@ -11,6 +11,7 @@ from typing import Any
 
 from vhoop.ble.metrics import METRICS_VERSION
 from vhoop.ble.minutes import MINUTES_VERSION
+from vhoop.config import Settings
 from vhoop.registry import ALL, METRICS
 
 DS = {"type": "postgres", "uid": "whoop-pg"}
@@ -21,6 +22,10 @@ Panel = dict[str, Any]
 
 def target(sql: str, fmt: str = "table") -> dict[str, Any]:
     return {"datasource": DS, "rawSql": sql, "format": fmt, "rawQuery": True, "refId": "A"}
+
+
+STALE_HOURS = Settings.model_fields["band_stale_hours"].default
+HISTORY_DAYS = Settings.model_fields["band_history_days"].default
 
 
 def stat(
@@ -583,7 +588,13 @@ BAND_QUALITY_ROWS: list[tuple[int, list[Panel]]] = [
                 "Hours since the newest band record",
                 f"SELECT extract(epoch FROM now() - max(minute)) / 3600 FROM {MINUTES}",
                 unit="h",
-                steps=[(None, "green"), (30, "orange"), (54, "red")],
+                # Orange when the stale-band alert fires; red within a week of the band
+                # overwriting undrained history.
+                steps=[
+                    (None, "green"),
+                    (STALE_HOURS, "orange"),
+                    ((HISTORY_DAYS - 7) * 24, "red"),
+                ],
             ),
             stat(
                 "Band battery at the newest reading",
