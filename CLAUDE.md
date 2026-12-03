@@ -1,6 +1,6 @@
 # Tether
 
-Single-user, self-hosted WHOOP archive plus the band's own metrics. Experiments were retired on 2026-12-02; their code is at the git tag `experiments-final`. Docker Compose, locally or behind a tunnel. How it works: `docs/architecture.md`; user docs: `README.md`, `docs/band.md`, `docs/whoop-comparison.md`. `docs/index.md` is the public overview of the methods, with citations, published with the other docs at docs.vasumenon.com/vhoop; keep every claim in it matched to the code and its source.
+Single-user, self-hosted WHOOP archive plus the band's own metrics. Experiments were retired on 2026-12-02; their code is at the git tag `experiments-final`. Docker Compose, locally or behind a tunnel. How it works: `docs/architecture.md`; user docs: `README.md`, `docs/band.md`, `docs/whoop-comparison.md`. `docs/index.md` is the public overview of the methods, with citations, published with the other docs at docs.vasumenon.com/tether; keep every claim in it matched to the code and its source.
 
 ## Commands
 

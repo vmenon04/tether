@@ -16,7 +16,7 @@ You need Docker with Compose and a WHOOP membership.
 
 1. **Get the code and settings.**
    ```sh
-   git clone https://github.com/vmenon04/vhoop.git && cd vhoop
+   git clone https://github.com/vmenon04/tether.git && cd tether
    cp .env.example .env
    ```
    In `.env`, set the three passwords to long random strings (`openssl rand -hex 24`).

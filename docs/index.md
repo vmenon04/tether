@@ -112,7 +112,7 @@ Every minute is summarised: heart rate, activity class, movement and skin temper
 
 One person, one band. The band's protocol is reverse engineered, so any field can be misread, and agreement with WHOOP over a few nights proves little. Treat every result as a careful personal note, not a finding about anyone else.
 
-The code is open source under the MIT licence: [github.com/vmenon04/vhoop](https://github.com/vmenon04/vhoop).
+The code is open source under the MIT licence: [github.com/vmenon04/tether](https://github.com/vmenon04/tether).
 
 [^wearable50]: LeonardSEO. wearable5.0: protocol schema and decoders for the WHOOP 5.0 band. [github.com/LeonardSEO/wearable5.0](https://github.com/LeonardSEO/wearable5.0) (MIT licence; its decoder is used here, with its command builders removed).
 [^noop]: ryanbr. noop: protocol documentation for WHOOP bands. [github.com/ryanbr/noop](https://github.com/ryanbr/noop) (facts only; no code is used).
