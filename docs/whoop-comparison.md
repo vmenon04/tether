@@ -17,15 +17,15 @@ Three cautions. WHOOP is a yardstick, not ground truth: where the two disagree, 
 <!-- comparison:start -->
 | Metric | Nights | Average difference | 95% of differences within | Correlation | Same direction night to night |
 | --- | --- | --- | --- | --- | --- |
-| Recovery | 13 | different scale | different scale | 0.84 | 11 of 12 |
-| Strain | 17 | different scale | different scale | 0.95 | 15 of 16 |
-| Sleep | 18 | -0.4 h | -1.1 to +0.3 h | 0.94 | 16 of 17 |
-| HRV | 18 | -5.6 ms | -28.5 to +17.2 ms | 0.96 | 15 of 17 |
-| Sleep efficiency | too few | | | | |
-| Resting heart rate | 18 | +0.1 bpm | -2.3 to +2.5 bpm | 0.94 | 17 of 17 |
-| Respiratory rate | 18 | -1.6 /min | -2.3 to -0.9 /min | 0.89 | 14 of 17 |
-| Skin temperature | 18 | -0.17 C | -0.65 to +0.32 C | 0.89 | 16 of 17 |
-| Blood oxygen | 18 | +0.0 % | -0.6 to +0.6 % | 0.98 | 17 of 17 |
+| Recovery | 16 | different scale | different scale | 0.81 | 13 of 15 |
+| Strain | 19 | different scale | different scale | 0.95 | 17 of 18 |
+| Sleep | 21 | -0.4 h | -1.0 to +0.3 h | 0.95 | 19 of 20 |
+| HRV | 21 | -3.9 ms | -26.8 to +18.9 ms | 0.96 | 18 of 20 |
+| Sleep efficiency | 21 | -6 % | -16 to +4 % | 0.28 | 11 of 20 |
+| Resting heart rate | 21 | +0.2 bpm | -2.1 to +2.5 bpm | 0.95 | 19 of 19 |
+| Respiratory rate | 21 | -1.7 /min | -2.3 to -1.0 /min | 0.88 | 16 of 20 |
+| Skin temperature | 21 | -0.15 C | -0.64 to +0.34 C | 0.87 | 18 of 20 |
+| Blood oxygen | 21 | -0.0 % | -0.6 to +0.6 % | 0.98 | 20 of 20 |
 <!-- comparison:end -->
 
 ## Workouts
