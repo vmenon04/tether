@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.11.0](https://github.com/vmenon04/tether/compare/v0.10.0...v0.11.0) (2026-12-03)
+
+
+### Features
+
+* **today-page:** link the source code from every page ([#56](https://github.com/vmenon04/tether/issues/56)) ([8e62d87](https://github.com/vmenon04/tether/commit/8e62d8740923fe3b6a8ba3ed63847e87af28f30a))
+
+
+### Documentation
+
+* point links at the renamed repo and docs path ([#54](https://github.com/vmenon04/tether/issues/54)) ([7559d78](https://github.com/vmenon04/tether/commit/7559d7898e13501479758d11c09ec1c862a40bbe))
+
 ## [0.10.0](https://github.com/vmenon04/vhoop/compare/v0.9.0...v0.10.0) (2026-12-03)
 
 
