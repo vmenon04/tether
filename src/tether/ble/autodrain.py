@@ -1,5 +1,5 @@
 """Automatic band drains from the owner's Mac (issue #12): when to drain, what happened,
-and whom to tell. No Bluetooth here: the drain itself is `scripts/ble_spike.py`, run as a
+and whom to tell. No Bluetooth here: the drain itself is `scripts/band.py`, run as a
 separate process, so the commands sent to the band stay exactly the allowlisted ones it
 already uses. `scripts/auto_drain.py` wires this module to that script, `push_ble.sh`,
 ntfy and a log file; a launchd agent runs it every hour or so.
@@ -41,7 +41,7 @@ class Outcome(Enum):
     DRAINED = "drained and copied to the server"
 
 
-# Text the drain script prints in these cases (scripts/ble_spike.py).
+# Text the drain script prints in these cases (scripts/band.py).
 STALE_BOND_MARK = "still holds a bond the band has since deleted"
 RESTORE_FAILED_MARK = "could NOT be put back"
 
@@ -155,7 +155,7 @@ FIXES = {
     Outcome.NO_PERMISSION: "System Settings, Privacy & Security, Bluetooth: allow the program "
     "the drain agent runs (see docs/band.md, Automatic drains).",
     Outcome.RESTORE_FAILED: "Don't open the WHOOP app yet. Run "
-    "`uv run --group ble python scripts/ble_spike.py restore <capture directory>` "
+    "`uv run --group ble python scripts/band.py restore <capture directory>` "
     "(the newest drain in captures/).",
 }
 
@@ -217,7 +217,7 @@ def scan_command() -> list[str]:
         "--group",
         "ble",
         "python",
-        "scripts/ble_spike.py",
+        "scripts/band.py",
         "scan",
         "--timeout",
         "20",
@@ -226,7 +226,7 @@ def scan_command() -> list[str]:
 
 def drain_command(config: Config) -> list[str]:
     command = [
-        "uv", "run", "--group", "ble", "python", "scripts/ble_spike.py", "drain",
+        "uv", "run", "--group", "ble", "python", "scripts/band.py", "drain",
         "--yes", "--no-prompt", "--attempts", "2",
     ]  # fmt: skip
     if config.restore:

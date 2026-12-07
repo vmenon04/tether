@@ -1,6 +1,6 @@
 ---
 name: whoop-ble
-description: Facts and hard safety rules for talking to the WHOOP 5.0 band directly over Bluetooth LE. Use when writing or changing anything under src/tether/ble, scripts/ble_spike.py, the collector, BLE storage or decoders, or when deciding which commands may be sent to the band.
+description: Facts and hard safety rules for talking to the WHOOP 5.0 band directly over Bluetooth LE. Use when writing or changing anything under src/tether/ble, scripts/band.py, the collector, BLE storage or decoders, or when deciding which commands may be sent to the band.
 ---
 
 # WHOOP 5.0 over Bluetooth LE
@@ -30,9 +30,9 @@ When the band contradicts this file, the band wins: update the file and say so.
 - The band holds one encrypted bond and serves one central at a time. It advertises only when nothing is connected.
 - Each stored record goes to whichever client acknowledges it first. `HISTORICAL_DATA_RESULT` (23) moves the band's **trim** position, and the WHOOP app syncs from trim.
 - So a normal drain by this project means WHOOP's cloud never receives those hours, and the API side of this project gets gaps.
-- Without an acknowledgement the band stops after the first burst and trim does not move. That is what `ble_spike.py peek` relies on, and it reads the range before and after to check.
+- Without an acknowledgement the band stops after the first burst and trim does not move. That is what `band.py peek` relies on, and it reads the range before and after to check.
 - ONE SOURCE (wearable5.0, one band, firmware 50.43.2): an acknowledgement carrying an older position, sent during a transfer after a `HISTORY_END`, moves trim back, so a drain can be undone and the app then uploads everything. The owner approved this on 2026-11-12 for one purpose: `build_trim_restore()` puts trim back to the position the band reported at the start of the same drain. It takes that `DataRange`, never a page number. Not yet run on the band.
-- Re-reading older history uses the same frame with an older page. `build_trim_rewind()` implements it (a bounded number of pages back from the write head, clamped to history the band still holds), and `ble_spike.py drain --reread-hours` always follows it with a restore. The owner ran it once on 2026-11-12 by typing the confirmation. That is consent for that run, not standing approval: do not build anything that rewinds unattended until the owner says so. No other use of command 23 exists.
+- Re-reading older history uses the same frame with an older page. `build_trim_rewind()` implements it (a bounded number of pages back from the write head, clamped to history the band still holds), and `band.py drain --reread-hours` always follows it with a restore. The owner ran it once on 2026-11-12 by typing the confirmation. That is consent for that run, not standing approval: do not build anything that rewinds unattended until the owner says so. No other use of command 23 exists.
 - BAND (2026-11-12): pairing the Mac removed the phone's bond; the WHOOP app had to be re-paired afterwards. Swapping between the app and this project costs a re-pair each way.
 
 ## GATT (BAND, 2026-11-12)
@@ -123,5 +123,5 @@ whoop-vault documents 22 with no argument and wearable5.0 with `00`; after zero-
 
 ## Platform notes
 
-- macOS: bleak cannot pair explicitly. The system pairs when an encrypted characteristic is first used, and may show a prompt. The terminal needs Bluetooth permission, and without it the first scan hangs silently; `ble_spike.py` checks for that. Device addresses are per-Mac UUIDs.
+- macOS: bleak cannot pair explicitly. The system pairs when an encrypted characteristic is first used, and may show a prompt. The terminal needs Bluetooth permission, and without it the first scan hangs silently; `band.py` checks for that. Device addresses are per-Mac UUIDs.
 - Linux: needs BlueZ and an adapter (untested by this project). whoop-vault's working order is: agent `NoInputNoOutput`, keep `scan on` running, then `trust`, `connect`, `pair`. DISPUTED minimum BlueZ version: 5.66 or 5.85.

@@ -22,7 +22,7 @@ from tether.db import SessionFactory
 from tether.models import BleEvent, BleMinute, BleNight, MetricValue
 from tether.registry import NIGHTLY
 
-# Capture directories are named by `ble_spike.py` as YYYYMMDD-HHMMSS-<stage>, in the
+# Capture directories are named by `band.py` as YYYYMMDD-HHMMSS-<stage>, in the
 # capturing computer's local time.
 CAPTURE_NAME = re.compile(r"^(\d{8}-\d{6})-")
 
