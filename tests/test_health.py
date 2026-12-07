@@ -92,3 +92,19 @@ async def test_uptime_fails_when_reauthorization_is_needed(
     response = await get_uptime(settings, session_factory)
     assert response.status_code == 503
     assert response.json()["checks"]["token"] == "reauth_required"
+
+
+async def test_uptime_reports_whoop_as_ended_when_syncing_is_off(
+    settings: Settings, session_factory: SessionFactory
+) -> None:
+    # What the server holds after the membership ends: a token WHOOP no longer accepts
+    # and a last sync long ago. Neither is a failure any more.
+    await seed_token(session_factory, status="reauth_required")
+    await add_sync(session_factory, hours_ago=24 * 30)
+    settings = settings.model_copy(update={"whoop_sync": False})
+    response = await get_uptime(settings, session_factory)
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "ok",
+        "checks": {"database": "ok", "token": "ended", "sync": "ended"},
+    }

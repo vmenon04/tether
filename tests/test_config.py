@@ -103,3 +103,11 @@ async def test_connects_with_a_password_full_of_special_characters(
             assert (await conn.execute(text("SELECT current_user"))).scalar_one() == "nasty_role"
     finally:
         await nasty_engine.dispose()
+
+
+def test_whoop_sync_is_on_by_default_and_read_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert make().whoop_sync is True
+    monkeypatch.setenv("WHOOP_SYNC", "false")
+    assert make().whoop_sync is False

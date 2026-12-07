@@ -4,7 +4,9 @@
 <h1>Tether</h1>
 
 <h2>WHOOP connection</h2>
-{% if token_status == "active" %}
+{% if not whoop_sync %}
+<p class="muted">Ended. WHOOP syncing is off; the data below stays archived.</p>
+{% elif token_status == "active" %}
 <p class="ok">Connected.</p>
 <dl>
   <dt>Token refreshed</dt><dd>{{ when(token_updated_at) }}</dd>

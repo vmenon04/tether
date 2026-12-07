@@ -46,6 +46,11 @@ class Settings(BaseSettings):
     whoop_auth_url: str = "https://api.prod.whoop.com/oauth/oauth2/auth"
     whoop_token_url: str = "https://api.prod.whoop.com/oauth/oauth2/token"
     whoop_api_base_url: str = "https://api.prod.whoop.com/developer"
+    # False once the WHOOP membership has ended: the worker stops calling WHOOP (token
+    # refresh, webhook events, reconciliation) and the morning-recovery alert, and the
+    # status pages report WHOOP as ended. The archive, daily_outcomes and the comparison
+    # with WHOOP keep working from what was stored.
+    whoop_sync: bool = True
 
     local_timezone: str = "America/New_York"
     # Estimated maximum heart rate for training load (Strain), e.g. 208 - 0.7 x age

@@ -65,6 +65,7 @@ async def status(request: Request) -> Response:
         request,
         "status.html",
         {
+            "whoop_sync": request.app.state.settings.whoop_sync,
             # Only status and times. Token values never reach a template.
             "token_status": token.status if token else None,
             "token_expires_at": token.expires_at if token else None,
