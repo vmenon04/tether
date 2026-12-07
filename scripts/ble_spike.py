@@ -607,7 +607,8 @@ This moves the band's sync position BACK about {hours:g} hours, reads forward fr
 there to now, then puts the position back exactly where it started and checks it.
 It re-reads history the WHOOP app already has; the app loses nothing if the final
 restore succeeds, and receives some history twice if it does not.
-The method is documented by one project, on this band's firmware (50.43.2.0).
+The method is documented by one project (firmware 50.43.2.0); it has worked on this
+band on 50.43.2.0 and 50.44.1.0.
 Type 'reread' to go ahead: """
 
 DRAIN_WARNING = """\
