@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/vmenon04/tether/compare/v0.11.0...v0.12.0) (2026-12-07)
+
+
+### Features
+
+* **pipeline:** switch WHOOP syncing off when the membership ends ([#57](https://github.com/vmenon04/tether/issues/57)) ([6f6b621](https://github.com/vmenon04/tether/commit/6f6b6213a122b2c75390aef3a95ec33d352891e7))
+
 ## [0.11.0](https://github.com/vmenon04/tether/compare/v0.10.0...v0.11.0) (2026-12-03)
 
 
