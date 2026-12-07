@@ -15,6 +15,7 @@ router = APIRouter()
 log = logging.getLogger(__name__)
 
 SYNC_GRACE = timedelta(minutes=30)
+ENDED = "ended"  # WHOOP syncing switched off (WHOOP_SYNC=false): not a failure
 
 
 @router.get("/healthz")
@@ -35,6 +36,8 @@ async def uptime(request: Request, response: Response) -> dict[str, object]:
     is usable, and the worker finished a sync without error recently enough.
 
     The body names which check failed and nothing else: no data, times or counts.
+    With WHOOP syncing off (the membership ended), only the database is checked and the
+    WHOOP checks read "ended".
     """
     settings = request.app.state.settings
     checks = {"database": "failed", "token": "unknown", "sync": "unknown"}
@@ -60,7 +63,9 @@ async def uptime(request: Request, response: Response) -> dict[str, object]:
             checks["sync"] = "ok" if fresh else "stale"
     except Exception:
         log.exception("uptime: database check failed")
-    healthy = all(value == "ok" for value in checks.values())
+    if not settings.whoop_sync:
+        checks.update(token=ENDED, sync=ENDED)
+    healthy = all(value in ("ok", ENDED) for value in checks.values())
     if not healthy:
         response.status_code = 503
     return {"status": "ok" if healthy else "degraded", "checks": checks}

@@ -62,3 +62,11 @@ async def test_scheduler_declares_jobs(
         "band_freshness",
         "import_captures",
     } == {job.id for job in scheduler.get_jobs()}
+
+
+async def test_scheduler_without_whoop_sync_keeps_only_band_jobs(
+    session_factory: SessionFactory, http: httpx.AsyncClient, settings: Settings
+) -> None:
+    settings = settings.model_copy(update={"whoop_sync": False})
+    scheduler = build_scheduler(WorkerContext.create(settings, session_factory, http))
+    assert {"band_freshness", "import_captures"} == {job.id for job in scheduler.get_jobs()}

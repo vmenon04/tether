@@ -34,14 +34,10 @@ def _guarded(job: Job, ctx: WorkerContext) -> Callable[[], Awaitable[None]]:
     return run
 
 
-def build_scheduler(ctx: WorkerContext) -> AsyncIOScheduler:
-    """Declare every job here. Jobs live in code, not in a job store."""
+def _add_whoop_jobs(scheduler: AsyncIOScheduler, ctx: WorkerContext, now: datetime) -> None:
+    """The jobs that need a WHOOP membership: every WHOOP API call, and the alert for a
+    missing WHOOP recovery."""
     settings = ctx.settings
-    scheduler = AsyncIOScheduler(
-        timezone=UTC,
-        job_defaults={"coalesce": True, "max_instances": 1, "misfire_grace_time": 300},
-    )
-    now = datetime.now(UTC)
     scheduler.add_job(
         _guarded(jobs.refresh_token_job, ctx),
         "interval",
@@ -70,6 +66,20 @@ def build_scheduler(ctx: WorkerContext) -> AsyncIOScheduler:
         timezone=settings.tz,
         id="morning_recovery",
     )
+
+
+def build_scheduler(ctx: WorkerContext) -> AsyncIOScheduler:
+    """Declare every job here. Jobs live in code, not in a job store."""
+    settings = ctx.settings
+    scheduler = AsyncIOScheduler(
+        timezone=UTC,
+        job_defaults={"coalesce": True, "max_instances": 1, "misfire_grace_time": 300},
+    )
+    now = datetime.now(UTC)
+    if settings.whoop_sync:
+        _add_whoop_jobs(scheduler, ctx, now)
+    else:
+        log.info("WHOOP syncing is off (WHOOP_SYNC=false); only band jobs are scheduled")
     scheduler.add_job(
         _guarded(jobs.band_freshness_job, ctx),
         "cron",

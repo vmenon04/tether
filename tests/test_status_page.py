@@ -85,3 +85,23 @@ async def test_pages_link_the_icons_and_they_are_served(api: httpx.AsyncClient) 
 async def test_pages_link_the_source(api: httpx.AsyncClient) -> None:
     for path in ("/status", "/privacy"):
         assert 'href="https://github.com/vmenon04/tether"' in (await api.get(path)).text
+
+
+async def test_status_page_says_whoop_ended_when_syncing_is_off(
+    settings: Settings, session_factory: SessionFactory
+) -> None:
+    await seed_token(session_factory, status="reauth_required")
+    async with session_factory() as session, session.begin():
+        await upsert.upsert_sleep(session, payloads.sleep())
+    app = create_app(settings.model_copy(update={"whoop_sync": False}), session_factory)
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="https://whoop.test"
+        ) as client,
+    ):
+        response = await client.get("/status")
+    assert response.status_code == 200
+    assert "Ended." in response.text
+    assert "Reconnect WHOOP" not in response.text
+    assert "Connect WHOOP" not in response.text

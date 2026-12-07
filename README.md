@@ -84,6 +84,7 @@ Check it: `curl -sI https://whoop.example.com/status` should redirect to the Acc
 - **Notifications** (optional): set `NTFY_URL` to an [ntfy](https://ntfy.sh) topic URL. You get a warning if no recovery is scored by noon, a message if WHOOP sign-in is needed again, and a reminder when the band hasn't been drained for 36 hours (`BAND_STALE_HOURS`), repeated daily with the days left before the band starts overwriting its history (`BAND_HISTORY_DAYS`, 22).
 - **If WHOOP sign-in expires,** `/status` shows **Reconnect WHOOP**. Data from the gap is picked up afterwards, as long as the gap is under a week; for longer ones run `backfill --since`.
 - **Uptime monitoring:** `GET /uptime` answers 200 only while the database, the WHOOP token and the last sync are all healthy. Otherwise it answers 503 and names the failing check.
+- **When your WHOOP membership ends,** set `WHOOP_SYNC=false` and restart. The worker stops calling WHOOP and stops the missing-recovery warning; band imports and the band reminder carry on. Everything already archived stays, and `/status` and `/uptime` report WHOOP as ended instead of failing.
 
 **Backups.** WHOOP data can be downloaded again while you are a member, but band metrics and their history exist only here. Run `./scripts/backup.sh` from cron and copy `backups/` somewhere else. The dumps contain your WHOOP tokens, so treat them like `.env`. To restore:
 ```sh
