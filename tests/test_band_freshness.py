@@ -14,7 +14,7 @@ from tether.config import Settings
 from tether.db import SessionFactory
 from tether.health import band_freshness, check_band_freshness, should_alert
 
-NTFY = "https://ntfy.test/whoop-topic"
+NTFY = "https://ntfy.test/tether-topic"
 
 
 @pytest.fixture
@@ -23,9 +23,6 @@ def rules() -> Settings:
     return Settings(
         _env_file=None,
         database_url=SecretStr("postgresql+psycopg://unused/unused"),
-        whoop_client_id="test-client-id",
-        whoop_client_secret=SecretStr("test-client-secret"),
-        public_base_url="https://whoop.test",
     )
 
 
@@ -60,10 +57,10 @@ async def test_check_alerts_with_the_days_left(
     session_factory: SessionFactory,
     settings: Settings,
     http: httpx.AsyncClient,
-    whoop_mock: respx.MockRouter,
+    http_mock: respx.MockRouter,
 ) -> None:
     settings = settings.model_copy(update={"ntfy_url": NTFY})
-    route = whoop_mock.post(NTFY).mock(return_value=httpx.Response(200))
+    route = http_mock.post(NTFY).mock(return_value=httpx.Response(200))
     newest = NOW - timedelta(hours=36, minutes=30)
     async with session_factory() as session, session.begin():
         session.add(minute(newest - timedelta(minutes=1), 60.0))
@@ -88,10 +85,10 @@ async def test_check_is_quiet_without_band_data(
     session_factory: SessionFactory,
     settings: Settings,
     http: httpx.AsyncClient,
-    whoop_mock: respx.MockRouter,
+    http_mock: respx.MockRouter,
 ) -> None:
     settings = settings.model_copy(update={"ntfy_url": NTFY})
-    route = whoop_mock.post(NTFY).mock(return_value=httpx.Response(200))
+    route = http_mock.post(NTFY).mock(return_value=httpx.Response(200))
     freshness = await check_band_freshness(session_factory, settings, http=http, now=NOW)
     assert freshness.newest is None
     assert route.call_count == 0

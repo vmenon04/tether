@@ -1,19 +1,13 @@
-"""`tether` command line.
-
-Commands that call WHOOP are meant to run in the worker container:
-    docker compose exec worker tether backfill
-They read the stored token and never refresh it; the worker's schedule does that.
-"""
+"""`tether` command line."""
 
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
-import httpx
 import typer
 
 from tether.ble.capture import NOTIFICATIONS_FILE
@@ -24,69 +18,15 @@ from tether.ble.minutes import MINUTES_VERSION
 from tether.ble.store import describe_files, recent_captures, since_days
 from tether.config import get_settings
 from tether.db import make_engine, make_session_factory
-from tether.ingest import sync as sync_module
-from tether.ingest.sync import SyncSummary
 from tether.log import configure_logging
 from tether.setup_db import setup_database
-from tether.whoop.client import WhoopClient
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 
 
 @app.callback()
 def _root() -> None:
-    """WHOOP archive and band data."""
-
-
-async def _with_client(kind: str, since: datetime | None, days: int | None) -> SyncSummary:
-    settings = get_settings()
-    configure_logging(settings.log_level)
-    engine = make_engine(settings.db_url)
-    try:
-        async with httpx.AsyncClient(timeout=30.0) as http:
-            session_factory = make_session_factory(engine)
-            client = WhoopClient(http, session_factory, settings)
-            if kind == "backfill":
-                return await sync_module.backfill(client, session_factory, since=since)
-            return await sync_module.reconcile(
-                client,
-                session_factory,
-                window_days=days or settings.reconcile_window_days,
-                kind="manual",
-            )
-    finally:
-        await engine.dispose()
-
-
-def _report(summary: SyncSummary) -> None:
-    typer.echo(
-        f"{summary.kind}: {summary.records_seen} records seen, "
-        f"{summary.rows_upserted} upserted, {summary.rows_deleted} soft-deleted"
-    )
-    for error in summary.errors:
-        typer.echo(f"error: {error}", err=True)
-    if not summary.ok:
-        raise typer.Exit(1)
-
-
-@app.command()
-def backfill(
-    since: Annotated[
-        datetime | None,
-        typer.Option(formats=["%Y-%m-%d"], help="Only load records from this UTC date on."),
-    ] = None,
-) -> None:
-    """Load WHOOP history for every collection. Safe to re-run."""
-    start = since.replace(tzinfo=UTC) if since else None
-    _report(asyncio.run(_with_client("backfill", start, None)))
-
-
-@app.command()
-def sync(
-    days: Annotated[int | None, typer.Option(min=1, help="Trailing window in days.")] = None,
-) -> None:
-    """Run the reconciliation now: poll cycles and re-fetch the trailing window."""
-    _report(asyncio.run(_with_client("manual", None, days)))
+    """The band's own data, and the archived WHOOP history."""
 
 
 async def _setup_db() -> None:

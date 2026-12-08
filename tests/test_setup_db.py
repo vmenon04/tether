@@ -7,7 +7,6 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from tests.fakes import seed_token
 from tether.config import Settings
 from tether.db import SessionFactory
 from tether.setup_db import apply_app_config, ensure_grafana_role, setup_database
@@ -31,10 +30,9 @@ async def test_app_config_follows_the_setting(
     assert value == "Europe/London"
 
 
-async def test_grafana_role_reads_analysis_data_but_not_secrets(
+async def test_grafana_role_reads_analysis_data_and_nothing_more(
     session_factory: SessionFactory, settings: Settings, database_url: str
 ) -> None:
-    await seed_token(session_factory, access="at-SECRET")
     await setup_database(
         session_factory, settings.model_copy(update={"grafana_db_password": SecretStr(PASSWORD)})
     )
@@ -44,8 +42,6 @@ async def test_grafana_role_reads_analysis_data_but_not_secrets(
             for readable in (
                 "SELECT count(*) FROM daily_outcomes",
                 "SELECT count(*) FROM cycles",
-                "SELECT count(*) FROM sync_runs",
-                "SELECT count(*) FROM webhook_events WHERE status = 'pending'",
                 "SELECT local_timezone FROM app_config",
                 "SELECT count(*) FROM ble_nights",
                 "SELECT metric, value FROM metric_values",
@@ -60,10 +56,6 @@ async def test_grafana_role_reads_analysis_data_but_not_secrets(
             ):
                 await conn.execute(text(readable))
         for forbidden in (
-            "SELECT * FROM oauth_token",
-            "SELECT access_token FROM oauth_token",
-            "SELECT payload FROM webhook_events",
-            "SELECT * FROM webhook_events",
             # Undecoded event payloads can carry the band's serial numbers.
             "SELECT payload_hex FROM ble_events",
             "SELECT * FROM ble_events",

@@ -175,94 +175,6 @@ def dashboard(
     }
 
 
-OK_THEN_BAD = [(None, "green"), (1, "orange"), (5, "red")]
-
-# WHOOP API ingestion: is data arriving and being processed?
-PIPELINE_ROWS: list[tuple[int, list[Panel]]] = [
-    (
-        4,
-        [
-            stat(
-                "Hours since last scored recovery",
-                "SELECT extract(epoch FROM now() - max(outcome_sleep_end)) / 3600 "
-                "FROM daily_outcomes WHERE outcome_scored",
-                unit="h",
-                steps=[(None, "green"), (30, "orange"), (40, "red")],
-            ),
-            stat(
-                "Hours since last clean sync",
-                "SELECT extract(epoch FROM now() - max(finished_at)) / 3600 "
-                "FROM sync_runs WHERE error IS NULL AND finished_at IS NOT NULL",
-                unit="h",
-                steps=[(None, "green"), (4, "orange"), (8, "red")],
-            ),
-            stat(
-                "Webhook events waiting",
-                "SELECT count(*) FROM webhook_events WHERE status = 'pending'",
-                steps=OK_THEN_BAD,
-            ),
-            stat(
-                "Webhook events failed",
-                "SELECT count(*) FROM webhook_events WHERE status = 'failed'",
-                steps=[(None, "green"), (1, "red")],
-            ),
-        ],
-    ),
-    (
-        7,
-        [
-            series(
-                "Mornings with a scored recovery (1 = yes)",
-                "SELECT (local_date + 1)::timestamp AS time, outcome_scored::int AS scored "
-                "FROM daily_outcomes "
-                "WHERE $__timeFilter((local_date + 1)::timestamp) "
-                "AND local_date < (now() AT TIME ZONE (SELECT local_timezone FROM app_config))::date "
-                "ORDER BY 1",
-                bars=True,
-            ),
-            series(
-                "Webhook events per day",
-                "SELECT date_trunc('day', received_at) AS time, type AS metric, count(*) AS events "
-                "FROM webhook_events WHERE $__timeFilter(received_at) GROUP BY 1, 2 ORDER BY 1",
-                bars=True,
-                stacking={"mode": "normal"},
-            ),
-        ],
-    ),
-    (
-        8,
-        [
-            table(
-                "Recent syncs",
-                "SELECT started_at, kind, rows_upserted, rows_deleted, "
-                "round(extract(epoch FROM finished_at - started_at)) AS seconds, error "
-                "FROM sync_runs ORDER BY id DESC LIMIT 15",
-            ),
-            table(
-                "Rows by score state",
-                "SELECT 'cycles' AS record, score_state, count(*) AS rows FROM cycles GROUP BY 2 "
-                "UNION ALL SELECT 'sleeps', score_state, count(*) FROM sleeps "
-                "WHERE deleted_at IS NULL GROUP BY 2 "
-                "UNION ALL SELECT 'recoveries', score_state, count(*) FROM recoveries "
-                "WHERE deleted_at IS NULL GROUP BY 2 "
-                "UNION ALL SELECT 'workouts', score_state, count(*) FROM workouts "
-                "WHERE deleted_at IS NULL GROUP BY 2 ORDER BY 1, 2",
-            ),
-        ],
-    ),
-    (
-        6,
-        [
-            table(
-                "Webhook events that failed or are retrying",
-                "SELECT received_at, type, resource_id, status, attempts, error "
-                "FROM webhook_events WHERE status <> 'done' ORDER BY received_at DESC LIMIT 20",
-            )
-        ],
-    ),
-]
-
-
 # Band metrics are shown for the current metrics version only: regenerate after a bump.
 BAND = f"ble_nights WHERE metrics_version = '{METRICS_VERSION}'"
 MINUTES = f"ble_minutes WHERE minutes_version = '{MINUTES_VERSION}'"
@@ -699,7 +611,7 @@ BAND_QUALITY_ROWS: list[tuple[int, list[Panel]]] = [
 DATA_HEALTH = dashboard(
     "whoop-data-health",
     "Data health",
-    layout(PIPELINE_ROWS + BAND_QUALITY_ROWS),
+    layout(BAND_QUALITY_ROWS),
     days=30,
 )
 

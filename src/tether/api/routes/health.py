@@ -3,19 +3,12 @@
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Request, Response
-from sqlalchemy import func, select, text
-
-from tether.models import OAuthToken, SyncRun
-from tether.models.plumbing import TOKEN_ACTIVE
+from sqlalchemy import text
 
 router = APIRouter()
 log = logging.getLogger(__name__)
-
-SYNC_GRACE = timedelta(minutes=30)
-ENDED = "ended"  # WHOOP syncing switched off (WHOOP_SYNC=false): not a failure
 
 
 @router.get("/healthz")
@@ -32,40 +25,16 @@ async def healthz(request: Request, response: Response) -> dict[str, str]:
 
 @router.get("/uptime")
 async def uptime(request: Request, response: Response) -> dict[str, object]:
-    """200 only while the whole chain works: the database answers, the WHOOP token
-    is usable, and the worker finished a sync without error recently enough.
-
-    The body names which check failed and nothing else: no data, times or counts.
-    With WHOOP syncing off (the membership ended), only the database is checked and the
-    WHOOP checks read "ended".
-    """
-    settings = request.app.state.settings
-    checks = {"database": "failed", "token": "unknown", "sync": "unknown"}
+    """For an uptime monitor: 200 while the database answers. The body names the check
+    and its result, nothing else."""
+    checks = {"database": "failed"}
     try:
         async with request.app.state.session_factory() as session:
-            token = await session.get(OAuthToken, 1)
-            last_good_sync = (
-                await session.execute(
-                    select(func.max(SyncRun.finished_at)).where(SyncRun.error.is_(None))
-                )
-            ).scalar()
+            await session.execute(text("SELECT 1"))
         checks["database"] = "ok"
-        if token is None:
-            checks["token"] = "missing"
-        else:
-            checks["token"] = "ok" if token.status == TOKEN_ACTIVE else token.status
-        # Two missed reconciliations in a row means the worker is down or WHOOP calls fail.
-        allowed = 2 * timedelta(hours=settings.reconcile_interval_hours) + SYNC_GRACE
-        if last_good_sync is None:
-            checks["sync"] = "never"
-        else:
-            fresh = datetime.now(UTC) - last_good_sync <= allowed
-            checks["sync"] = "ok" if fresh else "stale"
     except Exception:
         log.exception("uptime: database check failed")
-    if not settings.whoop_sync:
-        checks.update(token=ENDED, sync=ENDED)
-    healthy = all(value in ("ok", ENDED) for value in checks.values())
+    healthy = all(value == "ok" for value in checks.values())
     if not healthy:
         response.status_code = 503
     return {"status": "ok" if healthy else "degraded", "checks": checks}

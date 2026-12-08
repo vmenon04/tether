@@ -8,13 +8,13 @@ How closely each metric agrees with WHOOP's is on [compared with WHOOP](whoop-co
 
 ## Where the data comes from
 
-### The WHOOP developer API
+### The WHOOP archive
 
-With the owner's permission (OAuth), the app reads their recovery, sleep, cycle and workout records from WHOOP's public API. WHOOP announces new records by webhook, and every three hours a reconciliation re-reads the last seven days, so a missed notification is never a missing record. Every record is stored with WHOOP's original payload, and only records WHOOP has finished scoring are ever analysed.
+While the owner was a WHOOP member, the app read their recovery, sleep, cycle and workout records from WHOOP's public API, with their permission (OAuth). Those records are kept, read-only, as the reference the band's metrics are compared with. Every record is stored with WHOOP's original payload, and only records WHOOP had finished scoring are ever analysed. The membership ended in December 2026 and the code that collected them was retired.
 
 ### The band itself, over Bluetooth
 
-The WHOOP 5.0 band keeps about three weeks of per-second history on the device. Its Bluetooth protocol is not published; independent projects have documented it by reverse engineering.[^wearable50][^noop] Tether reads that history directly and computes its own metrics from it, so the archive does not depend on a subscription. Only a short allowlist of read commands can be sent to the band; nothing that changes its firmware, settings or alarms. When history is read, the band's sync position is put back afterwards, so the WHOOP app still receives everything.
+The WHOOP 5.0 band keeps about three weeks of per-second history on the device. Its Bluetooth protocol is not published; independent projects have documented it by reverse engineering.[^wearable50][^noop] Tether reads that history directly and computes its own metrics from it, so the archive does not depend on a subscription. Only a short allowlist of read commands can be sent to the band; nothing that changes its firmware, settings or alarms. When history is read, the band's sync position can be put back afterwards, so a WHOOP app still in use receives everything.
 
 Each second the band records heart rate, the beat-to-beat (R-R) intervals it detected, skin temperature, orientation, movement, a step counter and its own state (awake, still, asleep). It also logs events such as putting the band on or taking it off, charging and battery level. Scores such as Recovery, Strain and sleep stages are not on the band: WHOOP computes them on its servers, and Tether does not try to reproduce them.
 

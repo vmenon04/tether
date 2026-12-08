@@ -39,7 +39,7 @@ packages = ["src/tether"]
 line-length = 100
 target-version = "py312"
 src = ["src", "tests"]
-extend-exclude = [".claude", "src/tether/whoop/generated.py", "src/tether/ble/vendor"]
+extend-exclude = [".claude", "src/tether/ble/vendor"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC", "S", "RUF", "DTZ", "PT"]
@@ -63,7 +63,7 @@ module = ["apscheduler.*", "testcontainers.*", "statsmodels.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = ["tether.whoop.generated", "tether.ble.vendor.*"]
+module = ["tether.ble.vendor.*"]
 ignore_errors = true
 
 [tool.pytest.ini_options]
@@ -77,7 +77,6 @@ ble = [
     "bleak>=1.0",
 ]
 dev = [
-    "datamodel-code-generator>=0.94.0",
     "mypy>=2.4.1",
     "pandas-stubs>=3.1.0.261029",
     "pytest>=9.2.0",
