@@ -20,7 +20,6 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.pool import NullPool
 from testcontainers.community.postgres import PostgresContainer
 
-from tests.fakes import FakeTokenServer
 from tether.api.app import create_app
 from tether.config import Settings
 from tether.db import SessionFactory, make_session_factory
@@ -60,25 +59,14 @@ def settings(database_url: str) -> Settings:
     return Settings(
         _env_file=None,
         database_url=SecretStr(database_url),
-        whoop_client_id="test-client-id",
-        whoop_client_secret=SecretStr("test-client-secret"),
-        public_base_url="https://whoop.test",
-        event_backoff_base_seconds=1,
     )
 
 
 @pytest.fixture
-def whoop_mock() -> Iterator[respx.MockRouter]:
+def http_mock() -> Iterator[respx.MockRouter]:
     """Every outbound httpx call is intercepted. Unmocked requests fail the test."""
     with respx.mock(assert_all_called=False, assert_all_mocked=True) as router:
         yield router
-
-
-@pytest.fixture
-def token_server(whoop_mock: respx.MockRouter, settings: Settings) -> FakeTokenServer:
-    server = FakeTokenServer()
-    whoop_mock.post(settings.whoop_token_url).mock(side_effect=server)
-    return server
 
 
 @pytest.fixture
@@ -96,7 +84,7 @@ async def api(
     async with (
         app.router.lifespan_context(app),
         httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="https://whoop.test"
+            transport=httpx.ASGITransport(app=app), base_url="https://tether.test"
         ) as client,
     ):
         yield client

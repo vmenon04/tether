@@ -12,20 +12,13 @@ from tether.db import database_url_from_env, make_engine
 def make(**overrides: object) -> Settings:
     values: dict[str, object] = {
         "database_url": "postgresql+asyncpg://u:p@localhost/db",
-        "whoop_client_id": "cid",
-        "whoop_client_secret": "secret",
     }
     values.update(overrides)
     return Settings(_env_file=None, **values)  # type: ignore[arg-type]
 
 
-def test_redirect_uri_is_built_from_public_base_url() -> None:
-    settings = make(public_base_url="https://example.test/")
-    assert settings.redirect_uri == "https://example.test/oauth/callback"
-
-
 def test_secret_is_not_in_repr() -> None:
-    assert "secret" not in repr(make().whoop_client_secret)
+    assert "secret" not in repr(make(ntfy_token="secret").ntfy_token)
 
 
 def test_unknown_timezone_is_rejected() -> None:
@@ -39,15 +32,13 @@ NASTY = "p@ss:w/rd#1?x%y&z=$ 'q\""
 def test_database_url_is_built_from_parts_with_any_password() -> None:
     settings = Settings(
         _env_file=None,
-        whoop_client_id="cid",
-        whoop_client_secret=SecretStr("secret"),
-        postgres_user="whoop",
+        postgres_user="tether",
         postgres_password=SecretStr(NASTY),
         postgres_db="tether",
     )
     url = settings.db_url
     assert (url.username, url.password, url.host, url.port, url.database) == (
-        "whoop",
+        "tether",
         NASTY,
         "db",
         5432,
@@ -64,17 +55,17 @@ def test_full_database_url_wins_over_parts() -> None:
 
 def test_missing_database_settings_are_rejected() -> None:
     with pytest.raises(ValidationError):
-        Settings(_env_file=None, whoop_client_id="cid", whoop_client_secret=SecretStr("s"))
+        Settings(_env_file=None)
 
 
 def test_env_helper_matches_settings() -> None:
-    env = {"POSTGRES_USER": "whoop", "POSTGRES_PASSWORD": NASTY, "POSTGRES_DB": "tether"}
+    env = {"POSTGRES_USER": "tether", "POSTGRES_PASSWORD": NASTY, "POSTGRES_DB": "tether"}
     url = database_url_from_env(env)
     assert url.password == NASTY
     assert url.host == "db"
     assert database_url_from_env({"DATABASE_URL": "postgresql+asyncpg://a:b@h/d"}).host == "h"
     with pytest.raises(RuntimeError, match="POSTGRES_PASSWORD"):
-        database_url_from_env({"POSTGRES_USER": "whoop", "POSTGRES_DB": "x"})
+        database_url_from_env({"POSTGRES_USER": "tether", "POSTGRES_DB": "x"})
 
 
 async def test_connects_with_a_password_full_of_special_characters(
@@ -89,8 +80,6 @@ async def test_connects_with_a_password_full_of_special_characters(
     assert base.database is not None
     settings = Settings(
         _env_file=None,
-        whoop_client_id="cid",
-        whoop_client_secret=SecretStr("secret"),
         postgres_host=base.host,
         postgres_port=base.port or 5432,
         postgres_user="nasty_role",
@@ -103,11 +92,3 @@ async def test_connects_with_a_password_full_of_special_characters(
             assert (await conn.execute(text("SELECT current_user"))).scalar_one() == "nasty_role"
     finally:
         await nasty_engine.dispose()
-
-
-def test_whoop_sync_is_on_by_default_and_read_from_the_environment(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    assert make().whoop_sync is True
-    monkeypatch.setenv("WHOOP_SYNC", "false")
-    assert make().whoop_sync is False

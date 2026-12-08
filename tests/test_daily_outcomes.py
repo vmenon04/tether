@@ -11,9 +11,8 @@ from typing import Any
 import pytest
 from sqlalchemy import text
 
-from tests import payloads
+from tests import archive, payloads
 from tether.db import SessionFactory
-from tether.ingest import upsert
 
 
 def uid(n: int) -> str:
@@ -37,14 +36,14 @@ async def add_night(
     sleep = payloads.sleep(sleep_id, start=start, end=end, nap=nap, cycle_id=cycle)
     sleep.update(sleep_overrides or {})
     async with session_factory() as session, session.begin():
-        await upsert.upsert_sleep(session, sleep)
+        await archive.upsert_sleep(session, sleep)
         if hrv is not None:
             recovery = payloads.recovery(sleep_id, cycle_id=cycle, score_state=recovery_state)
             if recovery_state == "SCORED":
                 recovery["score"]["hrv_rmssd_milli"] = hrv
             else:
                 del recovery["score"]
-            await upsert.upsert_recovery(session, recovery)
+            await archive.upsert_recovery(session, recovery)
     return sleep_id
 
 
@@ -223,12 +222,12 @@ async def test_soft_deleted_rows_are_ignored(session_factory: SessionFactory) ->
     )
     await add_night(session_factory, 2, "2026-06-11T03:00:00.000Z", "2026-06-11T11:00:00.000Z")
     async with session_factory() as session, session.begin():
-        await upsert.soft_delete_recovery(session, UUID(sleep_id))
+        await archive.soft_delete_recovery(session, UUID(sleep_id))
     row = (await outcomes(session_factory))[date(2026, 6, 9)]
     assert row["outcome_scored"] is False
 
     async with session_factory() as session, session.begin():
-        await upsert.soft_delete_sleep(session, UUID(sleep_id))
+        await archive.soft_delete_sleep(session, UUID(sleep_id))
     assert (await outcomes(session_factory))[date(2026, 6, 9)]["outcome_sleep_id"] is None
 
 
@@ -243,12 +242,12 @@ async def test_day_covariates_come_from_day_d(session_factory: SessionFactory) -
     async with session_factory() as session, session.begin():
         cycle = payloads.cycle(500)
         cycle["score"]["strain"] = 14.5
-        await upsert.upsert_cycle(session, cycle)
+        await archive.upsert_cycle(session, cycle)
         open_cycle = payloads.cycle(501, score_state="PENDING_SCORE")
         del open_cycle["score"]
-        await upsert.upsert_cycle(session, open_cycle)
+        await archive.upsert_cycle(session, open_cycle)
         # A workout at 18:00 local on Jun 10.
-        await upsert.upsert_workout(
+        await archive.upsert_workout(
             session,
             payloads.workout(start="2026-06-10T22:00:00.000Z", end="2026-06-10T23:00:00.000Z"),
         )

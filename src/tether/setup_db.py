@@ -20,13 +20,12 @@ log = logging.getLogger(__name__)
 
 GRAFANA_ROLE = "grafana_ro"
 
-# Whole tables and views Grafana may read. Never oauth_token.
+# Whole tables and views Grafana may read.
 GRAFANA_READABLE = (
     "cycles",
     "sleeps",
     "recoveries",
     "workouts",
-    "sync_runs",
     "app_config",
     "daily_outcomes",
     "ble_nights",
@@ -53,19 +52,6 @@ GRAFANA_READABLE_COLUMNS: dict[str, tuple[str, ...]] = {
         "imported_at",
     ),
 }
-# webhook_events without `payload`.
-GRAFANA_EVENT_COLUMNS = (
-    "id",
-    "trace_id",
-    "type",
-    "resource_id",
-    "received_at",
-    "status",
-    "attempts",
-    "next_attempt_at",
-    "processed_at",
-    "error",
-)
 
 
 async def apply_app_config(session_factory: SessionFactory, settings: Settings) -> None:
@@ -134,8 +120,7 @@ async def ensure_grafana_role(session_factory: SessionFactory, password: str) ->
         for name in GRAFANA_READABLE:
             if name in present:
                 await conn.exec_driver_sql(f"GRANT SELECT ON {name} TO {GRAFANA_ROLE}")
-        partial = {**GRAFANA_READABLE_COLUMNS, "webhook_events": GRAFANA_EVENT_COLUMNS}
-        for name, names in partial.items():
+        for name, names in GRAFANA_READABLE_COLUMNS.items():
             if name in present:
                 columns = ", ".join(names)
                 await conn.exec_driver_sql(f"GRANT SELECT ({columns}) ON {name} TO {GRAFANA_ROLE}")

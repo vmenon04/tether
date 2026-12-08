@@ -50,7 +50,6 @@
 <nav>
   <a href="/" class="{{ 'here' if here == '/' }}">Today</a>
   <a href="{{ request.app.state.settings.grafana_home }}" hx-boost="false">Dashboards</a>
-  <a href="/status" class="{{ 'here' if here.startswith('/status') }}">Status</a>
 </nav>
 {% endblock %}
 <main>

@@ -8,7 +8,6 @@ import httpx
 
 from tether.config import Settings
 from tether.db import SessionFactory
-from tether.whoop.client import WhoopClient
 
 
 @dataclass(frozen=True)
@@ -16,10 +15,9 @@ class WorkerContext:
     settings: Settings
     session_factory: SessionFactory
     http: httpx.AsyncClient
-    whoop: WhoopClient
 
     @classmethod
     def create(
         cls, settings: Settings, session_factory: SessionFactory, http: httpx.AsyncClient
     ) -> WorkerContext:
-        return cls(settings, session_factory, http, WhoopClient(http, session_factory, settings))
+        return cls(settings, session_factory, http)

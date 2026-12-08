@@ -12,16 +12,6 @@ from sqlalchemy import URL, make_url
 
 from tether.db import build_database_url
 
-WHOOP_SCOPES = (
-    "offline",
-    "read:recovery",
-    "read:cycles",
-    "read:sleep",
-    "read:workout",
-    "read:profile",
-    "read:body_measurement",
-)
-
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
@@ -35,22 +25,9 @@ class Settings(BaseSettings):
     postgres_password: SecretStr | None = None
     postgres_db: str | None = None
 
-    whoop_client_id: str
-    whoop_client_secret: SecretStr
-    # Where this app is reached in a browser; WHOOP redirects here after sign-in.
-    public_base_url: str = "http://localhost:8000"
-    # Grafana's address, if not `public_base_url` + /grafana/ (a tunnel routes that path to
-    # Grafana). Locally, without a tunnel: http://localhost:3001/grafana/.
+    # Grafana's address, if not /grafana/ on this app's own host (a tunnel routes that path
+    # to Grafana). Locally, without a tunnel: http://localhost:3001/grafana/.
     grafana_url: str | None = None
-
-    whoop_auth_url: str = "https://api.prod.whoop.com/oauth/oauth2/auth"
-    whoop_token_url: str = "https://api.prod.whoop.com/oauth/oauth2/token"
-    whoop_api_base_url: str = "https://api.prod.whoop.com/developer"
-    # False once the WHOOP membership has ended: the worker stops calling WHOOP (token
-    # refresh, webhook events, reconciliation) and the morning-recovery alert, and the
-    # status pages report WHOOP as ended. The archive, daily_outcomes and the comparison
-    # with WHOOP keep working from what was stored.
-    whoop_sync: bool = True
 
     local_timezone: str = "America/New_York"
     # Estimated maximum heart rate for training load (Strain), e.g. 208 - 0.7 x age
@@ -64,7 +41,7 @@ class Settings(BaseSettings):
     # Password for the read-only `grafana_ro` database role. Unset: the role is not created.
     grafana_db_password: SecretStr | None = None
 
-    # Local hour at which a missing morning recovery triggers an alert.
+    # Local hour of the daily reminder while band data is overdue.
     morning_alert_hour: int = Field(default=12, ge=0, le=23)
 
     # Band data on the server older than this many hours means a drain is overdue: alert
@@ -74,33 +51,13 @@ class Settings(BaseSettings):
     # on the owner's band; the low end, so the countdown errs early).
     band_history_days: float = Field(default=22.0, gt=0)
 
-    # Token refresh: check often, refresh only when little life remains.
-    token_refresh_check_seconds: int = 300
-    token_refresh_threshold_seconds: int = 1200
-
-    # Webhook queue.
-    webhook_max_skew_seconds: int = 300
-    event_poll_seconds: int = 5
-    event_batch_size: int = 10
-    event_max_attempts: int = 8
-    event_backoff_base_seconds: int = 30
-
     # Bluetooth captures copied to the server (scripts/push_ble.sh). The worker imports
     # those taken in the last `capture_import_days` days whenever they change.
     captures_dir: Path = Path("/captures")
     capture_poll_minutes: int = 5
     capture_import_days: int = 3
 
-    # Polling and reconciliation.
-    reconcile_interval_hours: int = 3
-    reconcile_window_days: int = 7
-
     log_level: str = "INFO"
-
-    @field_validator("public_base_url", "whoop_api_base_url")
-    @classmethod
-    def _strip_trailing_slash(cls, value: str) -> str:
-        return value.rstrip("/")
 
     @field_validator("local_timezone")
     @classmethod
@@ -150,10 +107,6 @@ class Settings(BaseSettings):
     @property
     def grafana_home(self) -> str:
         return self.grafana_url or "/grafana/"
-
-    @property
-    def redirect_uri(self) -> str:
-        return f"{self.public_base_url}/oauth/callback"
 
     @property
     def tz(self) -> ZoneInfo:
