@@ -5,7 +5,7 @@
   "templating": {
     "list": []
   },
-  "uid": "whoop-data-health",
+  "uid": "tether-data-health",
   "title": "Data health",
   "tags": [
     "tether"
@@ -24,13 +24,13 @@
       "title": "Days since the last band night",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT current_date - max(wake_date) FROM ble_nights WHERE metrics_version = 'ble-nightly-3'",
           "format": "table",
@@ -87,13 +87,13 @@
       "title": "Beats corrected, last band night (over 5% = poor)",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT value FROM all_metric_values WHERE metric = 'rr_corrected_share' AND version = 'ble-nightly-3' ORDER BY day DESC LIMIT 1",
           "format": "table",
@@ -146,13 +146,13 @@
       "title": "Hours since the newest band record",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT extract(epoch FROM now() - max(minute)) / 3600 FROM ble_minutes WHERE minutes_version = 'ble-minutes-1'",
           "format": "table",
@@ -209,13 +209,13 @@
       "title": "Band battery at the newest reading",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT (payload->>'soc_percent')::float FROM ble_events WHERE event = 3 ORDER BY occurred_at DESC LIMIT 1",
           "format": "table",
@@ -272,13 +272,13 @@
       "title": "Hours each day the band recorded, and was on the wrist",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT local_date::timestamp AS time, minutes_recorded / 60.0 AS recorded, minutes_worn / 60.0 AS worn FROM ble_wear_days WHERE $__timeFilter(local_date::timestamp) ORDER BY 1",
           "format": "time_series",
@@ -318,13 +318,13 @@
       "title": "Band battery",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT occurred_at AS time, (payload->>'soc_percent')::float AS battery FROM ble_events WHERE event = 3 AND $__timeFilter(occurred_at) ORDER BY 1",
           "format": "time_series",
@@ -364,13 +364,13 @@
       "title": "Share of each day the band recorded",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT (minute AT TIME ZONE (SELECT local_timezone FROM app_config))::date::timestamp AS time, sum(seconds_recorded) / 86400.0 AS recorded FROM ble_minutes WHERE minutes_version = 'ble-minutes-1' AND $__timeFilter(minute) GROUP BY 1 ORDER BY 1",
           "format": "time_series",
@@ -410,13 +410,13 @@
       "title": "Beats corrected per night (over 5% = poor HRV quality)",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT day::timestamp AS time, value AS corrected FROM all_metric_values WHERE metric = 'rr_corrected_share' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
@@ -456,13 +456,13 @@
       "title": "Average heart rate per WHOOP cycle: WHOOP vs band (cycles the band covered 95%+)",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT c.start AS time, 'WHOOP' AS metric, c.average_heart_rate AS value FROM cycles c WHERE c.deleted_at IS NULL AND c.score_state = 'SCORED' AND $__timeFilter(c.start) AND c.average_heart_rate IS NOT NULL AND c.\"end\" IS NOT NULL AND (SELECT sum(seconds_recorded) FROM ble_minutes WHERE minutes_version = 'ble-minutes-1' AND minute >= c.start AND minute < c.\"end\") >= 0.95 * extract(epoch FROM c.\"end\" - c.start) UNION ALL SELECT c.start AS time, 'Band' AS metric, sum(m.hr_mean * m.seconds_with_hr) / nullif(sum(m.seconds_with_hr), 0) AS value FROM cycles c JOIN ble_minutes m ON m.minutes_version = 'ble-minutes-1' AND m.minute >= c.start AND m.minute < c.\"end\" WHERE c.deleted_at IS NULL AND c.score_state = 'SCORED' AND $__timeFilter(c.start) GROUP BY c.id, c.start, c.\"end\" HAVING sum(m.seconds_recorded) >= 0.95 * extract(epoch FROM c.\"end\" - c.start) ORDER BY 1",
           "format": "time_series",
@@ -502,13 +502,13 @@
       "title": "Steps per WHOOP cycle: WHOOP vs the band's two counters (95%+ covered)",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT c.start AS time, 'WHOOP' AS metric, c.step_count AS value FROM cycles c WHERE c.deleted_at IS NULL AND c.score_state = 'SCORED' AND $__timeFilter(c.start) AND c.step_count IS NOT NULL AND c.\"end\" IS NOT NULL AND (SELECT sum(seconds_recorded) FROM ble_minutes WHERE minutes_version = 'ble-minutes-1' AND minute >= c.start AND minute < c.\"end\") >= 0.95 * extract(epoch FROM c.\"end\" - c.start) UNION ALL SELECT c.start AS time, 'Band step_counter' AS metric, sum(m.steps) AS value FROM cycles c JOIN ble_minutes m ON m.minutes_version = 'ble-minutes-1' AND m.minute >= c.start AND m.minute < c.\"end\" WHERE c.deleted_at IS NULL AND c.score_state = 'SCORED' AND $__timeFilter(c.start) GROUP BY c.id, c.start, c.\"end\" HAVING sum(m.seconds_recorded) >= 0.95 * extract(epoch FROM c.\"end\" - c.start) UNION ALL SELECT c.start AS time, 'Band hw_step_counter' AS metric, sum(m.steps_hw) AS value FROM cycles c JOIN ble_minutes m ON m.minutes_version = 'ble-minutes-1' AND m.minute >= c.start AND m.minute < c.\"end\" WHERE c.deleted_at IS NULL AND c.score_state = 'SCORED' AND $__timeFilter(c.start) GROUP BY c.id, c.start, c.\"end\" HAVING sum(m.seconds_recorded) >= 0.95 * extract(epoch FROM c.\"end\" - c.start) ORDER BY 1",
           "format": "time_series",
@@ -548,13 +548,13 @@
       "title": "Band nights",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT n.wake_date, n.sleep_start, n.sleep_end, round((max(v.value) FILTER (WHERE v.metric = 'asleep_hours'))::numeric, 1) AS asleep_hours, round((max(v.value) FILTER (WHERE v.metric = 'rr_coverage'))::numeric, 3) AS rr_coverage, round((max(v.value) FILTER (WHERE v.metric = 'rr_corrected_share'))::numeric, 3) AS rr_corrected_share, round((max(v.value) FILTER (WHERE v.metric = 'rr_quality_ok'))::numeric, 0) AS rr_quality_ok, round((max(v.value) FILTER (WHERE v.metric = 'rmssd_sleep_ms'))::numeric, 1) AS rmssd_sleep_ms, round((max(v.value) FILTER (WHERE v.metric = 'rmssd_fixed_ms'))::numeric, 1) AS rmssd_fixed_ms, round((max(v.value) FILTER (WHERE v.metric = 'resting_hr_median'))::numeric, 1) AS resting_hr_median, round((max(v.value) FILTER (WHERE v.metric = 'respiratory_rate'))::numeric, 1) AS respiratory_rate, round((max(v.value) FILTER (WHERE v.metric = 'respiratory_windows'))::numeric, 0) AS respiratory_windows, round((max(v.value) FILTER (WHERE v.metric = 'spo2_mean'))::numeric, 1) AS spo2_mean, round((max(v.value) FILTER (WHERE v.metric = 'skin_temp_mean_c'))::numeric, 2) AS skin_temp_mean_c, n.decoder_version, n.computed_at FROM ble_nights n LEFT JOIN metric_values v ON v.day = n.wake_date AND v.version = n.metrics_version WHERE n.metrics_version = 'ble-nightly-3' GROUP BY n.wake_date, n.sleep_start, n.sleep_end, n.decoder_version, n.computed_at ORDER BY n.wake_date DESC LIMIT 30",
           "format": "table",

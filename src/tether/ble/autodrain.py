@@ -50,7 +50,7 @@ RESTORE_FAILED_MARK = "could NOT be put back"
 class Config:
     repo: Path  # this repository on the Mac
     host: str  # ssh name of the server, as for push_ble.sh
-    captures: str = "whoop/captures"  # the server folder the worker reads
+    captures: str = "tether/captures"  # the server folder the worker reads
     ntfy_url: str | None = None
     ntfy_token: str | None = None
     restore: bool = True  # put the sync position back after each drain
@@ -242,7 +242,7 @@ async def run_once(
     notify: Notifier,
 ) -> Outcome:
     """One scheduled run. Updates `state` in place; the caller saves it."""
-    env = {"WHOOP_HOST": config.host, "WHOOP_CAPTURES": config.captures}
+    env = {"TETHER_HOST": config.host, "TETHER_CAPTURES": config.captures}
     if state.pending_push and (await run(["./scripts/push_ble.sh"], config.repo, env))[0] == 0:
         state.pending_push = False  # an earlier drain's captures made it this time
     if not is_due(state, now, config):

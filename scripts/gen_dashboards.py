@@ -14,7 +14,7 @@ from tether.ble.minutes import MINUTES_VERSION
 from tether.config import Settings
 from tether.registry import ALL, METRICS
 
-DS = {"type": "postgres", "uid": "whoop-pg"}
+DS = {"type": "postgres", "uid": "tether-pg"}
 OUT = Path(__file__).resolve().parent.parent / "grafana" / "dashboards"
 
 Panel = dict[str, Any]
@@ -276,10 +276,10 @@ TEXT = [(None, "text")]
 
 
 # The home page. The band is the primary source: its records are ours to keep. WHOOP's
-# values appear beside it while the subscription lasts, and WHOOP-only scores have
-# their own section at the bottom, which stops filling when the subscription ends.
+# archived values appear beside it where they overlap, and WHOOP-only scores have their
+# own section at the bottom, which stopped filling when the membership ended.
 HOME = dashboard(
-    "whoop-home",
+    "tether-home",
     "Health",
     layout(
         [
@@ -609,7 +609,7 @@ BAND_QUALITY_ROWS: list[tuple[int, list[Panel]]] = [
 ]
 
 DATA_HEALTH = dashboard(
-    "whoop-data-health",
+    "tether-data-health",
     "Data health",
     layout(BAND_QUALITY_ROWS),
     days=30,
@@ -645,7 +645,7 @@ HR_MAX_ROW: tuple[int, list[Panel]] = (
     ],
 )
 ALL_METRICS = dashboard(
-    "whoop-all-metrics",
+    "tether-all-metrics",
     "All metrics",
     layout(
         [HR_MAX_ROW]

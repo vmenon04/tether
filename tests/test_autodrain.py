@@ -43,7 +43,7 @@ class Fake:
             self.calls.append("drain")
             return self.drain
         self.calls.append("push")
-        assert env == {"WHOOP_HOST": "server", "WHOOP_CAPTURES": "whoop/captures"}
+        assert env == {"TETHER_HOST": "server", "TETHER_CAPTURES": "tether/captures"}
         return self.push.pop(0) if len(self.push) > 1 else self.push[0], ""
 
     async def notify(self, alert: Alert) -> bool:

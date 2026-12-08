@@ -5,7 +5,7 @@
         "name": "WHOOP workouts",
         "datasource": {
           "type": "postgres",
-          "uid": "whoop-pg"
+          "uid": "tether-pg"
         },
         "enable": true,
         "iconColor": "orange",
@@ -13,7 +13,7 @@
         "target": {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT start AS time, \"end\" AS timeend, sport_name AS text FROM workouts WHERE deleted_at IS NULL AND $__timeFilter(start)",
           "format": "table",
@@ -26,7 +26,7 @@
   "templating": {
     "list": []
   },
-  "uid": "whoop-home",
+  "uid": "tether-home",
   "title": "Health",
   "tags": [
     "tether"
@@ -45,13 +45,13 @@
       "title": "HRV last night (ms)",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT value FROM all_metric_values WHERE metric = 'rmssd_sleep_ms' AND version = 'ble-nightly-3' ORDER BY day DESC LIMIT 1",
           "format": "table",
@@ -100,13 +100,13 @@
       "title": "Recovery this morning (z vs your 7-night HRV)",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT value FROM all_metric_values WHERE metric = 'recovery' AND version = 'ble-nightly-3' ORDER BY day DESC LIMIT 1",
           "format": "table",
@@ -163,13 +163,13 @@
       "title": "Strain, last full day (TRIMP)",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT value FROM all_metric_values WHERE metric = 'strain' AND version = 'ble-nightly-3' ORDER BY day DESC LIMIT 1",
           "format": "table",
@@ -218,13 +218,13 @@
       "title": "Sleep last night (h)",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT value FROM all_metric_values WHERE metric = 'asleep_hours' AND version = 'ble-nightly-3' ORDER BY day DESC LIMIT 1",
           "format": "table",
@@ -273,13 +273,13 @@
       "title": "Steps today, to the last band sync",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT coalesce(sum(steps), 0) FROM ble_minutes WHERE minutes_version = 'ble-minutes-1' AND (minute AT TIME ZONE (SELECT local_timezone FROM app_config))::date = (now() AT TIME ZONE (SELECT local_timezone FROM app_config))::date",
           "format": "table",
@@ -328,13 +328,13 @@
       "title": "Days since the last band sync",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT current_date - max(wake_date) FROM ble_nights WHERE metrics_version = 'ble-nightly-3'",
           "format": "table",
@@ -391,13 +391,13 @@
       "title": "Last 48 hours: asleep, still, awake, up",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT minute AS time, band_state AS state FROM ble_minutes WHERE minutes_version = 'ble-minutes-1' AND $__timeFilter(minute) ORDER BY 1",
           "format": "table",
@@ -464,13 +464,13 @@
       "title": "Last 48 hours: heart rate per minute (bpm)",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT minute AS time, hr_mean AS \"mean\", hr_min AS \"min\", hr_max AS \"max\" FROM ble_minutes WHERE minutes_version = 'ble-minutes-1' AND $__timeFilter(minute) ORDER BY 1",
           "format": "time_series",
@@ -512,13 +512,13 @@
       "title": "Last 48 hours: minutes walking and running, per 15 minutes",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT date_bin('15 minutes', minute, TIMESTAMPTZ '2000-01-01') AS time, sum(seconds_walk) / 60.0 AS walking, sum(seconds_run) / 60.0 AS running FROM ble_minutes WHERE minutes_version = 'ble-minutes-1' AND $__timeFilter(minute) GROUP BY 1 ORDER BY 1",
           "format": "time_series",
@@ -562,13 +562,13 @@
       "title": "Last 48 hours: skin temperature (C)",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT minute AS time, skin_temp_c AS skin FROM ble_minutes WHERE minutes_version = 'ble-minutes-1' AND $__timeFilter(minute) ORDER BY 1",
           "format": "time_series",
@@ -610,13 +610,13 @@
       "title": "Recovery (z vs 7-night HRV baseline) beside WHOOP's Recovery (%)",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'recovery' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', recovery_score FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND recovery_score IS NOT NULL ORDER BY 1",
           "format": "time_series",
@@ -656,13 +656,13 @@
       "title": "Strain (TRIMP) beside WHOOP's Strain (0-21)",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'strain' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', (SELECT d.day_strain FROM daily_outcomes d WHERE d.local_date = daily_outcomes.local_date + 1) FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND (SELECT d.day_strain FROM daily_outcomes d WHERE d.local_date = daily_outcomes.local_date + 1) IS NOT NULL ORDER BY 1",
           "format": "time_series",
@@ -702,13 +702,13 @@
       "title": "HRV (ms). WHOOP defines it differently: compare trends, not values",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'rmssd_sleep_ms' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', hrv_rmssd_milli FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND hrv_rmssd_milli IS NOT NULL ORDER BY 1",
           "format": "time_series",
@@ -748,13 +748,13 @@
       "title": "Resting heart rate (bpm); band: median while asleep",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'resting_hr_median' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', resting_heart_rate FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND resting_heart_rate IS NOT NULL ORDER BY 1",
           "format": "time_series",
@@ -794,13 +794,13 @@
       "title": "Sleep (hours asleep)",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'asleep_hours' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', asleep_minutes / 60.0 FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND asleep_minutes / 60.0 IS NOT NULL ORDER BY 1",
           "format": "time_series",
@@ -840,13 +840,13 @@
       "title": "Respiratory rate (breaths per minute)",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'respiratory_rate' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', respiratory_rate FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND respiratory_rate IS NOT NULL ORDER BY 1",
           "format": "time_series",
@@ -886,13 +886,13 @@
       "title": "Steps per day",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT (minute AT TIME ZONE (SELECT local_timezone FROM app_config))::date::timestamp AS time, sum(steps) AS steps FROM ble_minutes WHERE minutes_version = 'ble-minutes-1' AND $__timeFilter(minute) GROUP BY 1 ORDER BY 1",
           "format": "time_series",
@@ -932,13 +932,13 @@
       "title": "Active minutes per day (walking or running)",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT (minute AT TIME ZONE (SELECT local_timezone FROM app_config))::date::timestamp AS time, sum(seconds_walk) / 60.0 AS walking, sum(seconds_run) / 60.0 AS running FROM ble_minutes WHERE minutes_version = 'ble-minutes-1' AND $__timeFilter(minute) GROUP BY 1 ORDER BY 1",
           "format": "time_series",
@@ -981,13 +981,13 @@
       "title": "Skin temperature overnight (C)",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'skin_temp_mean_c' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', skin_temp_celsius FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND skin_temp_celsius IS NOT NULL ORDER BY 1",
           "format": "time_series",
@@ -1027,13 +1027,13 @@
       "title": "Blood oxygen (%); the band field is disputed between sources",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'spo2_mean' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', spo2_percentage FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND spo2_percentage IS NOT NULL ORDER BY 1",
           "format": "time_series",
@@ -1073,13 +1073,13 @@
       "title": "WHOOP recovery (%), until the subscription ends",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT (local_date + 1)::timestamp AS time, recovery_score AS recovery FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) ORDER BY 1",
           "format": "time_series",
@@ -1119,13 +1119,13 @@
       "title": "WHOOP day strain, until the subscription ends",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT local_date::timestamp AS time, day_strain AS strain FROM daily_outcomes WHERE day_strain IS NOT NULL AND $__timeFilter(local_date::timestamp) ORDER BY 1",
           "format": "time_series",
@@ -1165,13 +1165,13 @@
       "title": "WHOOP sleep performance (%), until the subscription ends",
       "datasource": {
         "type": "postgres",
-        "uid": "whoop-pg"
+        "uid": "tether-pg"
       },
       "targets": [
         {
           "datasource": {
             "type": "postgres",
-            "uid": "whoop-pg"
+            "uid": "tether-pg"
           },
           "rawSql": "SELECT (local_date + 1)::timestamp AS time, sleep_performance_percentage AS performance FROM daily_outcomes WHERE sleep_performance_percentage IS NOT NULL AND $__timeFilter((local_date + 1)::timestamp) ORDER BY 1",
           "format": "time_series",
