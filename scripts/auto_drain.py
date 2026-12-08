@@ -51,6 +51,9 @@ def setup_logging() -> None:
 def make_runner(timeout: float) -> Runner:
     async def run(command: list[str], cwd: Path, env: dict[str, str]) -> tuple[int, str]:
         name = " ".join(command[-3:]) if "ble_spike.py" in " ".join(command) else command[0]
+        if command[0] == "uv":
+            # launchd's PATH lacks ~/.local/bin; `uv run` puts its own path in UV.
+            command = [os.environ.get("UV", "uv"), *command[1:]]
         process = await asyncio.create_subprocess_exec(
             *command,
             cwd=cwd,
