@@ -2,31 +2,18 @@ from __future__ import annotations
 
 import httpx
 
-from tests import archive, payloads
 from tether.api.app import create_app
 from tether.config import Settings
 from tether.db import SessionFactory
 
 
-async def test_status_page_counts_the_archive(
-    api: httpx.AsyncClient, session_factory: SessionFactory
-) -> None:
-    async with session_factory() as session, session.begin():
-        await archive.upsert_sleep(session, payloads.sleep())
-
-    response = await api.get("/status")
-
-    assert response.status_code == 200
-    assert "WHOOP archive" in response.text
-    assert "Sleeps</dt><dd>1 " in response.text
-
-
-async def test_whoop_api_routes_are_gone(api: httpx.AsyncClient) -> None:
+async def test_retired_routes_are_gone(api: httpx.AsyncClient) -> None:
     for method, path in (
         ("GET", "/oauth/start"),
         ("GET", "/oauth/callback"),
         ("POST", "/webhooks/whoop"),
         ("GET", "/privacy"),
+        ("GET", "/status"),
     ):
         assert (await api.request(method, path)).status_code in (404, 405)
 
@@ -49,13 +36,13 @@ async def test_dashboards_follow_a_separate_grafana_address(
         ) as client,
     ):
         response = await client.get("/health", follow_redirects=False)
-        page = await client.get("/status")
+        page = await client.get("/")
     assert response.headers["location"] == "http://localhost:3001/grafana/"
-    assert 'href="http://localhost:3001/grafana/"' in page.text
+    assert 'href="/health"' in page.text  # which redirects to the address above
 
 
 async def test_pages_link_the_icons_and_they_are_served(api: httpx.AsyncClient) -> None:
-    page = (await api.get("/status")).text
+    page = (await api.get("/")).text
     for path in ("/static/favicon.svg", "/static/favicon.ico", "/static/apple-touch-icon.png"):
         assert f'href="{path}"' in page
         response = await api.get(path)
@@ -64,5 +51,4 @@ async def test_pages_link_the_icons_and_they_are_served(api: httpx.AsyncClient) 
 
 
 async def test_pages_link_the_source(api: httpx.AsyncClient) -> None:
-    for path in ("/", "/status"):
-        assert 'href="https://github.com/vmenon04/tether"' in (await api.get(path)).text
+    assert 'href="https://github.com/vmenon04/tether"' in (await api.get("/")).text

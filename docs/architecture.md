@@ -6,7 +6,7 @@
 | --- | --- |
 | `db` | Postgres 16. All state. |
 | `migrate` | Runs `alembic upgrade head` and `tether setup-db` (time zone, Grafana's read-only role, derived metrics) on every start, then exits. |
-| `api` | FastAPI: the home page, `/status`, `/healthz`, `/uptime`. It reads the database only. Pages are server-rendered with Jinja and HTMX, with no JavaScript build step. |
+| `api` | FastAPI: the home page, `/health` (a redirect to Grafana), `/healthz`, `/uptime`. It reads the database only. Pages are server-rendered with Jinja and HTMX, with no JavaScript build step. |
 | `worker` | APScheduler, from the same image as `api`. Imports band captures and sends the band-freshness reminder. |
 | `grafana` | Provisioned dashboards (Health, All metrics, Data health), read through a role that can only `SELECT`. |
 

@@ -28,7 +28,7 @@ You need Docker with Compose, and a Mac with Bluetooth to drain the band.
 
 3. **Drain the band** into `captures/` ([docs/band.md](docs/band.md)). The worker imports new captures within a few minutes.
 
-4. **Look at it.** <http://localhost:8000> shows today's rings; `/health` opens Grafana. `/status` shows what the archive holds.
+4. **Look at it.** <http://localhost:8000> shows today's rings; `/health` opens Grafana.
 
 ## Putting it online
 
@@ -50,7 +50,7 @@ The app has no login, so put one in front of it. These steps use a Cloudflare Tu
 
 3. **Settings.** In `.env`, set `PUBLIC_BASE_URL=https://tether.example.com` (Grafana builds its links from it) and delete the `GRAFANA_URL` line. Then run `docker compose up -d`.
 
-Check it: `curl -sI https://tether.example.com/status` should redirect to the Access login.
+Check it: `curl -sI https://tether.example.com/` should redirect to the Access login.
 
 ## Everyday use
 
