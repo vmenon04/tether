@@ -16,10 +16,10 @@ The band only receives a short, fixed list of read and transfer commands (`src/t
 ## Daily use
 
 ```sh
-uv run --group ble python scripts/ble_spike.py drain --restore     # band nearby, phone Bluetooth off
+uv run --group ble python scripts/band.py drain --restore     # band nearby, phone Bluetooth off
 ```
 
-The capture is saved under `captures/`, which git ignores. It is biometric data; don't commit it. If you skipped days, add `--reread-hours N` to read back further; the sync position is always restored afterwards. `scripts/ble_spike.py --help` lists the other commands. `status`, `scan` and `hr` read nothing from the history.
+The capture is saved under `captures/`, which git ignores. It is biometric data; don't commit it. If you skipped days, add `--reread-hours N` to read back further; the sync position is always restored afterwards. `scripts/band.py --help` lists the other commands. `status`, `scan` and `hr` read nothing from the history.
 
 The worker imports new captures every five minutes from `CAPTURES_DIR` (default `./captures`). If the stack runs on another machine, copy the captures there:
 

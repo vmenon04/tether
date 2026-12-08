@@ -5,8 +5,8 @@ exact argument bytes listed there. There is no way to pass free arguments.
 Adding a command here is a decision for the owner of the band, not a refactor.
 
 Numbers and layouts: LeonardSEO/wearable5.0 (`protocol/whoop5_protocol.json`,
-`re/probe_read_pointer.py`) and ryanbr/noop. Unverified on this band until the
-spike has run; see the `whoop-ble` skill.
+`re/probe_read_pointer.py`) and ryanbr/noop. What has been checked on the
+owner's band is in the `whoop-ble` skill.
 """
 
 from __future__ import annotations
@@ -260,7 +260,7 @@ def build_trim_rewind(current: DataRange, pages_back: int, sequence: int) -> byt
     restore. Always follow it with a restore to the range read before rewinding.
 
     Status: the owner approved the restore, but has not explicitly approved this
-    rewind. `ble_spike.py drain --reread-hours` explains it and asks before sending.
+    rewind. `band.py drain --reread-hours` explains it and asks before sending.
     """
     page, wrap = rewind_page(current, pages_back)
     return build_frame(

@@ -161,7 +161,7 @@ def test_classify_drain(code: int, output: str, expected: Outcome | None) -> Non
 
 def test_drain_command_never_prompts_and_restores_while_configured() -> None:
     command = drain_command(CONFIG)
-    assert command[command.index("scripts/ble_spike.py") + 1] == "drain"
+    assert command[command.index("scripts/band.py") + 1] == "drain"
     assert {"--yes", "--no-prompt", "--restore"} <= set(command)
     assert "--reread-hours" not in command  # rewinding stays a supervised, typed choice
     no_restore = Config(repo=Path("/repo"), host="server", restore=False)

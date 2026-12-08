@@ -1,14 +1,14 @@
-"""Phase 1 spike: talk to a WHOOP 5.0 over Bluetooth LE and save every byte it sends.
+"""Talk to a WHOOP 5.0 over Bluetooth LE and save every byte it sends.
 
 Run from the repository root. bleak is in the optional `ble` dependency group, so the
 server image does not carry it:
 
-    uv run --group ble python scripts/ble_spike.py scan
-    uv run --group ble python scripts/ble_spike.py hr --seconds 120
-    uv run --group ble python scripts/ble_spike.py status
-    uv run --group ble python scripts/ble_spike.py peek
-    uv run --group ble python scripts/ble_spike.py drain
-    uv run --group ble python scripts/ble_spike.py report captures/<run>
+    uv run --group ble python scripts/band.py scan
+    uv run --group ble python scripts/band.py hr --seconds 120
+    uv run --group ble python scripts/band.py status
+    uv run --group ble python scripts/band.py peek
+    uv run --group ble python scripts/band.py drain
+    uv run --group ble python scripts/band.py report captures/<run>
 
 Stages, in order of how much they touch the band:
 
@@ -565,7 +565,7 @@ RESTORE_FAILED = """\
 WARNING: the band's sync position could NOT be put back to page {page}.
 The capture is safe on disk, but WHOOP will not receive this history unless a later
 restore works. Do not open the WHOOP app yet. Try:
-    uv run --group ble python scripts/ble_spike.py restore {directory}
+    uv run --group ble python scripts/band.py restore {directory}
 and tell me what it prints."""
 
 RANGE_FILE = "range_before.json"
@@ -782,7 +782,7 @@ def main() -> int:
     try:
         import bleak  # noqa: F401
     except ImportError:
-        say("bleak is not installed. Run: uv run --group ble python scripts/ble_spike.py ...")
+        say("bleak is not installed. Run: uv run --group ble python scripts/band.py ...")
         return 1
     try:
         return asyncio.run(run_stage(runner[args.stage], args))

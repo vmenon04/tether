@@ -1,16 +1,16 @@
-"""Drain the band automatically from this Mac, about once a day (issue #12).
+"""Drain the band automatically from this Mac, every few hours (issue #12).
 
 A launchd agent runs this every hour or so (see docs/band.md, "Automatic drains"). Most
 runs do nothing: a drain is due only about a day after the last good one, and only
 when the band is in range. The decisions live in `tether.ble.autodrain`; the drain is
-`scripts/ble_spike.py drain`, so the band gets only the commands it already sends.
+`scripts/band.py drain`, so the band gets only the commands it already sends.
 
     uv run python scripts/auto_drain.py            # one run, as the agent does
     uv run python scripts/auto_drain.py --status   # print the saved state; no Bluetooth
 
 Configuration: ~/Library/Application Support/tether/auto-drain-config.json, e.g.
 
-    {"repo": "~/Desktop/whoop-lab", "host": "slimjim", "captures": "whoop/captures",
+    {"repo": "~/Desktop/tether", "host": "slimjim", "captures": "whoop/captures",
      "ntfy_url": "https://ntfy.example/topic", "ntfy_token": null, "restore": true}
 
 Log: ~/Library/Logs/tether/auto-drain.log (outcomes only: never capture contents, the
@@ -50,7 +50,7 @@ def setup_logging() -> None:
 
 def make_runner(timeout: float) -> Runner:
     async def run(command: list[str], cwd: Path, env: dict[str, str]) -> tuple[int, str]:
-        name = " ".join(command[-3:]) if "ble_spike.py" in " ".join(command) else command[0]
+        name = " ".join(command[-3:]) if "band.py" in " ".join(command) else command[0]
         if command[0] == "uv":
             # launchd's PATH lacks ~/.local/bin; `uv run` puts its own path in UV.
             command = [os.environ.get("UV", "uv"), *command[1:]]
