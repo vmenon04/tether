@@ -10,7 +10,7 @@ when the band is in range. The decisions live in `tether.ble.autodrain`; the dra
 
 Configuration: ~/Library/Application Support/tether/auto-drain-config.json, e.g.
 
-    {"repo": "~/Desktop/tether", "host": "slimjim", "captures": "whoop/captures",
+    {"repo": "~/Desktop/tether", "host": "slimjim", "captures": "tether/captures",
      "ntfy_url": "https://ntfy.example/topic", "ntfy_token": null, "restore": true}
 
 Log: ~/Library/Logs/tether/auto-drain.log (outcomes only: never capture contents, the

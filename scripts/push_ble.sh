@@ -3,15 +3,15 @@
 # there checks every few minutes and imports captures from the last three days whenever
 # they change; nothing else needs running. Not needed if the stack runs on this computer.
 #
-#   WHOOP_HOST=myserver WHOOP_CAPTURES=/path/to/captures ./scripts/push_ble.sh
+#   TETHER_HOST=myserver TETHER_CAPTURES=/path/to/captures ./scripts/push_ble.sh
 #
-# WHOOP_HOST is an ssh destination. WHOOP_CAPTURES is the server folder the worker mounts
-# at /captures (CAPTURES_DIR in the server's .env; default whoop/captures, relative to
+# TETHER_HOST is an ssh destination. TETHER_CAPTURES is the server folder the worker mounts
+# at /captures (CAPTURES_DIR in the server's .env; default tether/captures, relative to
 # your home folder there).
 set -euo pipefail
 
-host="${WHOOP_HOST:?set WHOOP_HOST to the ssh name of the server}"
-dest="${WHOOP_CAPTURES:-whoop/captures}"
+host="${TETHER_HOST:?set TETHER_HOST to the ssh name of the server}"
+dest="${TETHER_CAPTURES:-tether/captures}"
 cd "$(dirname "$0")/.."
 
 if [ ! -d captures ]; then

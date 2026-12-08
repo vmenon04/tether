@@ -24,7 +24,7 @@ The capture is saved under `captures/`, which git ignores. It is biometric data;
 The worker imports new captures every five minutes from `CAPTURES_DIR` (default `./captures`). If the stack runs on another machine, copy the captures there:
 
 ```sh
-WHOOP_HOST=myserver WHOOP_CAPTURES=/path/to/captures ./scripts/push_ble.sh
+TETHER_HOST=myserver TETHER_CAPTURES=/path/to/captures ./scripts/push_ble.sh
 ```
 
 Then reconnect the band in the WHOOP app.
@@ -50,7 +50,7 @@ The same alert is repeated at most every 20 hours.
 1. Write `~/Library/Application Support/tether/auto-drain-config.json`:
 
    ```json
-   {"repo": "/path/to/tether", "host": "myserver", "captures": "whoop/captures",
+   {"repo": "/path/to/tether", "host": "myserver", "captures": "tether/captures",
     "ntfy_url": "https://ntfy.example/your-topic", "ntfy_token": null, "restore": true}
    ```
 

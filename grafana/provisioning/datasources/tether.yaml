@@ -1,17 +1,20 @@
 apiVersion: 1
 
-# The datasource was called whoop-lab, then vhoop, before the renames. Grafana refuses to
-# start if a provisioned datasource keeps its uid under a new name, so the old ones are
-# deleted first (deleteDatasources runs before datasources).
+# Grafana can't change a datasource's uid, and refuses to start if a provisioned
+# datasource keeps its uid under a new name. So every older datasource is deleted first
+# (deleteDatasources runs before datasources): whoop-lab and vhoop (old names), and tether
+# itself, which had the uid whoop-pg; it is recreated below as tether-pg.
 deleteDatasources:
   - name: whoop-lab
     orgId: 1
   - name: vhoop
     orgId: 1
+  - name: tether
+    orgId: 1
 
 datasources:
   - name: tether
-    uid: whoop-pg
+    uid: tether-pg
     type: postgres
     access: proxy
     url: db:5432
@@ -19,7 +22,7 @@ datasources:
     isDefault: true
     editable: false
     jsonData:
-      database: ${WHOOP_DB_NAME}
+      database: ${TETHER_DB_NAME}
       sslmode: disable
       postgresVersion: 1600
     secureJsonData:
