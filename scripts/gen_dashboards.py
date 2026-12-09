@@ -236,6 +236,14 @@ def both(key: str) -> str:
     )
 
 
+def band(key: str) -> str:
+    """A registered metric's value for each day, from the band alone."""
+    return (
+        f"SELECT day::timestamp AS time, 'Band' AS metric, value "
+        f"FROM {values_of(key)} AND $__timeFilter(day::timestamp) ORDER BY 1"
+    )
+
+
 def night_table(keys: list[str]) -> str:
     """One row per night: its sleep period and the given metrics side by side."""
     columns = ", ".join(
@@ -258,26 +266,19 @@ def last_days(panel: Panel, days: int = 2) -> Panel:
     return panel | {"timeFrom": f"{days}d"}
 
 
-def latest(column: str, where: str = "outcome_scored") -> str:
-    return (
-        f"SELECT {column} FROM daily_outcomes WHERE {where} AND {column} IS NOT NULL "
-        "ORDER BY local_date DESC LIMIT 1"
-    )
-
-
 TODAY = "(now() AT TIME ZONE (SELECT local_timezone FROM app_config))::date"
 WORKOUTS = annotation(
-    "WHOOP workouts",
-    'SELECT start AS time, "end" AS timeend, sport_name AS text FROM workouts '
-    "WHERE deleted_at IS NULL AND $__timeFilter(start)",
+    "Detected workouts",
+    "SELECT started_at AS time, ended_at AS timeend, "
+    "minutes || ' min, peak ' || round(hr_peak) || ' bpm' AS text FROM ble_workouts "
+    "WHERE $__timeFilter(started_at)",
     "orange",
 )
 TEXT = [(None, "text")]
 
 
-# The home page. The band is the primary source: its records are ours to keep. WHOOP's
-# archived values appear beside it where they overlap, and WHOOP-only scores have their
-# own section at the bottom, which stopped filling when the membership ended.
+# The home page: the band alone. The comparison with WHOOP's archive is on the All metrics
+# dashboard and in docs/whoop-comparison.md.
 HOME = dashboard(
     "tether-home",
     "Health",
@@ -381,12 +382,12 @@ HOME = dashboard(
                 8,
                 [
                     series(
-                        "Recovery (z vs 7-night HRV baseline) beside WHOOP's Recovery (%)",
-                        both("recovery"),
+                        "Recovery (z vs 7-night HRV baseline)",
+                        band("recovery"),
                     ),
                     series(
-                        "Strain (TRIMP) beside WHOOP's Strain (0-21)",
-                        both("strain"),
+                        "Strain (TRIMP)",
+                        band("strain"),
                     ),
                 ],
             ),
@@ -394,13 +395,13 @@ HOME = dashboard(
                 8,
                 [
                     series(
-                        "HRV (ms). WHOOP defines it differently: compare trends, not values",
-                        both("rmssd_sleep_ms"),
+                        "HRV while asleep (ms)",
+                        band("rmssd_sleep_ms"),
                         unit="ms",
                     ),
                     series(
                         "Resting heart rate (bpm); band: median while asleep",
-                        both("resting_hr_median"),
+                        band("resting_hr_median"),
                     ),
                 ],
             ),
@@ -409,12 +410,12 @@ HOME = dashboard(
                 [
                     series(
                         "Sleep (hours asleep)",
-                        both("asleep_hours"),
+                        band("asleep_hours"),
                         unit="h",
                     ),
                     series(
                         "Respiratory rate (breaths per minute)",
-                        both("respiratory_rate"),
+                        band("respiratory_rate"),
                     ),
                 ],
             ),
@@ -442,36 +443,11 @@ HOME = dashboard(
                 [
                     series(
                         "Skin temperature overnight (C)",
-                        both("skin_temp_mean_c"),
+                        band("skin_temp_mean_c"),
                     ),
                     series(
                         "Blood oxygen (%); the band field is disputed between sources",
-                        both("spo2_mean"),
-                    ),
-                ],
-            ),
-            (
-                8,
-                [
-                    series(
-                        "WHOOP recovery (%), until the subscription ends",
-                        f"SELECT {WAKE} AS time, recovery_score AS recovery FROM daily_outcomes "
-                        f"WHERE outcome_scored AND $__timeFilter({WAKE}) ORDER BY 1",
-                        bars=True,
-                        unit="percent",
-                    ),
-                    series(
-                        "WHOOP day strain, until the subscription ends",
-                        "SELECT local_date::timestamp AS time, day_strain AS strain FROM daily_outcomes "
-                        "WHERE day_strain IS NOT NULL AND $__timeFilter(local_date::timestamp) ORDER BY 1",
-                        bars=True,
-                    ),
-                    series(
-                        "WHOOP sleep performance (%), until the subscription ends",
-                        f"SELECT {WAKE} AS time, sleep_performance_percentage AS performance "
-                        f"FROM daily_outcomes WHERE sleep_performance_percentage IS NOT NULL "
-                        f"AND $__timeFilter({WAKE}) ORDER BY 1",
-                        unit="percent",
+                        band("spo2_mean"),
                     ),
                 ],
             ),

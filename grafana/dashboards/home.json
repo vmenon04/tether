@@ -2,20 +2,20 @@
   "annotations": {
     "list": [
       {
-        "name": "WHOOP workouts",
+        "name": "Detected workouts",
         "datasource": {
           "type": "postgres",
           "uid": "tether-pg"
         },
         "enable": true,
         "iconColor": "orange",
-        "rawQuery": "SELECT start AS time, \"end\" AS timeend, sport_name AS text FROM workouts WHERE deleted_at IS NULL AND $__timeFilter(start)",
+        "rawQuery": "SELECT started_at AS time, ended_at AS timeend, minutes || ' min, peak ' || round(hr_peak) || ' bpm' AS text FROM ble_workouts WHERE $__timeFilter(started_at)",
         "target": {
           "datasource": {
             "type": "postgres",
             "uid": "tether-pg"
           },
-          "rawSql": "SELECT start AS time, \"end\" AS timeend, sport_name AS text FROM workouts WHERE deleted_at IS NULL AND $__timeFilter(start)",
+          "rawSql": "SELECT started_at AS time, ended_at AS timeend, minutes || ' min, peak ' || round(hr_peak) || ' bpm' AS text FROM ble_workouts WHERE $__timeFilter(started_at)",
           "format": "table",
           "rawQuery": true,
           "refId": "Anno"
@@ -607,7 +607,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Recovery (z vs 7-night HRV baseline) beside WHOOP's Recovery (%)",
+      "title": "Recovery (z vs 7-night HRV baseline)",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -618,7 +618,7 @@
             "type": "postgres",
             "uid": "tether-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'recovery' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', recovery_score FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND recovery_score IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, 'Band' AS metric, value FROM all_metric_values WHERE metric = 'recovery' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -653,7 +653,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Strain (TRIMP) beside WHOOP's Strain (0-21)",
+      "title": "Strain (TRIMP)",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -664,7 +664,7 @@
             "type": "postgres",
             "uid": "tether-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'strain' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', (SELECT d.day_strain FROM daily_outcomes d WHERE d.local_date = daily_outcomes.local_date + 1) FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND (SELECT d.day_strain FROM daily_outcomes d WHERE d.local_date = daily_outcomes.local_date + 1) IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, 'Band' AS metric, value FROM all_metric_values WHERE metric = 'strain' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -699,7 +699,7 @@
     },
     {
       "type": "timeseries",
-      "title": "HRV (ms). WHOOP defines it differently: compare trends, not values",
+      "title": "HRV while asleep (ms)",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -710,7 +710,7 @@
             "type": "postgres",
             "uid": "tether-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'rmssd_sleep_ms' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', hrv_rmssd_milli FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND hrv_rmssd_milli IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, 'Band' AS metric, value FROM all_metric_values WHERE metric = 'rmssd_sleep_ms' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -756,7 +756,7 @@
             "type": "postgres",
             "uid": "tether-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'resting_hr_median' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', resting_heart_rate FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND resting_heart_rate IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, 'Band' AS metric, value FROM all_metric_values WHERE metric = 'resting_hr_median' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -802,7 +802,7 @@
             "type": "postgres",
             "uid": "tether-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'asleep_hours' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', asleep_minutes / 60.0 FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND asleep_minutes / 60.0 IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, 'Band' AS metric, value FROM all_metric_values WHERE metric = 'asleep_hours' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -848,7 +848,7 @@
             "type": "postgres",
             "uid": "tether-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'respiratory_rate' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', respiratory_rate FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND respiratory_rate IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, 'Band' AS metric, value FROM all_metric_values WHERE metric = 'respiratory_rate' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -989,7 +989,7 @@
             "type": "postgres",
             "uid": "tether-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'skin_temp_mean_c' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', skin_temp_celsius FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND skin_temp_celsius IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, 'Band' AS metric, value FROM all_metric_values WHERE metric = 'skin_temp_mean_c' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -1035,7 +1035,7 @@
             "type": "postgres",
             "uid": "tether-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'spo2_mean' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', spo2_percentage FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND spo2_percentage IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, 'Band' AS metric, value FROM all_metric_values WHERE metric = 'spo2_mean' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -1066,144 +1066,6 @@
         "w": 12,
         "x": 12,
         "y": 55
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "WHOOP recovery (%), until the subscription ends",
-      "datasource": {
-        "type": "postgres",
-        "uid": "tether-pg"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "postgres",
-            "uid": "tether-pg"
-          },
-          "rawSql": "SELECT (local_date + 1)::timestamp AS time, recovery_score AS recovery FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) ORDER BY 1",
-          "format": "time_series",
-          "rawQuery": true,
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 60,
-            "showPoints": "never",
-            "pointSize": 4,
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "id": 21,
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 0,
-        "y": 63
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "WHOOP day strain, until the subscription ends",
-      "datasource": {
-        "type": "postgres",
-        "uid": "tether-pg"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "postgres",
-            "uid": "tether-pg"
-          },
-          "rawSql": "SELECT local_date::timestamp AS time, day_strain AS strain FROM daily_outcomes WHERE day_strain IS NOT NULL AND $__timeFilter(local_date::timestamp) ORDER BY 1",
-          "format": "time_series",
-          "rawQuery": true,
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 60,
-            "showPoints": "never",
-            "pointSize": 4,
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "id": 22,
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 8,
-        "y": 63
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "WHOOP sleep performance (%), until the subscription ends",
-      "datasource": {
-        "type": "postgres",
-        "uid": "tether-pg"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "postgres",
-            "uid": "tether-pg"
-          },
-          "rawSql": "SELECT (local_date + 1)::timestamp AS time, sleep_performance_percentage AS performance FROM daily_outcomes WHERE sleep_performance_percentage IS NOT NULL AND $__timeFilter((local_date + 1)::timestamp) ORDER BY 1",
-          "format": "time_series",
-          "rawQuery": true,
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "custom": {
-            "drawStyle": "line",
-            "fillOpacity": 0,
-            "showPoints": "always",
-            "pointSize": 4,
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "id": 23,
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 16,
-        "y": 63
       }
     }
   ]
