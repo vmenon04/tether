@@ -26,6 +26,13 @@ Stages, in order of how much they touch the band:
 
 Every notification is written to captures/<run>/notifications.jsonl before anything
 else happens to it. That directory is git-ignored: it holds biometric data.
+Each run also leaves there output.log (everything it printed, stdout and stderr, with
+times) and diagnostics.json: every command and reply code, the transfer states, events
+(battery level included), console text, the range before and after, how many history
+records arrived, and whether the band merely accepted the request or actually started
+a transfer. `report` prints the same for any capture, old ones included.
+--memfault also records fd4b0007 (Memfault diagnostics). It only subscribes, sends no
+command, and the bytes are kept raw: their format is not documented.
 
     drain   read ALL stored history, acknowledging each chunk once it is on disk.
             This CONSUMES it: the band's sync position moves, and the WHOOP app will
@@ -49,6 +56,7 @@ import dataclasses
 import json
 import sys
 import time
+import traceback
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -83,6 +91,13 @@ from tether.ble.commands import (
     parse_response,
     rewind_page,
 )
+from tether.ble.diagnostics import (
+    DIAGNOSTICS_FILE,
+    MEMFAULT_CHARACTERISTIC,
+    OutputLog,
+    diagnose,
+)
+from tether.ble.diagnostics import render as render_diagnosis
 from tether.ble.framing import Reassembler
 
 SERVICE = "fd4b0001-cce1-4033-93ce-002d5875f58a"
@@ -119,6 +134,10 @@ The band did not let this Mac read its data channels. It holds one bond at a tim
   1. On the phone: force-quit the WHOOP app and turn Bluetooth off.
   2. On the Mac: System Settings, Bluetooth, and forget any WHOOP entry.
   3. Tap the band until it flashes blue, run this again, and accept the pairing prompt."""
+
+
+# Everything printed in this run, copied into the capture directory once there is one.
+OUTPUT = OutputLog()
 
 
 def say(text: str = "") -> None:
@@ -161,9 +180,10 @@ async def find_band(scan_seconds: float) -> Any:
 class Session:
     """One connection: records everything received and sends only allowed commands."""
 
-    def __init__(self, client: Any, writer: CaptureWriter) -> None:
+    def __init__(self, client: Any, writer: CaptureWriter, *, memfault: bool = False) -> None:
         self.client = client
         self.writer = writer
+        self.memfault = memfault
         self.sequence = 0
         self.streams = {uuid: Reassembler() for uuid in NOTIFY_CHARACTERISTICS}
         self.responses: list[CommandResponse] = []
@@ -194,6 +214,15 @@ class Session:
     async def subscribe(self) -> None:
         for uuid in NOTIFY_CHARACTERISTICS:
             await self.client.start_notify(uuid, self.on_notification)
+        if self.memfault:
+            # Recorded raw (on_notification has no reassembler for it). Optional: a band
+            # without it, or one that refuses, still gets its session.
+            try:
+                await self.client.start_notify(MEMFAULT_CHARACTERISTIC, self.on_notification)
+            except Exception as exc:
+                say(f"fd4b0007 not recorded: {type(exc).__name__}: {exc}")
+            else:
+                say("Recording fd4b0007 (Memfault diagnostics) as well.")
 
     async def send(self, command: Command) -> int:
         self.sequence = (self.sequence + 1) & 0xFF
@@ -463,7 +492,7 @@ async def open_session(args: argparse.Namespace, stage: str) -> tuple[Any, Sessi
             continue
         directory = new_capture_directory(stage)
         writer = CaptureWriter(directory)
-        session = Session(client, writer)
+        session = Session(client, writer, memfault=getattr(args, "memfault", False))
         say("Subscribing to the data channels. Accept the pairing prompt if macOS shows one ...")
         try:
             await asyncio.wait_for(session.subscribe(), timeout=args.pair_timeout)
@@ -478,6 +507,7 @@ async def open_session(args: argparse.Namespace, stage: str) -> tuple[Any, Sessi
                 say(f"  (already disconnected: {type(disconnect_error).__name__})")
             await asyncio.sleep(2)
             continue
+        OUTPUT.attach(directory)
         write_json(directory / "gatt.json", describe_services(client))
         return client, session, directory
     say(PAIRING_HELP)
@@ -532,7 +562,7 @@ async def stage_clock(args: argparse.Namespace) -> int:
         if client.is_connected:
             await client.disconnect()
         session.writer.close()
-        say(f"Saved to {directory}/")
+        finish(directory)  # summary and diagnostics; the exit code is the one returned above
 
 
 async def stage_status(args: argparse.Namespace) -> int:
@@ -710,6 +740,7 @@ async def stage_drain(args: argparse.Namespace) -> int:
         return 3
     client, session, directory = opened
     writer = session.writer
+    drain_info: dict[str, Any] = {"idle_timeout_s": args.idle_timeout}
     try:
         await session.hello()
         before = await session.data_range("before")
@@ -719,6 +750,7 @@ async def stage_drain(args: argparse.Namespace) -> int:
         write_json(directory / RANGE_FILE, dataclasses.asdict(before))
         started = time.monotonic()
         chunks = handled = 0
+        drain_info["timed_out"] = False
         if args.reread_hours:
             pages_back = int(args.reread_hours * REREAD_PAGES_PER_HOUR)
             try:
@@ -759,11 +791,13 @@ async def stage_drain(args: argparse.Namespace) -> int:
                 break
             elif now - last_activity > args.idle_timeout:
                 outcome = f"{args.idle_timeout:.0f} s of silence"
+                drain_info["timed_out"] = True
                 await session.send(Command.ABORT_HISTORICAL_TRANSMITS)
                 break
         writer.sync()
         elapsed = time.monotonic() - started
         say(f"Drain ended with {outcome}: {chunks} chunks acknowledged in {elapsed:.0f} s")
+        drain_info.update(end_reason=outcome, chunks_acknowledged=chunks, seconds=round(elapsed, 1))
         if client.is_connected:
             await asyncio.sleep(1.5)
             after = await session.data_range("after")
@@ -782,13 +816,22 @@ async def stage_drain(args: argparse.Namespace) -> int:
         if client.is_connected:
             await client.disconnect()
         writer.close()
-    return finish(directory)
+    return finish(directory, drain_info)
 
 
-def finish(directory: Path) -> int:
+def finish(directory: Path, drain: dict[str, Any] | None = None) -> int:
+    OUTPUT.attach(directory)
     say()
     say(f"Saved to {directory}/")
     say(render(summarize(directory / NOTIFICATIONS_FILE)))
+    diagnosis = diagnose(directory / NOTIFICATIONS_FILE)
+    data = diagnosis.to_json()
+    if drain is not None:
+        data["drain"] = drain
+    write_json(directory / DIAGNOSTICS_FILE, data)
+    say()
+    say(render_diagnosis(diagnosis))
+    say(f"Full timeline, events and console text: {directory / DIAGNOSTICS_FILE}")
     return 0
 
 
@@ -797,6 +840,8 @@ def stage_report(args: argparse.Namespace) -> int:
     if path.is_dir():
         path = path / NOTIFICATIONS_FILE
     say(render(summarize(path)))
+    say()
+    say(render_diagnosis(diagnose(path)))
     return 0
 
 
@@ -843,6 +888,11 @@ def main() -> int:
         stage.add_argument("--pair-timeout", type=float, default=90.0)
         stage.add_argument("--attempts", type=int, default=3)
         stage.add_argument("--no-prompt", action="store_true", help="do not wait for Enter")
+        stage.add_argument(
+            "--memfault",
+            action="store_true",
+            help="also record fd4b0007 (Memfault diagnostics), raw; sends no command",
+        )
     report = stages.add_parser("report", help="summarise a saved capture")
     report.add_argument("directory")
 
@@ -863,11 +913,18 @@ def main() -> int:
     except ImportError:
         say("bleak is not installed. Run: uv run --group ble python scripts/band.py ...")
         return 1
+    sys.stdout = OUTPUT.stream("stdout", sys.stdout)
+    sys.stderr = OUTPUT.stream("stderr", sys.stderr)
     try:
         return asyncio.run(run_stage(runner[args.stage], args))
     except KeyboardInterrupt:
         say("Stopped. Whatever was received is already on disk.")
         return 130
+    except Exception:
+        traceback.print_exc()  # into output.log as well as the terminal
+        return 1
+    finally:
+        OUTPUT.close()
 
 
 if __name__ == "__main__":

@@ -44,7 +44,7 @@ When the band contradicts this file, the band wins: update the file and say so.
 | Command responses | `fd4b0003-…` |
 | Events | `fd4b0004-…` |
 | Data | `fd4b0005-…` |
-| Memfault diagnostics | `fd4b0007-…` (not subscribed) |
+| Memfault diagnostics | `fd4b0007-…` (subscribed only with `band.py --memfault`; kept raw, not decoded) |
 | Standard heart rate | `0x2A37`, notifies without a bond |
 | Device information | `0x2A29`, `2A24`, `2A25`, `2A26`, `2A27` readable without a bond; no `2A28` |
 | Battery | `0x2A19`, read and notify |
