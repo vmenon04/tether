@@ -42,6 +42,8 @@ When a transfer doesn't start, `transfer_stall` in `diagnostics.json` says what 
 
 `--memfault` also records the band's Memfault diagnostics channel (`fd4b0007`). It only subscribes and sends no command. Each notification is saved twice: in `notifications.jsonl` with everything else, and in `memfault.jsonl` on its own, with its time and length. The bytes are never decoded or read as WHOOP frames. The `memfault` section of `diagnostics.json` groups them into messages by a rule seen on this band, not a published format, so the rule is stated with every result.
 
+If drains report `accepted_but_no_transfer_started`, the band is withholding history. [When the band withholds history](history-authorization.md) covers what is known, what is stored, and the options.
+
 ## If the battery runs flat
 
 When the band's battery runs out, it restarts with its clock at 1 January 2000 and **stores nothing at all** until something sets the clock. Drains still succeed, but bring back no heart rate. The WHOOP app used to set the clock on every connect; without it, set it from the Mac:
