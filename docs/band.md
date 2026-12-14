@@ -29,6 +29,17 @@ TETHER_HOST=myserver TETHER_CAPTURES=/path/to/captures ./scripts/push_ble.sh
 
 Then reconnect the band in the WHOOP app.
 
+### What a run leaves behind
+
+Each run's folder holds the raw capture (`notifications.jsonl`: every command sent and every notification received), plus:
+
+- `output.log`: everything the run printed, stdout and stderr, one timestamped line each.
+- `diagnostics.json`: every command and its reply code, the transfer states (HISTORY_START, END, COMPLETE), events with battery levels decoded, the band's console text, the storage range before and after, how many history records arrived, and whether the transfer completed or was aborted. For a drain it also has why it stopped, including a timeout.
+
+The diagnosis tells apart a band that **accepted** the history request from one that actually **started a transfer**. A band can answer the request with SUCCESS and then send nothing. `band.py report captures/<run>` prints the same diagnosis for any capture, including ones made before this existed.
+
+`--memfault` also records the band's Memfault diagnostics channel (`fd4b0007`). It only subscribes and sends no command. The bytes are kept raw, because their format is not documented.
+
 ## Automatic drains
 
 A launchd agent on the Mac can do the above for you, about once a day: it drains when the last good drain was at least 20 hours ago and the band is in range, copies the captures to the server, and tells you through ntfy when something needs you. Most hourly runs do nothing. It sends the band exactly what a manual `drain --restore` sends.
