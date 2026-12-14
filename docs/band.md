@@ -38,7 +38,9 @@ Each run's folder holds the raw capture (`notifications.jsonl`: every command se
 
 The diagnosis tells apart a band that **accepted** the history request from one that actually **started a transfer**. A band can answer the request with SUCCESS and then send nothing. `band.py report captures/<run>` prints the same diagnosis for any capture, including ones made before this existed.
 
-`--memfault` also records the band's Memfault diagnostics channel (`fd4b0007`). It only subscribes and sends no command. The bytes are kept raw, because their format is not documented.
+When a transfer doesn't start, `transfer_stall` in `diagnostics.json` says what was observed: how long the Mac waited after the band accepted, how many pages were pending, whether the history channel stayed silent, and whether the band kept answering other commands. It names no cause. `console_evidence` counts console lines about the certificate, locks, the clock and transfers. Console logs arrive inside history, so they describe earlier sessions, and none arrive when no transfer starts.
+
+`--memfault` also records the band's Memfault diagnostics channel (`fd4b0007`). It only subscribes and sends no command. Each notification is saved twice: in `notifications.jsonl` with everything else, and in `memfault.jsonl` on its own, with its time and length. The bytes are never decoded or read as WHOOP frames. The `memfault` section of `diagnostics.json` groups them into messages by a rule seen on this band, not a published format, so the rule is stated with every result.
 
 ## If the battery runs flat
 

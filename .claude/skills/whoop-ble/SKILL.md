@@ -44,7 +44,7 @@ When the band contradicts this file, the band wins: update the file and say so.
 | Command responses | `fd4b0003-…` |
 | Events | `fd4b0004-…` |
 | Data | `fd4b0005-…` |
-| Memfault diagnostics | `fd4b0007-…` (subscribed only with `band.py --memfault`; kept raw, not decoded) |
+| Memfault diagnostics | `fd4b0007-…` (subscribed only with `band.py --memfault`; kept raw in `memfault.jsonl`, never WHOOP-framed) |
 | Standard heart rate | `0x2A37`, notifies without a bond |
 | Device information | `0x2A29`, `2A24`, `2A25`, `2A26`, `2A27` readable without a bond; no `2A28` |
 | Battery | `0x2A19`, read and notify |
@@ -83,6 +83,9 @@ A neighbouring service `11500001-6215-11ee-8c99-0242ac120002` belongs to the bat
 - Records seen in 16 hours: layout 18 (one per second, 124 bytes), layout 26 compact optical (88 bytes, in bursts roughly every 20 minutes), events, console logs. No layout 20 or 21.
 
 - **A flat battery stops all recording until the clock is set** (BAND, 2026-12-14, firmware 50.44.1.0): the battery ran down overnight 9 to 10 Dec (1.8% at 01:58 local). At 06:27 on 10 Dec the band booted as the battery pack went on, with its clock at 2000-01-01, and from then on its console repeated "Flash: RTC timestamp … is invalid; not saving data to flash": no layout-18 records for four days, only events and console logs. Drains "succeeded" with nothing in them. ryanbr/noop documents the same message and fix on another WHOOP 5. The WHOOP app used to set the clock on every connect; with the app gone, nothing did. `band.py clock` sent `SET_CLOCK` (10, Unix seconds + 4 zero bytes, the form noop confirmed on hardware): SUCCESS, and hello and `GET_CLOCK` read the Mac's time to within 1 s. wearable5.0 names 10 `SET_CLOCK_DEPRECATED` and 146 `SET_CLOCK`; 146 is untested and stays in `NEVER`.
+
+- **History transfers withheld since mid-December** (BAND, 2026-12-14, firmware 50.44.1.0, `band.py report` on every drain since): the Dec 11 drains at 11:10 and 15:39 started transfers that completed and moved trim but held no data records (the band's own `PullStats: Data: 0`, and `RTC timestamp … is invalid; not saving data to flash`). Every capture from Dec 13 12:05 on, before and after the clock was set at 10:29 on Dec 14, is the same: `SEND_HISTORICAL_DATA` answered SUCCESS, then nothing at all on `fd4b0005` (no HISTORY_START, events or console logs), trim unchanged, thousands of pages pending, while the band keeps recording and answering other commands. So the change came between Dec 11 15:39 and Dec 13 12:05 (no capture on Dec 12), after the membership ended and before the clock was set. Every console session logged before then ends `BLE: Stored certificate is valid`. Whether a certificate gates the transfer is not established (issue #68).
+- **Memfault on `fd4b0007`** (BAND, 2026-12-14, one peek): 5 notifications (101, 244, 54, 244, 39 bytes) within about 6 s of subscribing. First bytes `08`, `48`, `80`, `48`, `80`. Read as "top bit set continues the previous notification", that is three messages, each with printable `maverick`, `50.44.1.0`, `WG50_r45` and a device identifier, and a CBOR-like uint32 that reads as 11:40:47, 12:40:51 and 13:40:55 local (hourly). This is not a decoded format. Whether subscribing clears the band's Memfault queue is unknown.
 
 ## Frame (SOURCES AGREE)
 

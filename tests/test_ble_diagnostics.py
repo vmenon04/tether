@@ -6,10 +6,9 @@ import io
 import json
 from pathlib import Path
 
-from tether.ble.capture import NOTIFICATIONS_FILE
+from tether.ble.capture import MEMFAULT_CHARACTERISTIC, NOTIFICATIONS_FILE, summarize
 from tether.ble.commands import Command, build_allowed
 from tether.ble.diagnostics import (
-    MEMFAULT_CHARACTERISTIC,
     OUTPUT_FILE,
     Outcome,
     OutputLog,
@@ -169,12 +168,30 @@ def test_ranges_before_and_after_give_how_far_trim_moved(tmp_path: Path) -> None
     json.dumps(data)  # the whole result is plain JSON
 
 
-def test_memfault_notifications_are_counted_and_not_decoded(tmp_path: Path) -> None:
-    path = write_capture(tmp_path, [("rx", MEMFAULT_CHARACTERISTIC, b"\x01\x02\x03")])
+def test_memfault_notifications_are_counted_raw_and_never_framed(tmp_path: Path) -> None:
+    # 0xAA 0x01 would start a WHOOP frame: Memfault bytes must still not be framed.
+    path = write_capture(
+        tmp_path,
+        [
+            ("rx", MEMFAULT_CHARACTERISTIC, b"\xaa\x01\x02\x03"),
+            ("rx", MEMFAULT_CHARACTERISTIC, bytes(10)),
+        ],
+    )
     result = diagnose(path)
-    assert result.memfault_notifications == 1
-    assert result.notification_bytes[MEMFAULT_CHARACTERISTIC] == 3
+    assert result.memfault_notifications == 2
+    assert result.memfault_bytes == 14
+    assert result.notification_bytes[MEMFAULT_CHARACTERISTIC] == 14
     assert result.undecodable_bytes == 0
+    data = result.to_json()
+    assert data["memfault_notifications"] == 2
+    assert data["memfault_bytes"] == 14
+    assert data["memfault"]["messages"][0]["notifications"] == [1]
+
+    summary = summarize(path)
+    assert summary.memfault_notifications == 2
+    assert summary.memfault_bytes == 14
+    assert summary.discarded_bytes == 0
+    assert summary.frames == 0
 
 
 def test_output_log_holds_lines_until_attached_and_keeps_both_streams(tmp_path: Path) -> None:
@@ -257,6 +274,15 @@ def test_the_december_14_drain_is_accepted_but_never_started(tmp_path: Path) -> 
     assert data["trim_moved_pages"] == 0
     assert data["write_moved_pages"] == 3
     assert data["seconds"] == 49.543
+    stall = data["transfer_stall"]
+    assert stall["verdict"] == "withheld_with_history_pending"
+    assert stall["accepted_at_s"] == 0.386
+    assert stall["aborted_at_s"] == 47.441
+    assert stall["waited_without_start_s"] == 47.055
+    assert stall["pending_pages_at_start"] == 46703 - 42064
+    assert stall["history_channel_silent"] is True
+    assert stall["band_responsive_after_accept"] is True
+    assert stall["transfer_started_at_s"] is None
     assert [(s.t, s.kind) for s in result.timeline] == [
         (0.0, "command"),
         (0.058, "reply"),
@@ -277,3 +303,94 @@ def test_the_december_14_drain_is_accepted_but_never_started(tmp_path: Path) -> 
         "reply to SEND_HISTORICAL_DATA (22), seq 3: SUCCESS (1),"
         " request accepted; waiting for a transfer to start"
     )
+
+
+def test_accepted_without_any_band_activity_is_still_a_withheld_transfer(tmp_path: Path) -> None:
+    """The Dec 13 to Dec 14 drains: no events at all, only command replies."""
+    path = write_capture(
+        tmp_path,
+        [
+            ("rx", REPLIES, synth.data_range(write=4700, trim=4200)),
+            sent(Command.SEND_HISTORICAL_DATA, 3),
+            reply(Command.SEND_HISTORICAL_DATA, 3, SUCCESS),
+            sent(Command.ABORT_HISTORICAL_TRANSMITS, 4),
+            reply(Command.ABORT_HISTORICAL_TRANSMITS, 4, SUCCESS),
+            ("rx", REPLIES, synth.data_range(write=4702, trim=4200)),
+        ],
+    )
+    result = diagnose(path)
+    assert result.outcome is Outcome.ACCEPTED_BUT_NO_TRANSFER_STARTED
+    assert result.events == {}
+    stall = result.stall
+    assert stall["verdict"] == "withheld_with_history_pending"
+    assert stall["pending_pages_at_start"] == 500
+    assert stall["live_events_after_accept"] == 0
+    assert stall["replies_after_accept"] == 2
+    assert stall["band_responsive_after_accept"] is True
+
+
+def test_memfault_notifications_do_not_change_the_outcome(tmp_path: Path) -> None:
+    path = write_capture(
+        tmp_path,
+        [
+            ("rx", REPLIES, synth.data_range(write=4700, trim=4200)),
+            sent(Command.SEND_HISTORICAL_DATA, 3),
+            reply(Command.SEND_HISTORICAL_DATA, 3, SUCCESS),
+            ("rx", MEMFAULT_CHARACTERISTIC, b"\x08" + bytes(20)),
+            ("rx", MEMFAULT_CHARACTERISTIC, b"\x80" + bytes(5)),
+            sent(Command.ABORT_HISTORICAL_TRANSMITS, 4),
+        ],
+    )
+    result = diagnose(path)
+    assert result.outcome is Outcome.ACCEPTED_BUT_NO_TRANSFER_STARTED
+    assert not result.transfer_started
+    assert result.data_channel_frames == 0
+    assert result.memfault_notifications == 2
+    assert result.stall["history_channel_silent"] is True
+
+
+def test_stall_verdicts(tmp_path: Path) -> None:
+    def verdict(lines: list[tuple[str, str, bytes]]) -> str:
+        return str(diagnose(write_capture(tmp_path, lines)).stall["verdict"])
+
+    accepted = [sent(Command.SEND_HISTORICAL_DATA, 3), reply(Command.SEND_HISTORICAL_DATA, 3, 1)]
+    assert verdict([sent(Command.GET_HELLO, 1)]) == "no_request"
+    assert verdict([sent(Command.SEND_HISTORICAL_DATA, 3)]) == "request_not_accepted"
+    assert verdict(accepted) == "not_started_pending_unknown"
+    nothing = [("rx", REPLIES, synth.data_range(write=4200, trim=4200)), *accepted]
+    assert verdict(nothing) == "not_started_nothing_pending"
+    started = diagnose(write_capture(tmp_path, [*accepted, state(START)])).stall
+    assert started["verdict"] == "started"
+    assert started["seconds_to_start"] == 1.0  # one line later, one second apart
+    assert started["waited_without_start_s"] is None
+
+
+def test_console_evidence_counts_certificate_clock_and_transfer_lines(tmp_path: Path) -> None:
+    log = (
+        " 24, 100: Flash: RTC timestamp 946703976 is invalid; not saving data to flash.\n"
+        " 24, 101: BLE: hist transfer start response ack, start burst\n"
+        " 24, 102: BLE: PullStats: Data: 0, Events: 12, Bytes: 900\n"
+        " 24, 103: BLE: Stored certificate is valid\n"
+        " 24, 104: Clock synced; block 7 written\n"  # neither clock nor block is a lock
+        " 24, 105: Device locked\n"
+    )
+    path = write_capture(
+        tmp_path,
+        [
+            sent(Command.SEND_HISTORICAL_DATA, 3),
+            reply(Command.SEND_HISTORICAL_DATA, 3, SUCCESS),
+            state(START),
+            ("rx", DATA, synth.console(1, log)),
+        ],
+    )
+    evidence = diagnose(path).to_json()["console_evidence"]
+    assert evidence["counts"] == {
+        "certificate_valid": 1,
+        "certificate_other": 0,
+        "lock_or_authorization": 1,
+        "rtc_invalid_not_saving": 1,
+        "transfer_start_acknowledged": 1,
+        "pull_stats": 1,
+    }
+    assert evidence["examples"]["certificate_valid"] == ["BLE: Stored certificate is valid"]
+    assert evidence["examples"]["lock_or_authorization"] == ["Device locked"]
