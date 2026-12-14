@@ -6,6 +6,7 @@ server image does not carry it:
     uv run --group ble python scripts/band.py scan
     uv run --group ble python scripts/band.py hr --seconds 120
     uv run --group ble python scripts/band.py status
+    uv run --group ble python scripts/band.py clock
     uv run --group ble python scripts/band.py peek
     uv run --group ble python scripts/band.py drain
     uv run --group ble python scripts/band.py report captures/<run>
@@ -16,6 +17,9 @@ Stages, in order of how much they touch the band:
     hr      connect WITHOUT pairing, list the band's services, record the standard
             heart-rate stream. Sends nothing.
     status  pair, say hello, read battery and the history range twice.
+    clock   read the band's clock and, if it is more than a minute off, set it to this
+            Mac's time and read it back. A band whose battery ran flat restarts in the
+            year 2000 and stores nothing until its clock is set. --check only reads.
     peek    request stored history and record the first burst. It is NOT acknowledged,
             so the band's sync position does not move and the WHOOP app loses nothing.
             The range is read before and after to prove that.
@@ -33,7 +37,8 @@ else happens to it. That directory is git-ignored: it holds biometric data.
     restore put the position back for an earlier drain that could not (lost connection).
 
 Only the commands in tether.ble.commands.ALLOWED can be sent, plus the history
-acknowledgement, which can only echo the token the band itself just sent.
+acknowledgement, which can only echo the token the band itself just sent, and the
+clock setting, which can only copy this Mac's current time.
 """
 
 from __future__ import annotations
@@ -61,12 +66,15 @@ from tether.ble.commands import (
     META_HISTORY_END,
     META_NAMES,
     RESULT_PENDING,
+    SET_CLOCK,
     Command,
     CommandNotAllowedError,
     CommandResponse,
     DataRange,
+    Hello,
     build_allowed,
     build_history_ack,
+    build_set_clock,
     build_trim_restore,
     build_trim_rewind,
     metadata_type,
@@ -251,6 +259,12 @@ class Session:
         """Send and wait for the reply. `min_body` skips a short PENDING reply."""
         seen = len(self.responses)
         await self.send(command)
+        return await self.reply(command, seen, wait_seconds=wait_seconds, min_body=min_body)
+
+    async def reply(
+        self, command: int, seen: int, *, wait_seconds: float = 8.0, min_body: int = 0
+    ) -> CommandResponse | None:
+        """The first final reply to `command` among responses after the first `seen`."""
         deadline = time.monotonic() + wait_seconds
         while time.monotonic() < deadline:
             for response in self.responses[seen:]:
@@ -261,16 +275,24 @@ class Session:
             await asyncio.sleep(0.05)
         return None
 
-    async def hello(self) -> None:
+    async def hello(self) -> Hello | None:
         response = await self.ask(Command.GET_HELLO)
         if response is None:
             say("hello: no reply")
-            return
+            return None
         hello = parse_hello(response.body)
         say(f"hello: {response.result_name}, reply body {len(response.body)} bytes")
         if hello is not None:
             say(f"  battery {hello.battery_percent:.1f}%, band clock {stamp(hello.unix_s)}")
             say(f"  firmware {hello.firmware or 'not in this reply'}")
+        return hello
+
+    async def set_clock(self) -> CommandResponse | None:
+        """Set the band's clock to this Mac's time (command 10) and wait for the reply."""
+        seen = len(self.responses)
+        self.sequence = (self.sequence + 1) & 0xFF
+        await self.write(build_set_clock(self.sequence))
+        return await self.reply(SET_CLOCK, seen)
 
     async def data_range(self, label: str) -> DataRange | None:
         response = await self.ask(Command.GET_DATA_RANGE, min_body=65)
@@ -460,6 +482,57 @@ async def open_session(args: argparse.Namespace, stage: str) -> tuple[Any, Sessi
         return client, session, directory
     say(PAIRING_HELP)
     return None
+
+
+CLOCK_LATCHED_SECONDS = 5
+
+
+async def stage_clock(args: argparse.Namespace) -> int:
+    opened = await open_session(args, "clock")
+    if opened is None:
+        return 3
+    client, session, directory = opened
+    try:
+        before = await session.hello()
+        if before is None:
+            say("No clock in the hello reply, so the clock was not touched.")
+            return 4
+        clock = await session.ask(Command.GET_CLOCK)
+        say(
+            f"GET_CLOCK: {clock.result_name}, body {clock.body.hex()}"
+            if clock
+            else "GET_CLOCK: no reply"
+        )
+        drift = int(time.time()) - before.unix_s
+        say(f"The band's clock is {drift:+d} s from this Mac's.")
+        if args.check or abs(drift) <= args.max_drift:
+            say("Not setting it." if args.check else "Close enough; not setting it.")
+            return 0
+        say("Setting the band's clock to this Mac's time ...")
+        response = await session.set_clock()
+        say(f"SET_CLOCK: {response.result_name if response else 'no reply'}")
+        await asyncio.sleep(2)
+        after = await session.hello()
+        clock = await session.ask(Command.GET_CLOCK)
+        say(
+            f"GET_CLOCK: {clock.result_name}, body {clock.body.hex()}"
+            if clock
+            else "GET_CLOCK: no reply"
+        )
+        if after is None:
+            say("No hello reply afterwards, so the new clock is not confirmed.")
+            return 6
+        drift = int(time.time()) - after.unix_s
+        if abs(drift) > CLOCK_LATCHED_SECONDS:
+            say(f"The clock did not take: still {drift:+d} s off. Nothing else was changed.")
+            return 6
+        say(f"The band's clock is set ({drift:+d} s). It should store data again from now.")
+        return 0
+    finally:
+        if client.is_connected:
+            await client.disconnect()
+        session.writer.close()
+        say(f"Saved to {directory}/")
 
 
 async def stage_status(args: argparse.Namespace) -> int:
@@ -741,6 +814,11 @@ def main() -> int:
     hr.add_argument("--seconds", type=int, default=120)
     status = add("status", "pair, hello, battery, history range twice")
     status.add_argument("--gap", type=int, default=180, help="seconds between range readings")
+    clock = add("clock", "set the band's clock to this Mac's if it is off")
+    clock.add_argument("--check", action="store_true", help="only read the clock")
+    clock.add_argument(
+        "--max-drift", type=int, default=60, help="seconds off before the clock is set"
+    )
     peek = add("peek", "record the first history burst without acknowledging it")
     peek.add_argument("--burst-timeout", type=float, default=45.0)
     drain = add("drain", "read and CONSUME all unsynced history")
@@ -761,7 +839,7 @@ def main() -> int:
     )
     restore = add("restore", "put the sync position back for an earlier drain")
     restore.add_argument("directory", help="the drain's capture directory")
-    for stage in (status, peek, drain, restore):
+    for stage in (status, clock, peek, drain, restore):
         stage.add_argument("--pair-timeout", type=float, default=90.0)
         stage.add_argument("--attempts", type=int, default=3)
         stage.add_argument("--no-prompt", action="store_true", help="do not wait for Enter")
@@ -775,6 +853,7 @@ def main() -> int:
         "scan": stage_scan,
         "hr": stage_hr,
         "status": stage_status,
+        "clock": stage_clock,
         "peek": stage_peek,
         "drain": stage_drain,
         "restore": stage_restore,

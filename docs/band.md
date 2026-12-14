@@ -6,7 +6,7 @@ It works with a **WHOOP 5.0** band, from a Mac. The protocol was reverse-enginee
 
 ## Safety
 
-The band only receives a short, fixed list of read and transfer commands (`src/tether/ble/commands.py`). Firmware, configuration, alarms, clock writes and anything undocumented are refused in code, and a test checks that.
+The band only receives a short, fixed list of read and transfer commands (`src/tether/ble/commands.py`), plus one write: setting its clock to the Mac's current time. Firmware, configuration, alarms and anything undocumented are refused in code, and a test checks that.
 
 ## How syncing works, and why it matters
 
@@ -28,6 +28,17 @@ TETHER_HOST=myserver TETHER_CAPTURES=/path/to/captures ./scripts/push_ble.sh
 ```
 
 Then reconnect the band in the WHOOP app.
+
+## If the battery runs flat
+
+When the band's battery runs out, it restarts with its clock at 1 January 2000 and **stores nothing at all** until something sets the clock. Drains still succeed, but bring back no heart rate. The WHOOP app used to set the clock on every connect; without it, set it from the Mac:
+
+```sh
+uv run --group ble python scripts/band.py clock            # sets it only if it is more than a minute off
+uv run --group ble python scripts/band.py clock --check    # only read it
+```
+
+`status` and every drain print the band's clock; "no usable time" means it needs setting. Hours before the clock is set are lost: the band never recorded them.
 
 ## Automatic drains
 
