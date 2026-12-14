@@ -562,7 +562,7 @@ async def stage_clock(args: argparse.Namespace) -> int:
         if client.is_connected:
             await client.disconnect()
         session.writer.close()
-        say(f"Saved to {directory}/")
+        finish(directory)  # summary and diagnostics; the exit code is the one returned above
 
 
 async def stage_status(args: argparse.Namespace) -> int:
