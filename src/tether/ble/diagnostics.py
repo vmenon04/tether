@@ -63,15 +63,16 @@ EVENTS_CHARACTERISTIC = "fd4b0004-cce1-4033-93ce-002d5875f58a"
 DATA_CHARACTERISTIC = "fd4b0005-cce1-4033-93ce-002d5875f58a"
 
 
-class Transfer(Enum):
-    """How a history request went, judged from the capture."""
+class Outcome(Enum):
+    """How a history request went, judged from the capture. In the JSON as the
+    lower-case name, e.g. `accepted_but_no_transfer_started`."""
 
     NOT_REQUESTED = "no history was requested"
     NO_REPLY = "history was requested, and the band did not answer"
     REFUSED = "history was requested, and the band refused"
-    NOT_STARTED = "the band accepted the request, but no transfer started"
-    EMPTY = "a transfer started, but no history records arrived"
-    RECEIVED = "history records arrived"
+    ACCEPTED_BUT_NO_TRANSFER_STARTED = "the band accepted the request, but no transfer started"
+    TRANSFER_STARTED_BUT_NO_RECORDS = "a transfer started, but no history records arrived"
+    RECORDS_RECEIVED = "history records arrived"
 
 
 @cache
@@ -126,18 +127,27 @@ class Diagnosis:
         return "SUCCESS" in self.history_replies
 
     @property
-    def transfer(self) -> Transfer:
+    def request_status(self) -> str:
+        """not_sent, no_reply, accepted or refused: the band's answer, nothing more."""
         if not self.history_requests:
-            return Transfer.NOT_REQUESTED
-        if self.history_records:
-            return Transfer.RECEIVED
-        if self.transfer_started:
-            return Transfer.EMPTY
+            return "not_sent"
         if self.accepted:
-            return Transfer.NOT_STARTED
+            return "accepted"
+        return "refused" if self.history_replies else "no_reply"
+
+    @property
+    def outcome(self) -> Outcome:
+        if not self.history_requests:
+            return Outcome.NOT_REQUESTED
+        if self.history_records:
+            return Outcome.RECORDS_RECEIVED
+        if self.transfer_started:
+            return Outcome.TRANSFER_STARTED_BUT_NO_RECORDS
+        if self.accepted:
+            return Outcome.ACCEPTED_BUT_NO_TRANSFER_STARTED
         if self.history_replies:
-            return Transfer.REFUSED
-        return Transfer.NO_REPLY
+            return Outcome.REFUSED
+        return Outcome.NO_REPLY
 
     @property
     def ended(self) -> str:
@@ -161,11 +171,11 @@ class Diagnosis:
     def to_json(self) -> dict[str, Any]:
         before, after = self.range_before, self.range_after
         return {
-            "transfer": self.transfer.name.lower(),
-            "transfer_text": self.transfer.value,
+            "outcome": self.outcome.name.lower(),
+            "outcome_text": self.outcome.value,
+            "request_status": self.request_status,
             "history_requests": self.history_requests,
             "history_request_replies": self.history_replies,
-            "request_accepted": self.accepted,
             "transfer_started": self.transfer_started,
             "history_records_received": self.history_records,
             "history_record_bytes": self.history_record_bytes,
@@ -325,7 +335,7 @@ def _frame(
 
 def render(result: Diagnosis, *, timeline_limit: int = 60) -> str:
     """Plain text for the terminal. The full timeline and console are in the JSON."""
-    lines = [f"Transfer: {result.transfer.value}."]
+    lines = [f"Outcome: {result.outcome.value}."]
     if result.history_requests:
         replies = ", ".join(result.history_replies) or "none"
         lines.append(
