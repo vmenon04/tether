@@ -12,6 +12,7 @@ owner's band is in the `whoop-ble` skill.
 from __future__ import annotations
 
 import struct
+import time
 from dataclasses import dataclass
 from enum import IntEnum
 
@@ -50,6 +51,7 @@ RESULT_PENDING = 2
 
 
 class Command(IntEnum):
+    GET_CLOCK = 11
     ABORT_HISTORICAL_TRANSMITS = 20
     SEND_HISTORICAL_DATA = 22
     GET_BATTERY_LEVEL = 26
@@ -60,8 +62,10 @@ class Command(IntEnum):
 # Command -> the one argument string it may carry. All of these only read.
 # SEND_HISTORICAL_DATA starts a transfer but consumes nothing: the band's trim
 # position moves only on HISTORICAL_DATA_RESULT (23), which is deliberately absent.
+# The clock is set only through build_set_clock (command 10), never from here.
 ALLOWED: dict[Command, bytes] = {
     Command.GET_HELLO: b"\x01",
+    Command.GET_CLOCK: b"\x00",
     Command.GET_BATTERY_LEVEL: b"\x00",
     Command.GET_DATA_RANGE: b"\x00",
     Command.SEND_HISTORICAL_DATA: b"\x00",
@@ -97,7 +101,7 @@ NEVER: dict[int, str] = {
     142: "START_FIRMWARE_LOAD_NEW",
     143: "LOAD_FIRMWARE_DATA_NEW",
     144: "PROCESS_FIRMWARE_IMAGE_NEW",
-    146: "SET_CLOCK",
+    146: "SET_CLOCK",  # wearable5.0's name only, untested; the clock is set with 10
     155: "START_CERTIFICATE_TRANSFER",
     156: "LOAD_CERTIFICATE",
     157: "VERIFY_CERTIFICATE",
@@ -134,6 +138,33 @@ def build_allowed(command: int, sequence: int) -> bytes:
             f"command {command} ({name}) is not on the allowlist"
         ) from None
     return build_frame(bytes([PACKET_COMMAND, sequence & 0xFF, allowed]) + args)
+
+
+SET_CLOCK = 10
+# The Mac's own clock must look like a real date before it is copied to the band:
+# 2026-01-01 at the earliest, and within the band's unsigned 32-bit seconds.
+_SANE_CLOCK = (1_767_225_600, 0xFFFF_FFFF)
+
+
+def build_set_clock(sequence: int) -> bytes:
+    """Set the band's clock to this computer's clock, now.
+
+    A band whose battery ran flat restarts with its clock at 2000-01-01, and then
+    refuses to store anything ("RTC timestamp ... is invalid; not saving data to
+    flash"). The WHOOP app used to fix that on every connect; this does the same.
+
+    Command 10 with the Unix seconds (u32 LE) and four zero bytes: the form ryanbr/noop
+    sends to a WHOOP 5 and confirmed on hardware (the band acknowledged it and history
+    resumed). whoop-vault also uses command 10. Approved by the band's owner on
+    2026-12-14. It takes no time argument: it can only copy the current clock, and
+    refuses if that clock does not look like a real date.
+    """
+    now = int(time.time())
+    if not _SANE_CLOCK[0] <= now <= _SANE_CLOCK[1]:
+        raise CommandNotAllowedError(f"this computer's clock ({now}) does not look right")
+    return build_frame(
+        bytes([PACKET_COMMAND, sequence & 0xFF, SET_CLOCK]) + struct.pack("<I", now) + bytes(4)
+    )
 
 
 HISTORICAL_DATA_RESULT = 23

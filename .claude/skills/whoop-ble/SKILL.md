@@ -17,7 +17,7 @@ When the band contradicts this file, the band wins: update the file and say so.
 ## Safety rules, never relaxed
 
 1. Send only commands in `tether.ble.commands.ALLOWED`, with exactly the argument bytes listed there. `build_allowed()` is the only way to build a command frame. Do not add a function that takes free arguments.
-1a. The one exception is `build_history_ack()`, which builds `HISTORICAL_DATA_RESULT` (23) from the band's own `HISTORY_END` frame and can only echo that frame's token. It consumes history (see below), so write and fsync the chunk before sending it. Never build command 23 from a page number: the only other form is `build_trim_restore()`, described under "One bond, one consumer".
+1a. The exceptions are `build_set_clock()` (command 10, approved 2026-12-14), which can only copy the computer's current time and refuses one that does not look like a real date, and `build_history_ack()`, which builds `HISTORICAL_DATA_RESULT` (23) from the band's own `HISTORY_END` frame and can only echo that frame's token. It consumes history (see below), so write and fsync the chunk before sending it. Never build command 23 from a page number: the only other form is `build_trim_restore()`, described under "One bond, one consumer".
 2. Adding a command to `ALLOWED` is the band owner's decision. Ask first, every time, and say what the command changes on the band.
 3. Never send anything in `NEVER`: firmware, reboot, power cycle, trim, read pointer, fuel gauge, calibration, certificates, lock, clock, alarms, advertising name, LED or analog front-end settings, feature flags, device configuration.
 4. If a command's effect is not documented by a source, it is unknown. Do not send it. Ask.
@@ -82,6 +82,8 @@ A neighbouring service `11500001-6215-11ee-8c99-0242ac120002` belongs to the bat
 - **Wear time** (`ble_wear_days`, migration 0009): a recorded minute is worn when the latest wrist event before it ends is WRIST_ON. The band records little or nothing while off the wrist, so worn and recorded hours are close; on 11 to 29 Nov they differed only before the first wrist event and on the first day.
 - Records seen in 16 hours: layout 18 (one per second, 124 bytes), layout 26 compact optical (88 bytes, in bursts roughly every 20 minutes), events, console logs. No layout 20 or 21.
 
+- **A flat battery stops all recording until the clock is set** (BAND, 2026-12-14, firmware 50.44.1.0): the battery ran down overnight 9 to 10 Dec (1.8% at 01:58 local). At 06:27 on 10 Dec the band booted as the battery pack went on, with its clock at 2000-01-01, and from then on its console repeated "Flash: RTC timestamp … is invalid; not saving data to flash": no layout-18 records for four days, only events and console logs. Drains "succeeded" with nothing in them. ryanbr/noop documents the same message and fix on another WHOOP 5. The WHOOP app used to set the clock on every connect; with the app gone, nothing did. `band.py clock` sent `SET_CLOCK` (10, Unix seconds + 4 zero bytes, the form noop confirmed on hardware): SUCCESS, and hello and `GET_CLOCK` read the Mac's time to within 1 s. wearable5.0 names 10 `SET_CLOCK_DEPRECATED` and 146 `SET_CLOCK`; 146 is untested and stays in `NEVER`.
+
 ## Frame (SOURCES AGREE)
 
 `AA 01`, u16 length (frame length minus 8), destination, source, CRC16-Modbus of the first 6 bytes, body padded to a multiple of 4, CRC32 of the body. Implemented in `ble/framing.py`. The first write of a session is the fixed hello `aa0108000001e67123019101363e5c8d`, and `build_allowed(GET_HELLO, 1)` must reproduce it exactly.
@@ -97,6 +99,8 @@ A neighbouring service `11500001-6215-11ee-8c99-0242ac120002` belongs to the bat
 | Number | Name | Argument | Effect |
 |---|---|---|---|
 | 145 | `GET_HELLO` | `01` | Opens the session; reply has battery, clock, firmware |
+| 11 | `GET_CLOCK` | `00` | Reads the clock: u32 Unix seconds at body 0, then a u16 fraction (BAND, 2026-12-14) |
+| 10 | `SET_CLOCK` | Unix seconds u32 LE + 4 zero bytes | Sets the clock. Built only by `build_set_clock()` from the current time |
 | 26 | `GET_BATTERY_LEVEL` | `00` | Reads battery |
 | 34 | `GET_DATA_RANGE` | `00` | Reads ring pointers. Two replies: a short PENDING, then 65 bytes |
 | 22 | `SEND_HISTORICAL_DATA` | `00` | Starts a history transfer from trim. Consumes nothing by itself |
