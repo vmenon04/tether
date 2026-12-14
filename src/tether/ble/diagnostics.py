@@ -21,6 +21,7 @@ drain succeeded.
 from __future__ import annotations
 
 import io
+import re
 from collections import Counter
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -29,7 +30,8 @@ from functools import cache
 from pathlib import Path
 from typing import IO, Any, TextIO, cast
 
-from tether.ble.capture import HEART_RATE_MEASUREMENT, read_capture
+from tether.ble import memfault
+from tether.ble.capture import HEART_RATE_MEASUREMENT, MEMFAULT_CHARACTERISTIC, read_capture
 from tether.ble.commands import (
     HISTORICAL_DATA_RESULT,
     META_HISTORY_COMPLETE,
@@ -55,8 +57,6 @@ from tether.ble.vendor.whoop5 import schema
 DIAGNOSTICS_FILE = "diagnostics.json"
 OUTPUT_FILE = "output.log"
 
-# Memfault diagnostics. Its format is not documented; it is recorded, never decoded.
-MEMFAULT_CHARACTERISTIC = "fd4b0007-cce1-4033-93ce-002d5875f58a"
 # Live events. The same events also arrive inside history, on the data channel.
 EVENTS_CHARACTERISTIC = "fd4b0004-cce1-4033-93ce-002d5875f58a"
 # History: records, events, console logs and the HISTORY_* states.
@@ -119,8 +119,23 @@ class Diagnosis:
     complete: bool = False
     aborted: bool = False
     ranges: list[DataRange] = field(default_factory=list)
-    memfault_notifications: int = 0
     undecodable_bytes: int = 0
+    # Seconds since the capture began, for the stall diagnosis.
+    accepted_at: float | None = None  # first SUCCESS reply to SEND_HISTORICAL_DATA
+    transfer_started_at: float | None = None  # first history-channel frame after a request
+    aborted_at: float | None = None
+    replies_after_accept: int = 0  # proof the band kept answering on the command channel
+    live_events_after_accept: int = 0
+    # Counted straight from the raw lines, never through WHOOP framing (memfault.py).
+    memfault: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def memfault_notifications(self) -> int:
+        return int(self.memfault.get("notifications", 0))
+
+    @property
+    def memfault_bytes(self) -> int:
+        return int(self.memfault.get("bytes", 0))
 
     @property
     def accepted(self) -> bool:
@@ -161,6 +176,47 @@ class Diagnosis:
         return "neither completed nor aborted: the connection ended first"
 
     @property
+    def stall(self) -> dict[str, Any]:
+        """Why a transfer did not start, as far as the capture can say. Names what was
+        observed; it does not claim a cause such as an authorization check."""
+        pending = self.range_before.pages_behind if self.range_before else None
+        verdict: str
+        if not self.history_requests:
+            verdict = "no_request"
+        elif not self.accepted:
+            verdict = "request_not_accepted"
+        elif self.transfer_started:
+            verdict = "started"
+        elif pending is None:
+            verdict = "not_started_pending_unknown"
+        elif pending == 0:
+            verdict = "not_started_nothing_pending"
+        else:
+            verdict = "withheld_with_history_pending"
+        waited = None
+        if self.accepted_at is not None and not self.transfer_started:
+            end = self.aborted_at if self.aborted_at is not None else self.seconds
+            waited = round((end or 0.0) - self.accepted_at, 3)
+        to_start = None
+        if self.accepted_at is not None and self.transfer_started_at is not None:
+            to_start = round(self.transfer_started_at - self.accepted_at, 3)
+        return {
+            "verdict": verdict,
+            "accepted_at_s": self.accepted_at,
+            "transfer_started_at_s": self.transfer_started_at,
+            "seconds_to_start": to_start,
+            "waited_without_start_s": waited,
+            "aborted_at_s": self.aborted_at,
+            "pending_pages_at_start": pending,
+            "history_channel_silent": self.data_channel_frames == 0,
+            "replies_after_accept": self.replies_after_accept,
+            "live_events_after_accept": self.live_events_after_accept,
+            "band_responsive_after_accept": bool(
+                self.replies_after_accept or self.live_events_after_accept
+            ),
+        }
+
+    @property
     def range_before(self) -> DataRange | None:
         return self.ranges[0] if self.ranges else None
 
@@ -191,7 +247,11 @@ class Diagnosis:
             "seconds": self.seconds,
             "notifications": dict(self.notifications),
             "notification_bytes": dict(self.notification_bytes),
+            "transfer_stall": self.stall,
+            "console_evidence": console_evidence(self.console_text),
             "memfault_notifications": self.memfault_notifications,
+            "memfault_bytes": self.memfault_bytes,
+            "memfault": self.memfault,
             "commands_sent": dict(self.commands_sent),
             "replies": dict(self.replies),
             "states": dict(self.states),
@@ -238,14 +298,15 @@ def diagnose(path: Path) -> Diagnosis:
                 requested = True
             elif number == Command.ABORT_HISTORICAL_TRANSMITS:
                 result.aborted = True
+                if requested and result.aborted_at is None:
+                    result.aborted_at = t
             result.timeline.append(Step(t, "command", f"sent {name} ({number}), seq {sequence}"))
             continue
 
         result.notifications[characteristic] += 1
         result.notification_bytes[characteristic] += len(data)
         if characteristic == MEMFAULT_CHARACTERISTIC:
-            result.memfault_notifications += 1
-            continue
+            continue  # counted from the raw lines below, never framed
         if characteristic == HEART_RATE_MEASUREMENT:
             continue
         for frame in streams.setdefault(characteristic, Reassembler()).feed(data):
@@ -254,9 +315,12 @@ def diagnose(path: Path) -> Diagnosis:
                 result.data_channel_frames += 1
                 if requested:
                     result.transfer_started = True
+                    if result.transfer_started_at is None:
+                        result.transfer_started_at = t
             _frame(result, frame, t, requested=requested, live=live, console=console)
     result.undecodable_bytes = sum(stream.discarded for stream in streams.values())
     result.console_text = "".join(console)
+    result.memfault = memfault.summarize(memfault.read_notifications(path))
     return result
 
 
@@ -278,6 +342,8 @@ def _frame(
         return
     response = parse_response(frame)
     if response is not None:
+        if result.accepted_at is not None and t > result.accepted_at:
+            result.replies_after_accept += 1
         name = command_name(response.command)
         result_name = RESULT_NAMES.get(response.result, f"RESULT_{response.result}")
         result.replies[f"{name}: {result_name}"] += 1
@@ -287,6 +353,8 @@ def _frame(
             result.history_replies.append(result_name)
             if response.result == RESULT_SUCCESS:
                 text += ", request accepted; waiting for a transfer to start"
+                if result.accepted_at is None:
+                    result.accepted_at = t
         if response.command == Command.GET_DATA_RANGE:
             pages = parse_data_range(response.body)
             if pages is not None:
@@ -324,6 +392,8 @@ def _frame(
                 result.battery = {"unix_s": event.unix_s, **event.payload}
             percent, millivolts = event.payload.get("soc_percent"), event.payload.get("millivolts")
             text += f" {percent}% {millivolts} mV"
+        if live and result.accepted_at is not None:
+            result.live_events_after_accept += 1
         if live:  # events replayed from history are counted, not listed
             result.timeline.append(Step(t, "event", f"{text} (band time {event.unix_s})"))
         return
@@ -331,6 +401,42 @@ def _frame(
         decoded = decode(frame)
         if decoded is not None and decoded.get("text"):
             console.append(str(decoded["text"]))
+
+
+# Console lines worth counting when a transfer stalls. Console logs arrive INSIDE
+# history, so they describe earlier sessions, and none arrive when no transfer starts.
+_EVIDENCE = {
+    "certificate_valid": re.compile(r"Stored certificate is valid"),
+    "certificate_other": re.compile(r"certificate(?! is valid)", re.IGNORECASE),
+    "lock_or_authorization": re.compile(
+        r"\b(lock(ed|ing)?|unlock(ed)?|entitle\w*|authori[sz]\w*|unauthori[sz]\w*)\b",
+        re.IGNORECASE,
+    ),
+    "rtc_invalid_not_saving": re.compile(r"is invalid; not saving data to flash"),
+    "transfer_start_acknowledged": re.compile(r"hist transfer start response ack"),
+    "pull_stats": re.compile(r"PullStats:"),
+}
+_EXAMPLE_KEYS = ("certificate_valid", "certificate_other", "lock_or_authorization", "pull_stats")
+
+
+def console_evidence(text: str) -> dict[str, Any]:
+    """Counts of the lines above, with up to five distinct examples of the rarer kinds."""
+    counts = dict.fromkeys(_EVIDENCE, 0)
+    examples: dict[str, list[str]] = {key: [] for key in _EXAMPLE_KEYS}
+    for line in text.splitlines():
+        for key, pattern in _EVIDENCE.items():
+            if pattern.search(line):
+                counts[key] += 1
+                body = re.sub(r"^\s*\d+,\s*\d+:\s*", "", line).strip()
+                if key in examples and body not in examples[key] and len(examples[key]) < 5:
+                    examples[key].append(body)
+    return {
+        "note": "console logs arrive inside history and describe earlier sessions; "
+        "none arrive when no transfer starts",
+        "console_lines": len(text.splitlines()),
+        "counts": counts,
+        "examples": {key: lines for key, lines in examples.items() if lines},
+    }
 
 
 def render(result: Diagnosis, *, timeline_limit: int = 60) -> str:
@@ -347,6 +453,16 @@ def render(result: Diagnosis, *, timeline_limit: int = 60) -> str:
             f" ({result.history_record_bytes} bytes), of {result.data_channel_frames} frames"
             f" on the data channel; ended: {result.ended}"
         )
+    stall = result.stall
+    if stall["verdict"] not in ("no_request", "started"):
+        lines.append(
+            f"  stall: {stall['verdict']}; waited {stall['waited_without_start_s']} s after the"
+            f" accept with {stall['pending_pages_at_start']} pages pending; history channel"
+            f" {'silent' if stall['history_channel_silent'] else 'active'}; band still"
+            f" answering: {'yes' if stall['band_responsive_after_accept'] else 'no'}"
+        )
+    elif stall["verdict"] == "started":
+        lines.append(f"  transfer started {stall['seconds_to_start']} s after the accept")
     before, after = result.range_before, result.range_after
     if before is not None:
         lines.append(_range_line("range before", before))
@@ -364,9 +480,19 @@ def render(result: Diagnosis, *, timeline_limit: int = 60) -> str:
             "events: " + ", ".join(f"{name} x{n}" for name, n in sorted(result.events.items()))
         )
     if result.memfault_notifications:
-        lines.append(f"fd4b0007 (Memfault): {result.memfault_notifications} notifications")
+        messages = result.memfault.get("messages", [])
+        lines.append(
+            f"fd4b0007 (Memfault, raw): {result.memfault_notifications} notifications,"
+            f" {result.memfault_bytes} bytes, {len(messages)} messages by the observed"
+            " boundary rule"
+        )
     if result.console_text:
-        lines.append(f"console: {len(result.console_text.splitlines())} lines")
+        evidence = console_evidence(result.console_text)
+        found = ", ".join(f"{key} {n}" for key, n in evidence["counts"].items() if n)
+        lines.append(
+            f"console: {evidence['console_lines']} lines (earlier sessions)"
+            + (f"; {found}" if found else "")
+        )
     lines.append("timeline (s since the first write or notification):")
     steps = result.timeline
     for step in steps[:timeline_limit]:
