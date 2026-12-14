@@ -5,6 +5,13 @@ and per command sent, written before any reassembly or decoding:
 
     {"t": <unix seconds>, "dir": "rx" | "tx", "char": "<uuid>", "hex": "<bytes>"}
 
+Notifications from the Memfault characteristic (fd4b0007) are also copied, one per
+line, to `memfault.jsonl` with their length, so their boundaries survive on their own:
+
+    {"n": <1, 2, ...>, "t": <unix seconds>, "char": "<uuid>", "length": <bytes>, "hex": "<bytes>"}
+
+They are not WHOOP frames and are never put through WHOOP framing.
+
 Captures contain biometric data and device identifiers. They live under
 `captures/`, which is git-ignored, and are never committed.
 """
@@ -31,6 +38,9 @@ from tether.ble.framing import Reassembler
 
 HEART_RATE_MEASUREMENT = "00002a37-0000-1000-8000-00805f9b34fb"
 NOTIFICATIONS_FILE = "notifications.jsonl"
+MEMFAULT_FILE = "memfault.jsonl"
+# Memfault diagnostics: not WHOOP framing, format not documented. Recorded raw only.
+MEMFAULT_CHARACTERISTIC = "fd4b0007-cce1-4033-93ce-002d5875f58a"
 
 # A record timestamp outside this range is a parsing mistake, not a time.
 _PLAUSIBLE_UNIX = (1_600_000_000, 2_200_000_000)
@@ -42,17 +52,37 @@ class CaptureWriter:
     def __init__(self, directory: Path) -> None:
         directory.mkdir(parents=True, exist_ok=True)
         self.path = directory / NOTIFICATIONS_FILE
+        self.memfault_path = directory / MEMFAULT_FILE
         self._file: IO[str] = self.path.open("a", encoding="utf-8")
+        self._memfault: IO[str] | None = None  # opened on the first Memfault notification
         self.received = 0
         self.received_bytes = 0
+        self.memfault_received = 0
 
     def write(self, direction: str, characteristic: str, data: bytes) -> None:
-        line = {"t": time.time(), "dir": direction, "char": characteristic, "hex": data.hex()}
+        now = time.time()
+        line = {"t": now, "dir": direction, "char": characteristic, "hex": data.hex()}
         self._file.write(json.dumps(line) + "\n")
         self._file.flush()
         if direction == "rx":
             self.received += 1
             self.received_bytes += len(data)
+            if characteristic.lower() == MEMFAULT_CHARACTERISTIC:
+                self._write_memfault(now, characteristic, data)
+
+    def _write_memfault(self, when: float, characteristic: str, data: bytes) -> None:
+        if self._memfault is None:
+            self._memfault = self.memfault_path.open("a", encoding="utf-8")
+        self.memfault_received += 1
+        line = {
+            "n": self.memfault_received,
+            "t": when,
+            "char": characteristic,
+            "length": len(data),
+            "hex": data.hex(),
+        }
+        self._memfault.write(json.dumps(line) + "\n")
+        self._memfault.flush()
 
     def sync(self) -> None:
         """Force everything written so far onto the disk. Call before acknowledging
@@ -62,6 +92,8 @@ class CaptureWriter:
 
     def close(self) -> None:
         self._file.close()
+        if self._memfault is not None:
+            self._memfault.close()
 
 
 def read_capture(path: Path) -> Iterator[dict[str, Any]]:
@@ -156,6 +188,8 @@ class Summary:
     metadata: Counter[int] = field(default_factory=Counter)
     discarded_bytes: int = 0
     pending_bytes: int = 0
+    memfault_notifications: int = 0
+    memfault_bytes: int = 0
     heart_rate_notifications: int = 0
     heart_rate_min: int | None = None
     heart_rate_max: int | None = None
@@ -185,6 +219,11 @@ def summarize(path: Path) -> Summary:
         if summary.first_received is None:
             summary.first_received = received
         summary.last_received = received
+
+        if characteristic == MEMFAULT_CHARACTERISTIC:
+            summary.memfault_notifications += 1  # counted raw; not WHOOP framing
+            summary.memfault_bytes += len(data)
+            continue
 
         if characteristic == HEART_RATE_MEASUREMENT:
             measurement = parse_heart_rate_measurement(data)
@@ -226,6 +265,11 @@ def render(summary: Summary) -> str:
         lines.append(f"capture lasted: {summary.wall_seconds:.1f} s")
     for characteristic, count in sorted(summary.by_characteristic.items()):
         lines.append(f"  {characteristic}: {count}")
+    if summary.memfault_notifications:
+        lines.append(
+            f"Memfault (fd4b0007, kept raw, not WHOOP frames): "
+            f"{summary.memfault_notifications} notifications, {summary.memfault_bytes} bytes"
+        )
     lines.append(f"complete frames: {summary.frames} ({summary.frame_bytes} bytes)")
     lines.append(
         f"bytes that fit no valid frame: {summary.discarded_bytes}; "

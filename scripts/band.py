@@ -32,7 +32,8 @@ times) and diagnostics.json: every command and reply code, the transfer states, 
 records arrived, and whether the band merely accepted the request or actually started
 a transfer. `report` prints the same for any capture, old ones included.
 --memfault also records fd4b0007 (Memfault diagnostics). It only subscribes, sends no
-command, and the bytes are kept raw: their format is not documented.
+command, and the bytes are kept raw: their format is not documented. Each notification
+is also saved on its own, with its time and length, in memfault.jsonl.
 
     drain   read ALL stored history, acknowledging each chunk once it is on disk.
             This CONSUMES it: the band's sync position moves, and the WHOOP app will
@@ -63,6 +64,7 @@ from typing import Any
 
 from tether.ble.capture import (
     HEART_RATE_MEASUREMENT,
+    MEMFAULT_CHARACTERISTIC,
     NOTIFICATIONS_FILE,
     CaptureWriter,
     parse_heart_rate_measurement,
@@ -91,12 +93,7 @@ from tether.ble.commands import (
     parse_response,
     rewind_page,
 )
-from tether.ble.diagnostics import (
-    DIAGNOSTICS_FILE,
-    MEMFAULT_CHARACTERISTIC,
-    OutputLog,
-    diagnose,
-)
+from tether.ble.diagnostics import DIAGNOSTICS_FILE, OutputLog, diagnose
 from tether.ble.diagnostics import render as render_diagnosis
 from tether.ble.framing import Reassembler
 
