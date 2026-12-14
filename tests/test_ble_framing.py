@@ -26,6 +26,7 @@ from tether.ble.commands import (
     DataRange,
     build_allowed,
     build_history_ack,
+    build_set_clock,
     build_trim_restore,
     build_trim_rewind,
     metadata_type,
@@ -134,8 +135,8 @@ def test_reassembler_keeps_a_marker_split_across_notifications() -> None:
 # --- the command allowlist ----------------------------------------------------------------
 
 
-def test_only_the_five_reading_commands_are_allowed() -> None:
-    assert {int(command) for command in ALLOWED} == {20, 22, 26, 34, 145}
+def test_only_the_six_reading_commands_are_allowed() -> None:
+    assert {int(command) for command in ALLOWED} == {11, 20, 22, 26, 34, 145}
 
 
 @pytest.mark.parametrize("command", sorted(NEVER))
@@ -158,6 +159,34 @@ def test_every_command_number_outside_the_allowlist_is_refused() -> None:
         else:
             with pytest.raises(CommandNotAllowedError):
                 build_allowed(command, sequence=7)
+
+
+def test_the_clock_is_set_to_this_computers_time_and_nothing_else(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Command 10 exists only as build_set_clock, which copies the current time."""
+    monkeypatch.setattr("tether.ble.commands.time.time", lambda: 1_797_262_200.7)
+    frame = build_set_clock(sequence=2)
+    check_frame(frame)
+    assert frame.hex() == "aa0110000001e0d123020a780b206b0000000000f15dabe0"
+    assert frame[8:11] == bytes([35, 2, 10])
+    assert struct.unpack_from("<I", frame, 11) == (1_797_262_200,)
+    assert frame[15:20] == bytes(5)  # four zero bytes, then padding
+    with pytest.raises(CommandNotAllowedError):
+        build_allowed(10, sequence=2)
+
+
+@pytest.mark.parametrize("bad_clock", [0.0, 946_937_829.0, 2.0**32])
+def test_the_clock_is_not_copied_from_a_computer_whose_own_clock_is_wrong(
+    monkeypatch: pytest.MonkeyPatch, bad_clock: float
+) -> None:
+    monkeypatch.setattr("tether.ble.commands.time.time", lambda: bad_clock)
+    with pytest.raises(CommandNotAllowedError):
+        build_set_clock(sequence=2)
+
+
+def test_get_clock_carries_only_its_fixed_argument() -> None:
+    assert build_allowed(Command.GET_CLOCK, sequence=3).hex() == "aa0108000001e67123030b005eb87172"
 
 
 def test_the_history_acknowledgement_cannot_be_built_from_a_number() -> None:
