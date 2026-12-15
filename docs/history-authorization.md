@@ -25,7 +25,15 @@ The band logs its authorization state in its console, which arrives inside histo
 - **Loading a certificate.** On 25 November the band logged `load cert successful` twice, then `verify cert successful … counter - 3888000`, `process certificate successful … counter - 3888000`, and `Lock status updated to UNLOCKED.`. That is the official app's certificate commands (155–158). This project has those commands in `NEVER` and does not send them. 3,888,000 seconds is 45 days.
 - **Counting down.** At every boot the band logs `Flash: certificate counter at boot: <seconds> sec, recovered: 1`. Between boots the counter falls by the time that passed, to within seconds. There were 24 boots in that period; boots 14 and 21 show a fresh certificate shortly before them.
 - **Checking it.** At the end of each session the band logs `BLE: Stored certificate is valid`. The last one we can see was on 11 December at 06:19.
-- **Firmware 50.44.1.0** (installed 2 December) also logs `BLE_CMD: Lock state determined` at boot. From 3 December the band's device configuration list held 9 keys instead of 8, the new one (index 8) named `hello_lock_timeout_100ms`, and its feature flags went from 19 to 20 (names `spo2_group_add` and `spo2_group_remove` appear at indexes 25 and 26; two names for one more flag is not explained). The value of `hello_lock_timeout_100ms` is never logged. Version 50.43.2.0 showed neither.
+- **Firmware 50.44.1.0** (installed 2 December) also logs `BLE_CMD: Lock state determined` at boot. Version 50.43.2.0 did not.
+- **The configuration key lists changed with it.** The official app's hourly exchange makes the band log each key's index and name (`Send persistent config key, index i: name`), never a value. Every complete list in the captures is one of these:
+
+  | | 50.43.2.0 (last 3 Dec 04:34 UTC) | 50.44.1.0 (first 3 Dec 06:14 UTC) |
+  |---|---|---|
+  | Device keys | 8, indexes 0–7 | 9: adds index 8, `hello_lock_timeout_100ms` |
+  | Feature flags | 19, including index 15, `ir_hw_switching` | 20: drops `ir_hw_switching`, adds index 25, `spo2_group_add`, and index 26, `spo2_group_remove` |
+
+  Every other name and index is the same in both. The value of `hello_lock_timeout_100ms` is never logged.
 - **The last contact from the official app** was on 7 December at 10:45, when its hourly configuration-key exchange stopped.
 
 The last counter reading, at boot 24 on 10 December, was 3,258,429 seconds. At the rate it has always fallen, **it reaches zero on 16 January 2027**. So the counter had not run out when history stopped.
