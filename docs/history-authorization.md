@@ -25,7 +25,7 @@ The band logs its authorization state in its console, which arrives inside histo
 - **Loading a certificate.** On 25 November the band logged `load cert successful` twice, then `verify cert successful … counter - 3888000`, `process certificate successful … counter - 3888000`, and `Lock status updated to UNLOCKED.`. That is the official app's certificate commands (155–158). This project has those commands in `NEVER` and does not send them. 3,888,000 seconds is 45 days.
 - **Counting down.** At every boot the band logs `Flash: certificate counter at boot: <seconds> sec, recovered: 1`. Between boots the counter falls by the time that passed, to within seconds. There were 24 boots in that period; boots 14 and 21 show a fresh certificate shortly before them.
 - **Checking it.** At the end of each session the band logs `BLE: Stored certificate is valid`. The last one we can see was on 11 December at 06:19.
-- **Firmware 50.44.1.0** (installed 2 December) also logs `BLE_CMD: Lock state determined` at boot. The official app began reading a new device configuration key, `hello_lock_timeout_100ms`; its value is never logged. Version 50.43.2.0 showed neither.
+- **Firmware 50.44.1.0** (installed 2 December) also logs `BLE_CMD: Lock state determined` at boot. From 3 December the band's device configuration list held 9 keys instead of 8, the new one (index 8) named `hello_lock_timeout_100ms`, and its feature flags went from 19 to 20 (names `spo2_group_add` and `spo2_group_remove` appear at indexes 25 and 26; two names for one more flag is not explained). The value of `hello_lock_timeout_100ms` is never logged. Version 50.43.2.0 showed neither.
 - **The last contact from the official app** was on 7 December at 10:45, when its hourly configuration-key exchange stopped.
 
 The last counter reading, at boot 24 on 10 December, was 3,258,429 seconds. At the rate it has always fallen, **it reaches zero on 16 January 2027**. So the counter had not run out when history stopped.
@@ -61,9 +61,31 @@ Not through anything this project can read now:
 - **The console.** It logs the state, but its logs arrive inside history, so none arrive while history is withheld.
 - **Memfault (`fd4b0007`).** It is the only channel that still reports current state. It has not been decoded.
 
-Two candidates were not tried. Reading the device configuration keys (commands 115 and 116) might show `hello_lock_timeout_100ms`'s value, but what those commands change on the band is not documented, so they are not on the allowlist (adding one is the owner's decision). Decoding the Memfault messages needs no new command.
+Two candidates were not tried: decoding the Memfault messages, which needs no new command, and reading `hello_lock_timeout_100ms`'s value with command 121 (next section), which is not on the allowlist.
 
 **Hypothesis**, untested: firmware 50.44 locks history once some time passes without the official app, using `hello_lock_timeout_100ms`. This fits the timing but rests on a key name and a gap of four to six days.
+
+## Reading one configuration value: command 121 (documented, never sent)
+
+An earlier version of this page said commands 115 and 116 read configuration keys. That was wrong. In the vendored schema and in noop, 115 and 116 (and 117 and 118 for feature flags) list key **names** only, never values, and move a cursor shared between requests. The value of one key is read with **121, `GET_DEVICE_CONFIG_VALUE`**; 128, `GET_FF_VALUE`, does the same for a feature flag. 119 and 120 set values and are in `NEVER`.
+
+The format of 121, as ryanbr/noop documents it (`PROTOCOL_CONFIGURATION.md`) for firmware **50.42.1.0**. Nothing here is confirmed on 50.44.1.0:
+
+| | Bytes |
+|---|---|
+| Request body | revision `1`, then the key: 32 bytes, at most 31 ASCII characters and a NUL, zero-filled |
+| Reply body | always 65 bytes, failures included: revision, the key echoed in 32 bytes, the value in 32 bytes of NUL-padded ASCII |
+
+| Reply | Meaning (noop) |
+|---|---|
+| Result 1, a non-zero value | The value, as ASCII: `0`, `1`, `2`, an unsigned decimal, or one with one decimal place. Its meaning depends on the key. |
+| Result 1, an all-zero value | A storage-slot read failure or a fallback, not a confirmed value |
+| Result 0, the key echoed, an all-zero value | Unknown key, or the value could not be read or formatted |
+| Result 0, 64 zero bytes after the revision | Unsupported request revision |
+
+noop counts a value only with result 1 and an echoed key that matches the one asked for, and warns that a timeout proves nothing. It does not say whether 121 answers PENDING first, as hello and the range do, nor does it call 121 read-only: "supported" there means the band recognised the command. No console line shows the official app ever sending 121.
+
+`tether.ble.config_read` parses these replies from a capture that already exists. It cannot build a request, and `tests/test_ble_config_read.py` checks that 115 to 121 and 128 stay refused by `build_allowed`. Sending one narrowly scoped 121 read for `hello_lock_timeout_100ms` is the owner's decision, after weighing that its effect on 50.44.1.0 is not documented.
 
 ## Is the stored history intact? (observed, partly)
 
@@ -89,5 +111,5 @@ Still open:
 
 - **Keep watching, read-only.** Every drain records a full diagnosis. If the band starts serving history again, the next drain records it, and acknowledges it only as each chunk reaches disk.
 - **Live heart rate.** The standard heart-rate service (`0x2A37`) is reported to keep working on locked bands without a token. It gives heart rate and R-R intervals only while connected, so it needs a collector that stays connected. The other nightly metrics would not be available.
-- **Decode Memfault** (no new command) and, if the owner approves, **read the configuration keys** (commands 115 and 116, once their effect is documented). Either might show the lock state.
+- **Decode Memfault** (no new command) and, if the owner approves, **read `hello_lock_timeout_100ms` once with command 121** (see above; documented for 50.42.1.0 only). Either might show the lock state; a timeout value would not by itself show whether the lock is on.
 - **The deadline.** If history is to be read at all, it has to be before the ring fills, around 8 January 2027.
