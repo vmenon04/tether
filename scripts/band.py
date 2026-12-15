@@ -81,6 +81,7 @@ from tether.ble.capture import (
     summarize,
 )
 from tether.ble.commands import (
+    GET_DEVICE_CONFIG_VALUE,
     META_HISTORY_COMPLETE,
     META_HISTORY_END,
     META_NAMES,
@@ -92,6 +93,7 @@ from tether.ble.commands import (
     DataRange,
     Hello,
     build_allowed,
+    build_config_read,
     build_history_ack,
     build_set_clock,
     build_trim_restore,
@@ -102,6 +104,7 @@ from tether.ble.commands import (
     parse_response,
     rewind_page,
 )
+from tether.ble.config_read import parse as parse_config_read
 from tether.ble.diagnostics import DIAGNOSTICS_FILE, OutputLog, diagnose
 from tether.ble.diagnostics import render as render_diagnosis
 from tether.ble.framing import Reassembler
@@ -328,6 +331,16 @@ class Session:
         self.sequence = (self.sequence + 1) & 0xFF
         await self.write(build_set_clock(self.sequence))
         return await self.reply(SET_CLOCK, seen)
+
+    async def config_read(self, key: str) -> list[CommandResponse]:
+        """Read one approved configuration key (121) and return every reply to it,
+        PENDING included, waiting a little after the final one for anything late."""
+        seen = len(self.responses)
+        self.sequence = (self.sequence + 1) & 0xFF
+        await self.write(build_config_read(key, self.sequence))
+        await self.reply(GET_DEVICE_CONFIG_VALUE, seen, wait_seconds=10)
+        await asyncio.sleep(2)
+        return [r for r in self.responses[seen:] if r.command == GET_DEVICE_CONFIG_VALUE]
 
     async def data_range(self, label: str) -> DataRange | None:
         response = await self.ask(Command.GET_DATA_RANGE, min_body=65)
@@ -606,6 +619,107 @@ async def stage_status(args: argparse.Namespace) -> int:
     return finish(directory)
 
 
+CONFIG_FILE = "config_read.json"
+
+
+def _range_json(data_range: DataRange | None) -> dict[str, Any] | None:
+    if data_range is None:
+        return None
+    return {
+        "write_page": data_range.write_page,
+        "trim_page": data_range.trim_page,
+        "write_wrap": data_range.write_wrap,
+        "total_pages": data_range.total_pages,
+    }
+
+
+async def stage_config(args: argparse.Namespace) -> int:
+    """One supervised configuration read (121) of an approved key, with hello and the
+    history range read before and after to show whether anything else changed."""
+    opened = await open_session(args, "config")
+    if opened is None:
+        return 3
+    client, session, directory = opened
+    record: dict[str, Any] = {"key": args.key}
+    try:
+        seen = len(session.responses)
+        await session.hello()
+        hello_before = next(
+            (
+                r
+                for r in session.responses[seen:]
+                if r.command == Command.GET_HELLO and r.result != RESULT_PENDING
+            ),
+            None,
+        )
+        range_before = await session.data_range("before")
+        say(f"Reading configuration key {args.key} (command 121) ...")
+        replies = await session.config_read(args.key)
+        if not replies:
+            say("121: no reply. A timeout does not show the key or command is missing.")
+        for response in replies:
+            parsed = parse_config_read(response)
+            assert parsed is not None
+            say(
+                f"121: {response.result_name}, body {len(response.body)} bytes: "
+                f"{parsed.status.name} ({parsed.status.value})"
+            )
+            say(f"  body {response.body.hex()}")
+            if parsed.key is not None:
+                say(f"  key echo {parsed.key!r}")
+            if parsed.value is not None:
+                say(f"  value {parsed.value!r}")
+            if parsed.problem:
+                say(f"  problem: {parsed.problem}")
+        record["replies"] = [
+            {
+                "result": r.result,
+                "result_name": r.result_name,
+                "body_length": len(r.body),
+                **{
+                    k: (v.name if k == "status" else v)
+                    for k, v in vars(parse_config_read(r)).items()
+                    if k in ("status", "revision", "key", "value", "number", "problem", "body_hex")
+                },
+            }
+            for r in replies
+        ]
+        await asyncio.sleep(2)
+        seen = len(session.responses)
+        await session.hello()
+        hello_after = next(
+            (
+                r
+                for r in session.responses[seen:]
+                if r.command == Command.GET_HELLO and r.result != RESULT_PENDING
+            ),
+            None,
+        )
+        range_after = await session.data_range("after")
+        record["hello_before"] = hello_before.body.hex() if hello_before else None
+        record["hello_after"] = hello_after.body.hex() if hello_after else None
+        record["range_before"] = _range_json(range_before)
+        record["range_after"] = _range_json(range_after)
+        if hello_before and hello_after:
+            # Battery (1-2), clock (6-9) and their neighbours move on their own.
+            changed = [
+                i
+                for i, (a, b) in enumerate(zip(hello_before.body, hello_after.body, strict=False))
+                if a != b
+            ]
+            record["hello_bytes_changed"] = changed
+            say(f"hello bytes that changed: {changed or 'none'}")
+        if range_before and range_after:
+            same_trim = range_after.trim_page == range_before.trim_page
+            record["trim_unchanged"] = same_trim
+            say("Trim page unchanged." if same_trim else "WARNING: trim page moved. Report this.")
+    finally:
+        await client.disconnect()
+        session.writer.close()
+    write_json(directory / CONFIG_FILE, record)
+    return finish(directory, extra={"config_read": record})
+
+
 async def stage_peek(args: argparse.Namespace) -> int:
     opened = await open_session(args, "peek")
     if opened is None:
@@ -825,7 +939,9 @@ async def stage_drain(args: argparse.Namespace) -> int:
     return finish(directory, drain_info)
 
 
-def finish(directory: Path, drain: dict[str, Any] | None = None) -> int:
+def finish(
+    directory: Path, drain: dict[str, Any] | None = None, extra: dict[str, Any] | None = None
+) -> int:
     OUTPUT.attach(directory)
     say()
     say(f"Saved to {directory}/")
@@ -834,6 +950,7 @@ def finish(directory: Path, drain: dict[str, Any] | None = None) -> int:
     data = diagnosis.to_json()
     if drain is not None:
         data["drain"] = drain
+    data.update(extra or {})
     write_json(directory / DIAGNOSTICS_FILE, data)
     say()
     say(render_diagnosis(diagnosis))
@@ -950,6 +1067,8 @@ def main() -> int:
     clock.add_argument(
         "--max-drift", type=int, default=60, help="seconds off before the clock is set"
     )
+    config = add("config", "read one approved configuration key once (command 121)")
+    config.add_argument("--key", required=True, help="an approved key; see CONFIG_READ_KEYS")
     peek = add("peek", "record the first history burst without acknowledging it")
     peek.add_argument("--burst-timeout", type=float, default=45.0)
     drain = add("drain", "read and CONSUME all unsynced history")
@@ -970,7 +1089,7 @@ def main() -> int:
     )
     restore = add("restore", "put the sync position back for an earlier drain")
     restore.add_argument("directory", help="the drain's capture directory")
-    for stage in (status, clock, peek, drain, restore):
+    for stage in (status, clock, config, peek, drain, restore):
         stage.add_argument("--pair-timeout", type=float, default=90.0)
         stage.add_argument("--attempts", type=int, default=3)
         stage.add_argument("--no-prompt", action="store_true", help="do not wait for Enter")
@@ -997,6 +1116,7 @@ def main() -> int:
         "hr": stage_hr,
         "status": stage_status,
         "clock": stage_clock,
+        "config": stage_config,
         "peek": stage_peek,
         "drain": stage_drain,
         "restore": stage_restore,

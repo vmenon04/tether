@@ -167,6 +167,32 @@ def build_set_clock(sequence: int) -> bytes:
     )
 
 
+GET_DEVICE_CONFIG_VALUE = 121
+# The only key 121 may ask for. Approved by the band's owner on 2026-12-15 for one
+# supervised read, to see what a 50.44.1.0 configuration reply looks like.
+CONFIG_READ_KEYS = ("hello_lock_timeout_100ms",)
+_CONFIG_REVISION = 1
+_CONFIG_KEY_FIELD = 32
+
+
+def build_config_read(key: str, sequence: int) -> bytes:
+    """Read one device configuration value (command 121, GET_DEVICE_CONFIG_VALUE).
+
+    Request body as ryanbr/noop documents it for firmware 50.42.1.0: revision 1, then
+    the key as at most 31 ASCII characters, NUL-terminated and zero-filled to 32 bytes.
+    Only a key in CONFIG_READ_KEYS is accepted, so this builds exactly one frame.
+    121 is not in ALLOWED and `build_allowed` still refuses it. Feature flags (128)
+    and the key-name enumeration (115 to 118) are not built anywhere.
+    """
+    if key not in CONFIG_READ_KEYS:
+        raise CommandNotAllowedError(f"configuration key {key!r} is not approved for reading")
+    raw = key.encode("ascii")
+    field = raw + bytes(_CONFIG_KEY_FIELD - len(raw))
+    return build_frame(
+        bytes([PACKET_COMMAND, sequence & 0xFF, GET_DEVICE_CONFIG_VALUE, _CONFIG_REVISION]) + field
+    )
+
+
 HISTORICAL_DATA_RESULT = 23
 _END_TOKEN = slice(21, 29)
 

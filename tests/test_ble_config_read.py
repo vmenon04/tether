@@ -9,7 +9,14 @@ import pytest
 
 from tether.ble import config_read
 from tether.ble.capture import NOTIFICATIONS_FILE
-from tether.ble.commands import CommandNotAllowedError, build_allowed, parse_response
+from tether.ble.commands import (
+    ALLOWED,
+    CONFIG_READ_KEYS,
+    CommandNotAllowedError,
+    build_allowed,
+    build_config_read,
+    parse_response,
+)
 from tether.ble.config_read import (
     GET_DEVICE_CONFIG_VALUE,
     GET_FF_VALUE,
@@ -18,6 +25,7 @@ from tether.ble.config_read import (
     parse,
     reads_in,
 )
+from tether.ble.framing import check_frame
 from tether.ble.vendor.whoop5 import synth
 
 REPLIES = "fd4b0003-cce1-4033-93ce-002d5875f58a"
@@ -136,3 +144,29 @@ def test_config_commands_stay_off_the_allowlist(command: int) -> None:
 
 def test_the_parser_cannot_build_a_request() -> None:
     assert not [name for name in dir(config_read) if "build" in name.lower()]
+
+
+def test_only_the_approved_key_can_be_read() -> None:
+    assert CONFIG_READ_KEYS == ("hello_lock_timeout_100ms",)
+    assert 121 not in {int(command) for command in ALLOWED}
+    for key in ("enable_rfid", "hello_lock_timeout_100ms\x00", "", "x" * 40):
+        with pytest.raises(CommandNotAllowedError):
+            build_config_read(key, 1)
+
+
+def test_the_approved_read_is_exactly_the_documented_request() -> None:
+    frame = build_config_read(KEY, 7)
+    check_frame(frame)
+    body = frame[8:-4]
+    assert body[:4] == bytes([35, 7, 121, 1])  # command packet, sequence, 121, revision 1
+    assert body[4:36] == KEY.encode() + bytes(32 - len(KEY))
+    assert not any(body[36:])  # only framing padding after the key
+    # A reply to it parses with the same key echoed.
+    assert read(reply(KEY, "300")).answers(KEY)
+
+
+def test_an_unsupported_reply_says_so() -> None:
+    result = read(synth.wrap(bytes([36, 9, 121, 4, 3])))
+    assert result.status is Status.MALFORMED
+    assert result.problem is not None
+    assert "UNSUPPORTED" in result.problem
