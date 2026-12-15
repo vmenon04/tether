@@ -73,7 +73,7 @@ Two candidates were not tried: decoding the Memfault messages, which needs no ne
 
 **Hypothesis**, untested: firmware 50.44 locks history once some time passes without the official app, using `hello_lock_timeout_100ms`. This fits the timing but rests on a key name and a gap of four to six days.
 
-## Reading one configuration value: command 121 (documented, never sent)
+## Reading one configuration value: command 121
 
 An earlier version of this page said commands 115 and 116 read configuration keys. That was wrong. In the vendored schema and in noop, 115 and 116 (and 117 and 118 for feature flags) list key **names** only, never values, and move a cursor shared between requests. The value of one key is read with **121, `GET_DEVICE_CONFIG_VALUE`**; 128, `GET_FF_VALUE`, does the same for a feature flag. 119 and 120 set values and are in `NEVER`.
 
@@ -93,7 +93,22 @@ The format of 121, as ryanbr/noop documents it (`PROTOCOL_CONFIGURATION.md`) for
 
 noop counts a value only with result 1 and an echoed key that matches the one asked for, and warns that a timeout proves nothing. It does not say whether 121 answers PENDING first, as hello and the range do, nor does it call 121 read-only: "supported" there means the band recognised the command. No console line shows the official app ever sending 121.
 
-`tether.ble.config_read` parses these replies from a capture that already exists. It cannot build a request, and `tests/test_ble_config_read.py` checks that 115 to 121 and 128 stay refused by `build_allowed`. Sending one narrowly scoped 121 read for `hello_lock_timeout_100ms` is the owner's decision, after weighing that its effect on 50.44.1.0 is not documented.
+`tether.ble.config_read` parses these replies. 121 is still not in `ALLOWED`. The owner approved one supervised read on 15 December 2026, so `build_config_read` can build exactly one request: `hello_lock_timeout_100ms`, revision 1. Any other key is refused, and nothing builds 115 to 120 or 128. `band.py config --key hello_lock_timeout_100ms --memfault` sends it, with hello and the history range read before and after.
+
+**On 50.44.1.0 (observed, 15 December 2026, one read):**
+
+| | Result |
+|---|---|
+| Replies | One, `SUCCESS`, 38 ms after the request. No PENDING reply first. |
+| Body | 67 bytes: the documented 65 and two bytes of framing padding |
+| Revision | 1 |
+| Key echo | `hello_lock_timeout_100ms`, NUL-padded |
+| Value | ASCII `0` (byte `0x30`), NUL-padded. A real value, not the zero-filled failure |
+| Before and after | The history range was identical (trim 42064, write 52681). Hello changed only in its clock bytes (6, and the fraction of a second at 10–11). No Memfault notification and no event arrived. |
+
+So the documented 50.42.1.0 layout holds on 50.44.1.0 for this key, and the read changed nothing the band reports.
+
+What the value means is **not known**. In the name's unit `0` is zero milliseconds, but nothing documents whether 0 means "no timeout", "lock at once", or "feature off", nor whether the official app set it. One reading of one key on one band shows the format and the current value, not why history is withheld. It neither confirms nor rules out the hypothesis above.
 
 ## Is the stored history intact? (observed, partly)
 
@@ -119,5 +134,5 @@ Still open:
 
 - **Keep watching, read-only.** Every drain records a full diagnosis. If the band starts serving history again, the next drain records it, and acknowledges it only as each chunk reaches disk.
 - **Live heart rate.** The standard heart-rate service (`0x2A37`) is reported to keep working on locked bands without a token. It gives heart rate and R-R intervals only while connected, so it needs a collector that stays connected. The other nightly metrics would not be available.
-- **Decode Memfault** (no new command) and, if the owner approves, **read `hello_lock_timeout_100ms` once with command 121** (see above; documented for 50.42.1.0 only). Either might show the lock state; a timeout value would not by itself show whether the lock is on.
+- **Decode Memfault** (no new command). `hello_lock_timeout_100ms` has been read once: its value is `0`, meaning unknown (see above).
 - **The deadline.** If history is to be read at all, it has to be before the ring fills, around 8 January 2027.
