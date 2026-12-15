@@ -493,9 +493,10 @@ def render(result: Diagnosis, *, timeline_limit: int = 60) -> str:
         messages = result.memfault.get("messages", [])
         lines.append(
             f"fd4b0007 (Memfault, raw): {result.memfault_notifications} notifications,"
-            f" {result.memfault_bytes} bytes, {len(messages)} messages by the observed"
-            " boundary rule"
+            f" {result.memfault_bytes} bytes, {len(messages)} messages"
         )
+        for entry in result.memfault.get("decoded", []):
+            lines.append("  " + memfault.describe(entry))
     for read in result.config_reads:
         shown = f"value {read.value!r}" if read.value is not None else read.status.value
         lines.append(
