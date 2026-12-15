@@ -54,7 +54,7 @@ The change came between 11 December 15:39 and 13 December 12:05. No capture exis
 |---|---|---|
 | Request accepted, nothing sent | Yes, since 13 Dec | Yes, firmware 50.43.x, several users without a membership (OpenStrap/edge#673, ryanbr/noop#2890) |
 | Certificate mechanism | Commands 155–158 through the official app, a 45-day counter | Same counter value; the certificate is described as a signed token from WHOOP's service, bound to the band, pushed about weekly |
-| Live heart rate (`0x2A37`) still works | Not tested since the change | Yes, on locked bands, with no token |
+| Live heart rate (`0x2A37`) still works | Yes (15 Dec, 2 minutes, no command sent): one reading a second, R-R as patchy by day as before the change | Yes, on locked bands, with no token |
 | History served again after a valid certificate | Not tested | One report, one band |
 | Trigger | Not the counter running out (see above) | Disputed: some bands on 50.43.2.0 without a membership still served history |
 | `Lock state determined`, `hello_lock_timeout_100ms` | Logged on 50.44.1.0 | Not mentioned |
@@ -67,9 +67,9 @@ Not through anything this project can read now:
 - **`GET_DATA_RANGE`.** No field changed at the transition except the pointers.
 - **Live events.** Only battery levels.
 - **The console.** It logs the state, but its logs arrive inside history, so none arrive while history is withheld.
-- **Memfault (`fd4b0007`).** It is the only channel that still reports current state. It has not been decoded.
+- **Memfault (`fd4b0007`).** It is the only channel that still reports current state. Decoded on 15 December (`tether.ble.memfault`): the payloads are standard Memfault SDK chunks, and all three messages pass the SDK's CRC. They hold one reboot event and two hourly heartbeats (next sections). None of them names a lock or authorization state. The heartbeats carry 117 metrics whose names are defined in WHOOP's firmware, so they stay numbers.
 
-Two candidates were not tried: decoding the Memfault messages, which needs no new command, and reading `hello_lock_timeout_100ms`'s value with command 121 (next section), which is not on the allowlist.
+Both candidates have since been tried: the Memfault messages are decoded (above), and `hello_lock_timeout_100ms` has been read with command 121 (next section).
 
 **Hypothesis**, untested: firmware 50.44 locks history once some time passes without the official app, using `hello_lock_timeout_100ms`. This fits the timing but rests on a key name and a gap of four to six days. The key's value, read on 15 December, makes this unlikely; see [How confident we are](#how-confident-we-are-15-december).
 
@@ -131,16 +131,21 @@ All times are local. Every console line comes from history that has already been
 | 11 Dec | WHOOP membership ends | Owner |
 | 11 Dec 15:39 to 13 Dec 12:05 | **History stops being served.** No capture, no console. The band clock runs evenly through this window, so the band did not lose power | Hello |
 | 13 Dec 12:05 onward | Accepted, nothing sent: 12 sessions, unchanged by setting the clock on 14 December | Captures |
+| 14 Dec 11:40:47 | **The band reboots.** Memfault reboot event: reason `0x1001`, WHOOP's first custom *expected* reboot reason (not a crash: no coredump saved). Heartbeats follow exactly 1 and 2 hours later, as a heartbeat timer started at boot would. It was 9 seconds before this project's 11:40:56 session connected. | Memfault |
+| 14 Dec 11:41 onward | Still accepted, nothing sent, on every session after the reboot | Captures |
 | 15 Dec 12:03 | `hello_lock_timeout_100ms` reads `0` | Command 121 |
+| 15 Dec 13:29 | Live heart rate streams (`0x2A37`) | `band.py hr` |
 
 What this shows:
 
 - **`Lock state determined` is logged at boot, not when history stops.** It appears on both 50.44.1.0 boots whose log survives (21 and 22), 3 seconds in, next to `Stored certificate is valid`. Transfers worked for a week after those boots. The line names no state, so it shows that 50.44 checks a lock at boot, not what the lock was.
 - **The app's absence did not stop transfers at once.** Records arrived for three days after its last contact (7 to 10 December), and transfers still started for a day after that.
 - **The value `0` does not fit an app-absence timer.** In its own unit a timeout of 0 would have locked history at 10:45 on 7 December, and it did not. If 0 means "off", this key is not what locked it. Either way, the key's current value does not explain a stop four to six days later.
+- **The withholding survives a reboot.** The band rebooted on 14 December at 11:40:47 and refused every request after it. So the state is stored, or re-derived at boot by the same check that logs `Lock state determined`. It is not something held only in memory.
 - **The change falls in a window with no evidence from the band.** The console is in the withheld history, and no session ran on 12 December.
+- **What the band could have known.** Its only link to WHOOP is the official app, last in contact on 7 December. It had no way to be told that the membership ended on 11 December. If the timing is not chance, the band must decide from something it already held, such as an end date or allowance in the certificate it received around 2 December, or a timer. The 45-day counter is not that timer. A date check needs a valid clock, and the band's clock read 2000 from 10 to 14 December, while the change happened by 13 December. Nothing seen so far shows which, if any, of these it is.
 
-## How confident we are (15 December)
+## How confident we are (15 December, updated after decoding Memfault)
 
 | Explanation | Confidence | Why |
 |---|---|---|
@@ -148,7 +153,10 @@ What this shows:
 | The certificate counter ran out | **Ruled out**, as far as the counter goes | 37 days were left at the last reading (10 December). It reaches zero about 16 January 2027. |
 | `hello_lock_timeout_100ms` timed out after the app's last contact | **Unlikely** (was: fits the timing) | The value is `0` and transfers carried on for days. Caveats: the value was read once, after the fact. Its meaning is undocumented, and the app may have changed it before 7 December. |
 | The flat battery or invalid clock caused it by itself | **Unlikely** | Transfers still started for 33 hours with the invalid clock, and setting the clock changed nothing. An interaction with the change window can't be excluded. |
-| A temporary stuck state that a reboot would clear | **Unknown** | No evidence that the band has rebooted since 13 December. BOOT events are stored in history, and none arrived live. |
+| A temporary stuck state that a reboot would clear | **Unlikely** (was: unknown) | Memfault shows an expected reboot on 14 December at 11:40:47, and history was still withheld afterwards |
+| The official firmware update by itself | **Unlikely** | 50.44.1.0 served history for a week after it was installed |
+| Absence of the official app by itself, at once | **Ruled out** | History was served for three days after its last contact |
+| What triggered it on 11 to 13 December | **Not known** | The only record of that moment is the console inside the withheld history |
 
 ## What evidence is missing
 
@@ -157,22 +165,23 @@ Each of these could change the picture. None is available from the captures we h
 1. **The band's console between 11 December 06:19 and 13 December 12:05.** It would show the moment and the reason. It is inside the withheld history and arrives only if history is served again.
 2. **What `hello_lock_timeout_100ms` means, and its value before 7 December.** No public source documents it. The only reading is from 15 December.
 3. **Which state `Lock state determined` recorded at boots 23 and 24.** Those lines are cut off in the captures, and the line names no state anyway.
-4. **Whether the band has rebooted since 13 December.** That would tell a stored lock from a stuck state. The BOOT event goes to history, so we would not see it.
-5. **What the five Memfault messages say.** They are recorded raw and not yet decoded. Decoding needs no device interaction.
-6. **Whether live heart rate (`0x2A37`) still streams.** Public reports say locked bands keep it. `band.py hr` sends no command and would test this.
-7. **Why the band's clock fell back a day on 11 December.** It may be unrelated: it happened while the clock was invalid, before transfers stopped starting.
+4. **What WHOOP's custom reboot reason `0x1001` and its 117 heartbeat metrics are called.** The names are in WHOOP's firmware, not in the Memfault SDK.
+5. **What the certificate contains.** It is signed by WHOOP and was loaded by the official app. This project has never read it, and reading or sending certificates is in `NEVER`.
+6. **Why the band's clock fell back a day on 11 December.** It may be unrelated: it happened while the clock was invalid, before transfers stopped starting.
 
-Items 5 and 6 need no new command. Everything else needs the history to be served again, a source that documents the key, or another configuration read, and that read is the owner's decision.
+Answered since this list was first written: the band has rebooted since 13 December (14 December 11:40:47, from Memfault). The Memfault messages are decoded. Live heart rate still streams.
+
+Item 1 needs the history to be served again. The others need sources that do not exist publicly, or commands this project does not send.
 
 ## Is the stored history intact? (observed, partly)
 
 What the band reports is consistent with nothing being lost, but nothing can be read back to prove it:
 
 - Trim has stayed at page 42064 since the 11 December 15:39 drain. Nothing has been acknowledged or released since.
-- The write head keeps rising, about 210 pages an hour. The band's record estimate has risen by about one record a second since the clock was set, so it is storing a record each second again.
+- The write head keeps rising, about 244 pages an hour since the clock was set (14 December 10:33 to 15 December 12:03). The band's record estimate has risen by about one record a second since the clock was set, so it is storing a record each second again.
 - This project moves trim only with command 23: the acknowledgement that echoes the band's own token, and the owner-approved restore and re-read. No drain has sent either since 11 December, because no chunk has arrived.
 
-At the current rate **the write head reaches trim around 8 January 2027**, when the ring is full. What the band does then (stop, overwrite the oldest, or something else) is not known. Data from 10 December 06:27 to 14 December 10:29 was never recorded, because the clock was invalid.
+At that rate **the write head reaches trim around 4 to 5 January 2027**, when the ring is full (earlier estimates of 8 January used about 210 pages an hour). What the band does then (stop, overwrite the oldest, or something else) is not known. Data from 10 December 06:27 to 14 December 10:29 was never recorded, because the clock was invalid.
 
 ## Recovery options
 
@@ -188,5 +197,6 @@ Still open:
 
 - **Keep watching, read-only.** Every drain records a full diagnosis. If the band starts serving history again, the next drain records it, and acknowledges it only as each chunk reaches disk.
 - **Live heart rate.** The standard heart-rate service (`0x2A37`) is reported to keep working on locked bands without a token. It gives heart rate and R-R intervals only while connected, so it needs a collector that stays connected. The other nightly metrics would not be available.
-- **Decode Memfault** (no new command). `hello_lock_timeout_100ms` has been read once: its value is `0`, meaning unknown (see above).
-- **The deadline.** If history is to be read at all, it has to be before the ring fills, around 8 January 2027.
+- **Memfault is decoded** and names no lock state. `hello_lock_timeout_100ms` has been read once: its value is `0`, meaning unknown (see above).
+- **The deadline.** If history is to be read at all, it has to be before the ring fills, around 4 to 5 January 2027.
+- **Keep the battery charged.** The battery fell from 45.6% to 38.4% between 14 December 11:41 and 15 December 12:03, about 7 points a day. If it runs flat the clock resets again, and the band stores nothing until the clock is set (10 to 14 December). Sessions of this project neither add to nor take from the stored history while it is withheld; experiments that change trim are not being run.
