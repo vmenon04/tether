@@ -1,8 +1,8 @@
 """Offline parser for configuration-read replies: commands 121 and 128.
 
-This module only READS replies already in a capture. It cannot build a request, and
-neither command is on the allowlist in `commands.py`: sending one is the owner's
-decision, after its behaviour on firmware 50.44.1.0 is known.
+This module only READS replies already in a capture; it builds nothing. Neither
+command is in ALLOWED. The one 121 request this project may send is built by
+`commands.build_config_read`, for the keys the owner approved (2026-12-15).
 
 Layout, as ryanbr/noop documents it (`PROTOCOL_CONFIGURATION.md`), version-bounded to
 firmware **50.42.1.0**. Nothing here is confirmed on 50.44.1.0.
@@ -120,11 +120,14 @@ def parse(response: CommandResponse) -> ConfigRead | None:
 
     if response.result == RESULT_PENDING:
         return make(Status.PENDING)
+    if response.result not in (0, RESULT_SUCCESS):
+        return make(
+            Status.MALFORMED,
+            problem=f"result {response.result} ({response.result_name}), body {len(body)} bytes",
+        )
     # Bodies are padded to a multiple of 4 by the framing, so allow trailing zeros.
     if len(body) < BODY_LENGTH or any(body[BODY_LENGTH:]):
         return make(Status.MALFORMED, problem=f"body is {len(body)} bytes, not {BODY_LENGTH}")
-    if response.result not in (0, RESULT_SUCCESS):
-        return make(Status.MALFORMED, problem=f"result {response.result}")
     key_field, value_field = body[_KEY], body[_VALUE]
     if response.result == 0 and not any(body[1:BODY_LENGTH]):
         return make(Status.UNSUPPORTED_REVISION)
@@ -144,8 +147,7 @@ def parse(response: CommandResponse) -> ConfigRead | None:
 
 
 def reads_in(path: Path) -> list[ConfigRead]:
-    """Every reply to 121 or 128 in one capture, in order. Captures made so far have
-    none: this project has never sent either command."""
+    """Every reply to 121 or 128 in one capture, in order, PENDING replies included."""
     found = []
     stream = Reassembler()
     for row in read_capture(path):
