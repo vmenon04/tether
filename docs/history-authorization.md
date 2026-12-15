@@ -71,7 +71,7 @@ Not through anything this project can read now:
 
 Two candidates were not tried: decoding the Memfault messages, which needs no new command, and reading `hello_lock_timeout_100ms`'s value with command 121 (next section), which is not on the allowlist.
 
-**Hypothesis**, untested: firmware 50.44 locks history once some time passes without the official app, using `hello_lock_timeout_100ms`. This fits the timing but rests on a key name and a gap of four to six days.
+**Hypothesis**, untested: firmware 50.44 locks history once some time passes without the official app, using `hello_lock_timeout_100ms`. This fits the timing but rests on a key name and a gap of four to six days. The key's value, read on 15 December, makes this unlikely; see [How confident we are](#how-confident-we-are-15-december).
 
 ## Reading one configuration value: command 121
 
@@ -108,7 +108,61 @@ noop counts a value only with result 1 and an echoed key that matches the one as
 
 So the documented 50.42.1.0 layout holds on 50.44.1.0 for this key, and the read changed nothing the band reports.
 
-What the value means is **not known**. In the name's unit `0` is zero milliseconds, but nothing documents whether 0 means "no timeout", "lock at once", or "feature off", nor whether the official app set it. One reading of one key on one band shows the format and the current value, not why history is withheld. It neither confirms nor rules out the hypothesis above.
+What the value means is **not known**. In the name's unit `0` is zero milliseconds, but nothing documents whether 0 means "no timeout", "lock at once", or "feature off", nor whether the official app set it. One reading of one key on one band shows the format and the current value, not why history is withheld. What it does to the hypothesis above is set out in the next section.
+
+## How the findings line up (observed)
+
+All times are local. Every console line comes from history that has already been received, so the console stops at 11 December 06:19.
+
+| When | Seen | Source |
+|---|---|---|
+| 25 Nov 23:27 | Certificate loaded (counter 3,888,000 s), `Lock status updated to UNLOCKED` | Console, boot 17 |
+| 30 Nov 10:20 | `Command Start Firmware Load (0x8E)`: the official app starts the update | Console, boot 20 |
+| 2 Dec 23:46 | Boot 21, the first on 50.44.1.0: `Stored certificate is valid`, then `Lock state determined`, 3.0 s after boot | Console |
+| 3 Dec 01:05 | Boot 22: `Lock state determined` at 3.0 s | Console |
+| 3 Dec 01:14 | The app's key-name exchange lists 9 keys for the first time, index 8 `hello_lock_timeout_100ms` | Console |
+| 7 Dec 10:45 | Last exchange and last `Stored certificate is valid` while the app was in contact | Console |
+| 7 Dec 10:47 | Boot 23 (our drain). The line that would hold the lock state is cut off mid-fragment | Console |
+| 7 to 10 Dec | Drains receive records normally, three days after the app's last contact | Captures |
+| 10 Dec 06:27 | Boot 24 after the flat battery. Clock at 2000-01-01; the lock-state line is again cut off | Console |
+| 10 Dec 16:39 to 11 Dec 15:39 | Transfers start but hold no records (the clock is invalid) | Captures |
+| 11 Dec 06:19 | Last `Stored certificate is valid` we can see; the console ends here | Console |
+| 11 Dec, between 11:10 and 15:39 | The band's 2000-era clock falls back **exactly one day** (86,400 s), around its 2000-01-02 rollover. It runs evenly before and after | Hello, every capture |
+| 11 Dec | WHOOP membership ends | Owner |
+| 11 Dec 15:39 to 13 Dec 12:05 | **History stops being served.** No capture, no console. The band clock runs evenly through this window, so the band did not lose power | Hello |
+| 13 Dec 12:05 onward | Accepted, nothing sent: 12 sessions, unchanged by setting the clock on 14 December | Captures |
+| 15 Dec 12:03 | `hello_lock_timeout_100ms` reads `0` | Command 121 |
+
+What this shows:
+
+- **`Lock state determined` is logged at boot, not when history stops.** It appears on both 50.44.1.0 boots whose log survives (21 and 22), 3 seconds in, next to `Stored certificate is valid`. Transfers worked for a week after those boots. The line names no state, so it shows that 50.44 checks a lock at boot, not what the lock was.
+- **The app's absence did not stop transfers at once.** Records arrived for three days after its last contact (7 to 10 December), and transfers still started for a day after that.
+- **The value `0` does not fit an app-absence timer.** In its own unit a timeout of 0 would have locked history at 10:45 on 7 December, and it did not. If 0 means "off", this key is not what locked it. Either way, the key's current value does not explain a stop four to six days later.
+- **The change falls in a window with no evidence from the band.** The console is in the withheld history, and no session ran on 12 December.
+
+## How confident we are (15 December)
+
+| Explanation | Confidence | Why |
+|---|---|---|
+| The firmware is withholding history on purpose (an authorization gate), not failing | **Likely** | Accepted-but-silent on every session since 13 December, the same pattern public reports give for bands whose membership ended. Storage keeps writing, and the command channel keeps answering. It has lasted 2+ days and survived setting the clock. There is no direct log line for it. |
+| The certificate counter ran out | **Ruled out**, as far as the counter goes | 37 days were left at the last reading (10 December). It reaches zero about 16 January 2027. |
+| `hello_lock_timeout_100ms` timed out after the app's last contact | **Unlikely** (was: fits the timing) | The value is `0` and transfers carried on for days. Caveats: the value was read once, after the fact. Its meaning is undocumented, and the app may have changed it before 7 December. |
+| The flat battery or invalid clock caused it by itself | **Unlikely** | Transfers still started for 33 hours with the invalid clock, and setting the clock changed nothing. An interaction with the change window can't be excluded. |
+| A temporary stuck state that a reboot would clear | **Unknown** | No evidence that the band has rebooted since 13 December. BOOT events are stored in history, and none arrived live. |
+
+## What evidence is missing
+
+Each of these could change the picture. None is available from the captures we have.
+
+1. **The band's console between 11 December 06:19 and 13 December 12:05.** It would show the moment and the reason. It is inside the withheld history and arrives only if history is served again.
+2. **What `hello_lock_timeout_100ms` means, and its value before 7 December.** No public source documents it. The only reading is from 15 December.
+3. **Which state `Lock state determined` recorded at boots 23 and 24.** Those lines are cut off in the captures, and the line names no state anyway.
+4. **Whether the band has rebooted since 13 December.** That would tell a stored lock from a stuck state. The BOOT event goes to history, so we would not see it.
+5. **What the five Memfault messages say.** They are recorded raw and not yet decoded. Decoding needs no device interaction.
+6. **Whether live heart rate (`0x2A37`) still streams.** Public reports say locked bands keep it. `band.py hr` sends no command and would test this.
+7. **Why the band's clock fell back a day on 11 December.** It may be unrelated: it happened while the clock was invalid, before transfers stopped starting.
+
+Items 5 and 6 need no new command. Everything else needs the history to be served again, a source that documents the key, or another configuration read, and that read is the owner's decision.
 
 ## Is the stored history intact? (observed, partly)
 

@@ -30,7 +30,7 @@ from functools import cache
 from pathlib import Path
 from typing import IO, Any, TextIO, cast
 
-from tether.ble import memfault
+from tether.ble import config_read, memfault
 from tether.ble.capture import HEART_RATE_MEASUREMENT, MEMFAULT_CHARACTERISTIC, read_capture
 from tether.ble.commands import (
     HISTORICAL_DATA_RESULT,
@@ -128,6 +128,8 @@ class Diagnosis:
     live_events_after_accept: int = 0
     # Counted straight from the raw lines, never through WHOOP framing (memfault.py).
     memfault: dict[str, Any] = field(default_factory=dict)
+    # Replies to configuration reads (121, 128), parsed by config_read.py.
+    config_reads: list[config_read.ConfigRead] = field(default_factory=list)
 
     @property
     def memfault_notifications(self) -> int:
@@ -252,6 +254,7 @@ class Diagnosis:
             "memfault_notifications": self.memfault_notifications,
             "memfault_bytes": self.memfault_bytes,
             "memfault": self.memfault,
+            "config_reads": [_config_json(read) for read in self.config_reads],
             "commands_sent": dict(self.commands_sent),
             "replies": dict(self.replies),
             "states": dict(self.states),
@@ -261,6 +264,12 @@ class Diagnosis:
             "timeline": [asdict(step) for step in self.timeline],
             "console": self.console_text,
         }
+
+
+def _config_json(read: config_read.ConfigRead) -> dict[str, Any]:
+    data = asdict(read)
+    data["status"] = read.status.name
+    return data
 
 
 def _moved(before: DataRange | None, after: DataRange | None, name: str) -> int | None:
@@ -321,6 +330,7 @@ def diagnose(path: Path) -> Diagnosis:
     result.undecodable_bytes = sum(stream.discarded for stream in streams.values())
     result.console_text = "".join(console)
     result.memfault = memfault.summarize(memfault.read_notifications(path))
+    result.config_reads = config_read.reads_in(path)
     return result
 
 
@@ -485,6 +495,13 @@ def render(result: Diagnosis, *, timeline_limit: int = 60) -> str:
             f"fd4b0007 (Memfault, raw): {result.memfault_notifications} notifications,"
             f" {result.memfault_bytes} bytes, {len(messages)} messages by the observed"
             " boundary rule"
+        )
+    for read in result.config_reads:
+        shown = f"value {read.value!r}" if read.value is not None else read.status.value
+        lines.append(
+            f"configuration read ({read.command}, {read.namespace}): "
+            f"key {read.key!r}, {read.status.name}: {shown}"
+            + (f" ({read.problem})" if read.problem else "")
         )
     if result.console_text:
         evidence = console_evidence(result.console_text)
