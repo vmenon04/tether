@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 from tether.ble.capture import MEMFAULT_CHARACTERISTIC, NOTIFICATIONS_FILE, summarize
-from tether.ble.commands import Command, build_allowed
+from tether.ble.commands import Command, build_allowed, build_config_read
 from tether.ble.diagnostics import (
     OUTPUT_FILE,
     Outcome,
@@ -394,3 +394,25 @@ def test_console_evidence_counts_certificate_clock_and_transfer_lines(tmp_path: 
     }
     assert evidence["examples"]["certificate_valid"] == ["BLE: Stored certificate is valid"]
     assert evidence["examples"]["lock_or_authorization"] == ["Device locked"]
+
+
+def test_a_configuration_read_is_in_the_diagnosis_and_report(tmp_path: Path) -> None:
+    key = b"hello_lock_timeout_100ms"
+    body = bytes([1]) + key + bytes(32 - len(key)) + b"0" + bytes(31)
+    path = write_capture(
+        tmp_path,
+        [
+            ("tx", COMMAND, build_config_read(key.decode(), 1)),
+            reply(121, 1, SUCCESS, body),
+        ],
+    )
+    result = diagnose(path)
+    assert result.outcome is Outcome.NOT_REQUESTED
+    assert [(r.key, r.status.name, r.value) for r in result.config_reads] == [
+        ("hello_lock_timeout_100ms", "VALUE", "0")
+    ]
+    data = result.to_json()
+    assert data["config_reads"][0]["status"] == "VALUE"
+    json.dumps(data)  # serialisable as saved in diagnostics.json
+    assert "configuration read (121, device_config)" in render(result)
+    assert "value '0'" in render(result)
