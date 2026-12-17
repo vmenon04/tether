@@ -26,10 +26,10 @@ from datetime import date
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from tether.ble.metrics import METRICS_VERSION, nightly
 from tether.capture.files import NOTIFICATIONS_FILE
 from tether.capture.records import load_biometrics
-from tether.registry import ALL, Metric
+from tether.pipeline.metrics import METRICS_VERSION, nightly
+from tether.pipeline.registry import ALL, Metric
 
 COMPARED = [m for m in ALL if m.whoop is not None]
 

@@ -8,11 +8,11 @@ from pathlib import Path
 
 from sqlalchemy import select, text
 
-from tether.ble.store import store_events
 from tether.capture.files import NOTIFICATIONS_FILE
 from tether.capture.records import load_capture
 from tether.db import SessionFactory
 from tether.models import BleEvent
+from tether.pipeline.store import store_events
 from tether.protocol import decode as ble_decode
 from tether.protocol.decode import BandEvent
 from tether.protocol.vendor.whoop5 import synth

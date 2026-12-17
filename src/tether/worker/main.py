@@ -12,10 +12,10 @@ from typing import Any
 import httpx
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
-from tether.ble.importer import CaptureWatcher
 from tether.config import Settings, get_settings
 from tether.db import make_engine, make_session_factory
 from tether.log import configure_logging
+from tether.pipeline.importer import CaptureWatcher
 from tether.worker import jobs
 from tether.worker.context import WorkerContext
 

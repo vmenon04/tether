@@ -12,9 +12,6 @@ from zoneinfo import ZoneInfo
 import typer
 
 from tether.ble.firmware_stage import plan_stage, summarize_plan
-from tether.ble.importer import import_captures
-from tether.ble.metrics import METRICS_VERSION, nightly
-from tether.ble.minutes import MINUTES_VERSION
 from tether.capture.files import (
     NOTIFICATIONS_FILE,
     describe_files,
@@ -26,6 +23,9 @@ from tether.config import get_settings
 from tether.db import make_engine, make_session_factory
 from tether.firmware import compare_images, inspect_image, read_image
 from tether.log import configure_logging
+from tether.pipeline.importer import import_captures
+from tether.pipeline.metrics import METRICS_VERSION, nightly
+from tether.pipeline.minutes import MINUTES_VERSION
 from tether.protocol.decode import DECODER_VERSION
 from tether.setup_db import setup_database
 

@@ -11,10 +11,10 @@ from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from tether.ble.store import refresh_derived
 from tether.config import Settings
 from tether.db import SessionFactory
 from tether.models import AppConfig
+from tether.pipeline.store import refresh_derived
 
 log = logging.getLogger(__name__)
 

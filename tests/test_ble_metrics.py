@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pytest
 
-from tether.ble.metrics import (
+from tether.pipeline.metrics import (
     DEFAULT_PARAMS,
     METRICS_VERSION,
     clean_rr,

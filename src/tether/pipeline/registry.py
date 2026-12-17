@@ -6,7 +6,7 @@ headline metric or a detail. Values are stored in `metric_values`, one row per d
 metric and version (a night's day is its wake date); adding a metric means adding an
 entry here, not a column.
 
-Nightly metrics come from `ble.metrics.NightMetrics`; their version is that module's
+Nightly metrics come from `pipeline.metrics.NightMetrics`; their version is that module's
 `METRICS_VERSION`, so every value says which definition produced it. Derived metrics
 (Recovery, Strain) are computed in the database from stored values, by the
 `derived_metric_values` view (migration 0011); `all_metric_values` holds both kinds.
@@ -18,7 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
-from tether.ble.metrics import NightMetrics
+from tether.pipeline.metrics import NightMetrics
 
 # How much a method can be trusted, strongest first:
 # - validated: published and validated against a reference (ECG, polysomnography).

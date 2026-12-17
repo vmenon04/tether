@@ -11,12 +11,12 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy import select
 
-from tether.ble.metrics import METRICS_VERSION, NightMetrics
-from tether.ble.store import store_nights
 from tether.capture.files import NOTIFICATIONS_FILE, capture_time, recent_captures
 from tether.db import SessionFactory
 from tether.models import BleNight, MetricValue
-from tether.registry import NIGHTLY
+from tether.pipeline.metrics import METRICS_VERSION, NightMetrics
+from tether.pipeline.registry import NIGHTLY
+from tether.pipeline.store import store_nights
 
 NY = ZoneInfo("America/New_York")
 

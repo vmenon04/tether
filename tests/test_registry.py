@@ -6,8 +6,8 @@ import dataclasses
 from datetime import date
 from pathlib import Path
 
-from tether.ble.metrics import METRICS_VERSION, NightMetrics
-from tether.registry import ALL, DERIVED, METRICS, NIGHTLY
+from tether.pipeline.metrics import METRICS_VERSION, NightMetrics
+from tether.pipeline.registry import ALL, DERIVED, METRICS, NIGHTLY
 
 
 def test_keys_are_unique() -> None:

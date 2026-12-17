@@ -35,8 +35,8 @@ from typing import Any, Literal
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tether.ble.metrics import METRICS_VERSION
 from tether.config import Settings
+from tether.pipeline.metrics import METRICS_VERSION
 
 Tone = Literal["good", "fair", "low", "none"]
 # The same threshold as the stale-band alert (BAND_STALE_HOURS defaults to it).

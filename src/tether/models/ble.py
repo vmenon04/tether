@@ -12,11 +12,11 @@ from tether.models.base import Base
 
 
 class BleNight(Base):
-    """One night's sleep period, as found by one version of `ble.metrics`.
+    """One night's sleep period, as found by one version of `pipeline.metrics`.
 
     Keyed by wake date and metrics version, so results from different definitions sit
     side by side and are never mixed. The night's measures are in `metric_values`.
-    Written only by `ble.store.store_nights`.
+    Written only by `pipeline.store.store_nights`.
     """
 
     __tablename__ = "ble_nights"
@@ -34,7 +34,7 @@ class MetricValue(Base):
     """One value of one metric in `registry.METRICS` for one day, as computed by one
     version. Absent when the metric had no value. `basis_seconds` is how much data
     it rests on: a recomputation from less data never replaces it. Written only by
-    `ble.store.store_nights`."""
+    `pipeline.store.store_nights`."""
 
     __tablename__ = "metric_values"
     __table_args__ = (Index("ix_metric_values_metric_version_day", "metric", "version", "day"),)
@@ -50,7 +50,7 @@ class MetricValue(Base):
 
 class BleMinute(Base):
     """One minute of the band's per-second records, as summarised by one version of
-    `ble.minutes`. Written only by `ble.store.store_minutes`."""
+    `pipeline.minutes`. Written only by `pipeline.store.store_minutes`."""
 
     __tablename__ = "ble_minutes"
 
@@ -79,7 +79,7 @@ class BleEvent(Base):
     """One event the band logged: wrist on or off, charging, battery level, boot and more.
 
     Keyed by the band's time, sub-second field and event number, so draining the same
-    history twice stores it once. Written only by `ble.store.store_events`. Wear time is
+    history twice stores it once. Written only by `pipeline.store.store_events`. Wear time is
     derived from these rows in the `ble_wear_periods` and `ble_wear_days` views
     (migration 0009); nothing else re-derives it.
     """

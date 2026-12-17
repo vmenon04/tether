@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import logging
 
-from tether.ble.importer import CaptureWatcher
 from tether.health import BandFreshness, check_band_freshness
+from tether.pipeline.importer import CaptureWatcher
 from tether.worker.context import WorkerContext
 
 log = logging.getLogger(__name__)
