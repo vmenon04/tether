@@ -11,9 +11,9 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy import select
 
-from tether.ble.capture import NOTIFICATIONS_FILE
 from tether.ble.metrics import METRICS_VERSION, NightMetrics
-from tether.ble.store import capture_time, recent_captures, store_nights
+from tether.ble.store import store_nights
+from tether.capture.files import NOTIFICATIONS_FILE, capture_time, recent_captures
 from tether.db import SessionFactory
 from tether.models import BleNight, MetricValue
 from tether.registry import NIGHTLY

@@ -10,7 +10,7 @@
     [-4:]  u32 LE       CRC32 (zlib) over the body
 
 The layout is as documented by LeonardSEO/wearable5.0 and ryanbr/noop. This is
-an independent implementation; `tests/test_ble_framing.py` checks it against
+an independent implementation; `tests/test_framing.py` checks it against
 the client-hello bytes those projects publish.
 
 Stdlib only, and nothing here talks to a device.

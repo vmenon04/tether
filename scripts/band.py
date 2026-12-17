@@ -90,16 +90,7 @@ from tether.band.commands import (
     build_trim_rewind,
     rewind_page,
 )
-from tether.ble.capture import (
-    NOTIFICATIONS_FILE,
-    CaptureWriter,
-    parse_heart_rate_measurement,
-    render,
-    summarize,
-)
-from tether.ble.config_read import parse as parse_config_read
-from tether.ble.diagnostics import DIAGNOSTICS_FILE, OutputLog, diagnose
-from tether.ble.diagnostics import render as render_diagnosis
+from tether.band.output import OutputLog
 from tether.ble.firmware_stage import (
     FIRMWARE_COMMIT_MIN_BATTERY,
     FIRMWARE_MIN_BATTERY,
@@ -112,7 +103,12 @@ from tether.ble.firmware_stage import (
     run_commit,
     run_staging,
 )
-from tether.ble.framing import Reassembler
+from tether.capture.diagnostics import DIAGNOSTICS_FILE, diagnose
+from tether.capture.diagnostics import render as render_diagnosis
+from tether.capture.files import NOTIFICATIONS_FILE, CaptureWriter, new_capture_directory
+from tether.capture.summary import render, summarize
+from tether.protocol.config_read import parse as parse_config_read
+from tether.protocol.framing import Reassembler
 from tether.protocol.gatt import (
     COMMAND_CHARACTERISTIC,
     DEVICE_INFORMATION,
@@ -120,6 +116,7 @@ from tether.protocol.gatt import (
     MEMFAULT_CHARACTERISTIC,
     NOTIFY_CHARACTERISTICS,
     SERVICE,
+    parse_heart_rate_measurement,
 )
 from tether.protocol.packets import (
     GET_DEVICE_CONFIG_VALUE,
@@ -167,11 +164,6 @@ def stamp(unix_s: int) -> str:
     if not 1_600_000_000 <= unix_s <= 2_200_000_000:
         return f"no usable time ({unix_s})"
     return datetime.fromtimestamp(unix_s, UTC).astimezone().strftime("%Y-%m-%d %H:%M:%S")
-
-
-def new_capture_directory(stage: str) -> Path:
-    name = datetime.now(UTC).astimezone().strftime("%Y%m%d-%H%M%S") + f"-{stage}"
-    return Path("captures") / name
 
 
 def write_json(path: Path, data: Any) -> None:
@@ -1121,7 +1113,7 @@ def finish(
 
 
 def stage_authorization(args: argparse.Namespace) -> int:
-    from tether.ble import authorization as auth
+    from tether.capture import authorization as auth
 
     files = auth.capture_files([Path(d) for d in args.directories])
     if not files:

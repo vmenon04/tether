@@ -23,8 +23,8 @@ from typing import Any
 
 import pytest
 
-from tether.ble.framing import check_frame
-from tether.ble.vendor.whoop5 import synth
+from tether.protocol.framing import check_frame
+from tether.protocol.vendor.whoop5 import synth
 
 SERVICE = "fd4b0001-cce1-4033-93ce-002d5875f58a"
 COMMANDS = "fd4b0002-cce1-4033-93ce-002d5875f58a"

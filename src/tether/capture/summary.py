@@ -1,133 +1,22 @@
-"""Raw capture files and a summary of what they hold.
-
-A capture is a JSON-lines file with one line per Bluetooth notification received
-and per command sent, written before any reassembly or decoding:
-
-    {"t": <unix seconds>, "dir": "rx" | "tx", "char": "<uuid>", "hex": "<bytes>"}
-
-Notifications from the Memfault characteristic (fd4b0007) are also copied, one per
-line, to `memfault.jsonl` with their length, so their boundaries survive on their own:
-
-    {"n": <1, 2, ...>, "t": <unix seconds>, "char": "<uuid>", "length": <bytes>, "hex": "<bytes>"}
-
-They are not WHOOP frames and are never put through WHOOP framing.
-
-Captures contain biometric data and device identifiers. They live under
-`captures/`, which is git-ignored, and are never committed.
-"""
+"""What a capture holds, in counts and sizes. Decodes headers only."""
 
 from __future__ import annotations
 
-import json
-import os
-import struct
-import time
 from collections import Counter
-from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import IO, Any
 
-from tether.ble.framing import Reassembler
-from tether.protocol.gatt import HEART_RATE_MEASUREMENT, MEMFAULT_CHARACTERISTIC
-from tether.protocol.packets import (
-    META_NAMES,
-    PACKET_NAMES,
-    metadata_type,
-    parse_record_header,
+from tether.capture.files import read_capture
+from tether.protocol.framing import Reassembler
+from tether.protocol.gatt import (
+    HEART_RATE_MEASUREMENT,
+    MEMFAULT_CHARACTERISTIC,
+    parse_heart_rate_measurement,
 )
-
-NOTIFICATIONS_FILE = "notifications.jsonl"
-MEMFAULT_FILE = "memfault.jsonl"
+from tether.protocol.packets import META_NAMES, PACKET_NAMES, metadata_type, parse_record_header
 
 # A record timestamp outside this range is a parsing mistake, not a time.
 _PLAUSIBLE_UNIX = (1_600_000_000, 2_200_000_000)
-
-
-class CaptureWriter:
-    """Appends notifications to disk, flushing each line so a crash loses nothing."""
-
-    def __init__(self, directory: Path) -> None:
-        directory.mkdir(parents=True, exist_ok=True)
-        self.path = directory / NOTIFICATIONS_FILE
-        self.memfault_path = directory / MEMFAULT_FILE
-        self._file: IO[str] = self.path.open("a", encoding="utf-8")
-        self._memfault: IO[str] | None = None  # opened on the first Memfault notification
-        self.received = 0
-        self.received_bytes = 0
-        self.memfault_received = 0
-
-    def write(self, direction: str, characteristic: str, data: bytes) -> None:
-        now = time.time()
-        line = {"t": now, "dir": direction, "char": characteristic, "hex": data.hex()}
-        self._file.write(json.dumps(line) + "\n")
-        self._file.flush()
-        if direction == "rx":
-            self.received += 1
-            self.received_bytes += len(data)
-            if characteristic.lower() == MEMFAULT_CHARACTERISTIC:
-                self._write_memfault(now, characteristic, data)
-
-    def _write_memfault(self, when: float, characteristic: str, data: bytes) -> None:
-        if self._memfault is None:
-            self._memfault = self.memfault_path.open("a", encoding="utf-8")
-        self.memfault_received += 1
-        line = {
-            "n": self.memfault_received,
-            "t": when,
-            "char": characteristic,
-            "length": len(data),
-            "hex": data.hex(),
-        }
-        self._memfault.write(json.dumps(line) + "\n")
-        self._memfault.flush()
-
-    def sync(self) -> None:
-        """Force everything written so far onto the disk. Call before acknowledging
-        history: once acknowledged, the band will not send those records again."""
-        self._file.flush()
-        os.fsync(self._file.fileno())
-
-    def close(self) -> None:
-        self._file.close()
-        if self._memfault is not None:
-            self._memfault.close()
-
-
-def read_capture(path: Path) -> Iterator[dict[str, Any]]:
-    with path.open(encoding="utf-8") as handle:
-        for line in handle:
-            if line.strip():
-                yield json.loads(line)
-
-
-@dataclass(frozen=True)
-class HeartRateMeasurement:
-    heart_rate: int
-    rr_raw: tuple[int, ...]  # as sent; reported to be milliseconds on this band, not 1/1024 s
-
-
-def parse_heart_rate_measurement(data: bytes) -> HeartRateMeasurement | None:
-    """The standard Bluetooth Heart Rate Measurement (0x2A37) layout."""
-    if len(data) < 2:
-        return None
-    flags, offset = data[0], 1
-    if flags & 0x01:
-        if len(data) < 3:
-            return None
-        (heart_rate,) = struct.unpack_from("<H", data, offset)
-        offset += 2
-    else:
-        heart_rate = data[offset]
-        offset += 1
-    if flags & 0x08:  # energy expended
-        offset += 2
-    intervals: list[int] = []
-    if flags & 0x10:
-        while offset + 2 <= len(data):
-            intervals.append(struct.unpack_from("<H", data, offset)[0])
-            offset += 2
-    return HeartRateMeasurement(heart_rate, tuple(intervals))
 
 
 @dataclass

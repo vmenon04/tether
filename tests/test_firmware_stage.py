@@ -20,7 +20,7 @@ from tether.ble.firmware_stage import (
     run_staging,
     summarize_plan,
 )
-from tether.ble.framing import check_frame
+from tether.protocol.framing import check_frame
 
 
 def test_plan_orders_start_load_then_chunks_then_verify() -> None:

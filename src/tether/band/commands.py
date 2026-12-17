@@ -15,7 +15,7 @@ from __future__ import annotations
 import struct
 import time
 
-from tether.ble.framing import FrameError, build_frame, check_frame
+from tether.protocol.framing import FrameError, build_frame, check_frame
 from tether.protocol.packets import (
     GET_DEVICE_CONFIG_VALUE,
     HISTORICAL_DATA_RESULT,

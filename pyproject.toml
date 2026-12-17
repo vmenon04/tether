@@ -39,7 +39,7 @@ packages = ["src/tether"]
 line-length = 100
 target-version = "py312"
 src = ["src", "tests"]
-extend-exclude = [".claude", "src/tether/ble/vendor"]
+extend-exclude = [".claude", "src/tether/protocol/vendor"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC", "S", "RUF", "DTZ", "PT"]
@@ -55,7 +55,7 @@ ignore = ["S101", "S105"]
 python_version = "3.12"
 strict = true
 files = ["src", "tests", "scripts/band.py"]
-exclude = ["src/tether/ble/vendor/"]
+exclude = ["src/tether/protocol/vendor/"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
@@ -63,7 +63,7 @@ module = ["apscheduler.*", "testcontainers.*", "statsmodels.*", "bleak", "bleak.
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = ["tether.ble.vendor.*"]
+module = ["tether.protocol.vendor.*"]
 ignore_errors = true
 
 [tool.pytest.ini_options]

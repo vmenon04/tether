@@ -95,4 +95,4 @@ CI runs on every push. A version tag (`v0.2.0`, matching `pyproject.toml`) publi
 
 ## License
 
-MIT. The Bluetooth decoder under `src/tether/ble/vendor/whoop5` comes from [LeonardSEO/wearable5.0](https://github.com/LeonardSEO/wearable5.0) (MIT). WHOOP is a trademark of WHOOP, Inc.
+MIT. The Bluetooth decoder under `src/tether/protocol/vendor/whoop5` comes from [LeonardSEO/wearable5.0](https://github.com/LeonardSEO/wearable5.0) (MIT). WHOOP is a trademark of WHOOP, Inc.

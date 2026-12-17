@@ -20,21 +20,19 @@ drain succeeded.
 
 from __future__ import annotations
 
-import io
 import re
 from collections import Counter
 from dataclasses import asdict, dataclass, field
-from datetime import UTC, datetime
 from enum import Enum
 from functools import cache
 from pathlib import Path
-from typing import IO, Any, TextIO, cast
+from typing import Any
 
-from tether.ble import config_read, memfault
-from tether.ble.capture import read_capture
-from tether.ble.decode import band_event, decode
-from tether.ble.framing import Reassembler
-from tether.ble.vendor.whoop5 import schema
+from tether.capture.files import read_capture
+from tether.capture.records import read_config_replies, read_memfault
+from tether.protocol import config_read, memfault
+from tether.protocol.decode import band_event, decode
+from tether.protocol.framing import Reassembler
 from tether.protocol.gatt import (
     DATA_CHARACTERISTIC,
     EVENTS_CHARACTERISTIC,
@@ -59,9 +57,9 @@ from tether.protocol.packets import (
     parse_data_range,
     parse_response,
 )
+from tether.protocol.vendor.whoop5 import schema
 
 DIAGNOSTICS_FILE = "diagnostics.json"
-OUTPUT_FILE = "output.log"
 
 
 class Outcome(Enum):
@@ -330,8 +328,8 @@ def diagnose(path: Path) -> Diagnosis:
             _frame(result, frame, t, requested=requested, live=live, console=console)
     result.undecodable_bytes = sum(stream.discarded for stream in streams.values())
     result.console_text = "".join(console)
-    result.memfault = memfault.summarize(memfault.read_notifications(path))
-    result.config_reads = config_read.reads_in(path)
+    result.memfault = memfault.summarize(read_memfault(path))
+    result.config_reads = read_config_replies(path)
     return result
 
 
@@ -526,74 +524,3 @@ def _range_line(label: str, pages: DataRange) -> str:
         f"{label}: read {pages.read_page}, trim {pages.trim_page}, write {pages.write_page}"
         f" (wrap {pages.write_wrap}), {pages.pages_behind} pages unsynced"
     )
-
-
-class OutputLog:
-    """Everything a run prints, stdout and stderr, one timestamped line each.
-
-    Lines are held in memory until `attach` names the capture directory (the run
-    prints before it has one: the scan, connection attempts), then written there as
-    `output.log` and flushed line by line, so a crash keeps what came before it.
-    """
-
-    def __init__(self) -> None:
-        self._held: list[str] = []
-        self._file: IO[str] | None = None
-        self._partial: dict[str, str] = {"stdout": "", "stderr": ""}
-
-    def stream(self, name: str, original: TextIO) -> TextIO:
-        return cast(TextIO, _Tee(self, name, original))
-
-    def attach(self, directory: Path) -> None:
-        if self._file is not None:
-            return
-        self._file = (directory / OUTPUT_FILE).open("a", encoding="utf-8")
-        for line in self._held:
-            self._file.write(line)
-        self._file.flush()
-        self._held.clear()
-
-    def write(self, name: str, text: str) -> None:
-        buffered = self._partial[name] + text
-        *complete, self._partial[name] = buffered.split("\n")
-        for line in complete:
-            self._emit(name, line)
-
-    def close(self) -> None:
-        for name, rest in self._partial.items():
-            if rest:
-                self._emit(name, rest)
-            self._partial[name] = ""
-        if self._file is not None:
-            self._file.close()
-            self._file = None
-
-    def _emit(self, name: str, line: str) -> None:
-        stamp = datetime.now(UTC).astimezone().isoformat(timespec="milliseconds")
-        entry = f"{stamp} {name} {line}\n"
-        if self._file is None:
-            self._held.append(entry)
-        else:
-            self._file.write(entry)
-            self._file.flush()
-
-
-class _Tee(io.TextIOBase):
-    """A text stream that writes to the terminal as before and to an OutputLog."""
-
-    def __init__(self, log: OutputLog, name: str, original: TextIO) -> None:
-        self._log, self._name, self._original = log, name, original
-
-    def write(self, text: str) -> int:
-        self._original.write(text)
-        self._log.write(self._name, text)
-        return len(text)
-
-    def flush(self) -> None:
-        self._original.flush()
-
-    def isatty(self) -> bool:
-        return self._original.isatty()
-
-    def fileno(self) -> int:
-        return self._original.fileno()

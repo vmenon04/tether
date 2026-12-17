@@ -6,9 +6,9 @@ import json
 import struct
 from pathlib import Path
 
-from tether.ble import authorization as auth
-from tether.ble.capture import NOTIFICATIONS_FILE
-from tether.ble.vendor.whoop5 import synth
+from tether.capture import authorization as auth
+from tether.capture.files import NOTIFICATIONS_FILE
+from tether.protocol.vendor.whoop5 import synth
 
 DATA = "fd4b0005-cce1-4033-93ce-002d5875f58a"
 REPLIES = "fd4b0003-cce1-4033-93ce-002d5875f58a"

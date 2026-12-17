@@ -15,7 +15,7 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from tether.ble.decode import Biometric
+from tether.protocol.decode import Biometric
 
 MINUTES_VERSION = "ble-minutes-1"
 

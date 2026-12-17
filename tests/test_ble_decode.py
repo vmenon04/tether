@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from tether.ble import decode as ble_decode
-from tether.ble.framing import check_frame
-from tether.ble.vendor import whoop5
-from tether.ble.vendor.whoop5 import decode as vendored_decode
-from tether.ble.vendor.whoop5 import framing as vendored_framing
-from tether.ble.vendor.whoop5 import synth
+from tether.protocol import decode as ble_decode
+from tether.protocol.framing import check_frame
 from tether.protocol.packets import parse_record_header
+from tether.protocol.vendor import whoop5
+from tether.protocol.vendor.whoop5 import decode as vendored_decode
+from tether.protocol.vendor.whoop5 import framing as vendored_framing
+from tether.protocol.vendor.whoop5 import synth
 
 
 def test_biometric_record_decodes_to_named_fields() -> None:
