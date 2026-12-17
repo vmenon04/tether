@@ -25,6 +25,9 @@ from tether.ble.commands import (
     CommandNotAllowedError,
     DataRange,
     build_allowed,
+    build_firmware_load_data,
+    build_firmware_start_load,
+    build_firmware_verify,
     build_history_ack,
     build_set_clock,
     build_trim_restore,
@@ -267,6 +270,49 @@ def test_rewind_refuses_a_position_that_is_not_older_than_trim() -> None:
         with pytest.raises(CommandNotAllowedError):
             rewind_page(unsynced, pages_back)
     assert rewind_page(unsynced, 87) == (5142, 0)
+
+
+def test_firmware_staging_builders_match_the_documented_layout() -> None:
+    """142/143/83 build the gen5 staging frames; the commit (144) has no builder."""
+    start = build_firmware_start_load(sequence=1)
+    check_frame(start)
+    assert start[8:12] == bytes([35, 1, 142, 0x01])
+
+    chunk = bytes(range(128))
+    data = build_firmware_load_data(offset=256, data=chunk, sequence=2)
+    check_frame(data)
+    assert data[8:12] == bytes([35, 2, 143, 0x01])
+    assert struct.unpack_from("<I", data, 12) == (256,)  # offset, u32 LE
+    assert data[16] == 128  # length byte
+    assert data[17 : 17 + 128] == chunk
+
+    verify = build_firmware_verify(sequence=3)
+    check_frame(verify)
+    assert verify[8:12] == bytes([35, 3, 83, 0x01])
+
+
+@pytest.mark.parametrize("bad", [b"", bytes(256)])
+def test_firmware_load_data_refuses_a_chunk_outside_one_to_255_bytes(bad: bytes) -> None:
+    with pytest.raises(CommandNotAllowedError):
+        build_firmware_load_data(offset=0, data=bad, sequence=1)
+
+
+def test_firmware_load_data_refuses_an_offset_outside_u32() -> None:
+    with pytest.raises(CommandNotAllowedError):
+        build_firmware_load_data(offset=2**32, data=b"\x00", sequence=1)
+
+
+def test_firmware_commit_builds_only_through_its_named_builder_and_never_via_allowlist() -> None:
+    """The install (144) has a dedicated builder but is not on the allowlist, and is not in
+    NEVER (it moved to the gated builder, like staging and the clock)."""
+    commit = commands.build_firmware_commit(sequence=4)
+    check_frame(commit)
+    assert commit[8:12] == bytes([35, 4, 144, 0x01])
+    assert 144 not in NEVER
+    for command in (142, 143, 83, 144):  # none is on the allowlist
+        assert command not in {int(c) for c in ALLOWED}
+        with pytest.raises(CommandNotAllowedError):
+            build_allowed(command, sequence=1)
 
 
 def test_no_list_overlaps_another() -> None:

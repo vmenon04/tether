@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated
@@ -12,12 +13,14 @@ import typer
 
 from tether.ble.capture import NOTIFICATIONS_FILE
 from tether.ble.decode import DECODER_VERSION, load_biometrics
+from tether.ble.firmware_stage import plan_stage, summarize_plan
 from tether.ble.importer import import_captures
 from tether.ble.metrics import METRICS_VERSION, nightly
 from tether.ble.minutes import MINUTES_VERSION
 from tether.ble.store import describe_files, recent_captures, since_days
 from tether.config import get_settings
 from tether.db import make_engine, make_session_factory
+from tether.firmware import compare_images, inspect_image, read_image
 from tether.log import configure_logging
 from tether.setup_db import setup_database
 
@@ -135,6 +138,47 @@ def ble_import(
     if not captures_dir.is_dir():
         raise typer.BadParameter(f"not a directory: {captures_dir}")
     asyncio.run(_ble_import(captures_dir, None if everything else days))
+
+
+firmware_app = typer.Typer(
+    no_args_is_help=True,
+    help="Inspect firmware image files offline. Never talks to the band.",
+)
+app.add_typer(firmware_app, name="firmware")
+
+
+def _image(path: Path) -> Path:
+    if not path.is_file():
+        raise typer.BadParameter(f"not a file: {path}")
+    return path
+
+
+@firmware_app.command("inspect")
+def firmware_inspect(
+    image: Annotated[Path, typer.Argument(help="Firmware image file.")],
+) -> None:
+    """Hash, container type, version strings and known markers of one image, as JSON."""
+    typer.echo(json.dumps(inspect_image(read_image(_image(image))), indent=2))
+
+
+@firmware_app.command("compare")
+def firmware_compare(
+    left: Annotated[Path, typer.Argument(help="Older image.")],
+    right: Annotated[Path, typer.Argument(help="Newer image.")],
+) -> None:
+    """Strings and version strings found in only one of two images, as JSON."""
+    result = compare_images(read_image(_image(left)), read_image(_image(right)))
+    typer.echo(json.dumps(result, indent=2))
+
+
+@firmware_app.command("stage-plan")
+def firmware_stage_plan(
+    image: Annotated[Path, typer.Argument(help="Firmware image to plan staging for.")],
+    chunk: Annotated[int, typer.Option(help="Bytes per load-data frame (1-255).")] = 128,
+) -> None:
+    """Show the exact frames a staging run would send, as JSON. Builds offline; sends nothing."""
+    plan = plan_stage(_image(image).read_bytes(), chunk_bytes=chunk)
+    typer.echo(json.dumps(summarize_plan(plan), indent=2))
 
 
 def main() -> None:
