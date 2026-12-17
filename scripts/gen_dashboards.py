@@ -46,6 +46,16 @@ def stat(
                 "unit": unit,
                 "decimals": decimals,
                 "noValue": "none",
+                # Missing is not bad: without this, "none" takes the lowest step's color.
+                "mappings": [
+                    {
+                        "type": "special",
+                        "options": {
+                            "match": "null",
+                            "result": {"text": "none", "color": "#8e8e8e"},
+                        },
+                    }
+                ],
                 "thresholds": {
                     "mode": "absolute",
                     "steps": [{"value": value, "color": color} for value, color in steps],
@@ -122,7 +132,8 @@ def state_timeline(title: str, sql: str, colors: dict[str, str]) -> Panel:
     }
 
 
-def annotation(name: str, sql: str, color: str) -> dict[str, Any]:
+def annotation(name: str, sql: str, color: str, panels: list[Panel]) -> dict[str, Any]:
+    """Markers drawn on these panels only (they need their ids, so call `layout` first)."""
     return {
         "name": name,
         "datasource": DS,
@@ -130,6 +141,7 @@ def annotation(name: str, sql: str, color: str) -> dict[str, Any]:
         "iconColor": color,
         "rawQuery": sql,
         "target": target(sql) | {"refId": "Anno"},
+        "filter": {"exclude": False, "ids": [panel["id"] for panel in panels]},
     }
 
 
@@ -187,28 +199,6 @@ LOCAL_DAY = "(minute AT TIME ZONE (SELECT local_timezone FROM app_config))::date
 GAPS = {"insertNulls": 120_000}
 WAKE = "(local_date + 1)::timestamp"
 
-# Per WHOOP cycle, WHOOP's value beside the band's over the same span. Only closed,
-# scored cycles the band recorded for at least 95% of, so partial captures do not
-# masquerade as disagreement.
-CYCLE_BAND = (
-    "SELECT c.start AS time, '{name}' AS metric, {band} AS value "
-    f"FROM cycles c JOIN ble_minutes m ON m.minutes_version = '{MINUTES_VERSION}' "
-    'AND m.minute >= c.start AND m.minute < c."end" '
-    "WHERE c.deleted_at IS NULL AND c.score_state = 'SCORED' AND $__timeFilter(c.start) "
-    'GROUP BY c.id, c.start, c."end" '
-    'HAVING sum(m.seconds_recorded) >= 0.95 * extract(epoch FROM c."end" - c.start)'
-)
-CYCLE_CHECK = (
-    "SELECT c.start AS time, 'WHOOP' AS metric, {whoop} AS value FROM cycles c "
-    "WHERE c.deleted_at IS NULL AND c.score_state = 'SCORED' AND $__timeFilter(c.start) "
-    'AND {whoop} IS NOT NULL AND c."end" IS NOT NULL '
-    "AND (SELECT sum(seconds_recorded) FROM ble_minutes "
-    f"WHERE minutes_version = '{MINUTES_VERSION}' "
-    'AND minute >= c.start AND minute < c."end") '
-    '>= 0.95 * extract(epoch FROM c."end" - c.start) '
-    "UNION ALL " + CYCLE_BAND
-)
-
 
 def values_of(key: str) -> str:
     """A registered metric's rows under the current version (see `registry`)."""
@@ -220,19 +210,19 @@ def last_value(key: str) -> str:
     return f"SELECT value FROM {values_of(key)} ORDER BY day DESC LIMIT 1"
 
 
-def both(key: str) -> str:
-    """The band's value of a registered metric and WHOOP's counterpart for each wake
-    date, as two series (band first)."""
-    whoop = METRICS[key].whoop
-    assert whoop is not None, key
+TODAY = "(now() AT TIME ZONE (SELECT local_timezone FROM app_config))::date"
+
+
+def value_on(key: str, day: str) -> str:
+    """The metric's value on one day, or none: never an older day's shown as current."""
+    return f"SELECT max(value) FROM {values_of(key)} AND day = {day}"
+
+
+def band(key: str) -> str:
+    """A registered metric's value for each day, from the band alone."""
     return (
-        f"SELECT day::timestamp AS time, 'Band ({METRICS_VERSION})' AS metric, value "
-        f"FROM {values_of(key)} AND $__timeFilter(day::timestamp) "
-        "UNION ALL "
-        f"SELECT {WAKE}, 'WHOOP', {whoop} "
-        f"FROM daily_outcomes WHERE outcome_scored AND $__timeFilter({WAKE}) "
-        f"AND {whoop} IS NOT NULL "
-        "ORDER BY 1"
+        f"SELECT day::timestamp AS time, 'Band' AS metric, value "
+        f"FROM {values_of(key)} AND $__timeFilter(day::timestamp) ORDER BY 1"
     )
 
 
@@ -258,227 +248,198 @@ def last_days(panel: Panel, days: int = 2) -> Panel:
     return panel | {"timeFrom": f"{days}d"}
 
 
-def latest(column: str, where: str = "outcome_scored") -> str:
-    return (
-        f"SELECT {column} FROM daily_outcomes WHERE {where} AND {column} IS NOT NULL "
-        "ORDER BY local_date DESC LIMIT 1"
-    )
-
-
-TODAY = "(now() AT TIME ZONE (SELECT local_timezone FROM app_config))::date"
-WORKOUTS = annotation(
-    "WHOOP workouts",
-    'SELECT start AS time, "end" AS timeend, sport_name AS text FROM workouts '
-    "WHERE deleted_at IS NULL AND $__timeFilter(start)",
-    "orange",
-)
 TEXT = [(None, "text")]
 
 
-# The home page. The band is the primary source: its records are ours to keep. WHOOP's
-# archived values appear beside it where they overlap, and WHOOP-only scores have their
-# own section at the bottom, which stopped filling when the membership ended.
-HOME = dashboard(
-    "tether-home",
-    "Health",
-    layout(
-        [
-            (
-                4,
-                [
-                    stat(
-                        "HRV last night (ms)",
-                        last_value("rmssd_sleep_ms"),
-                        unit="ms",
-                        steps=TEXT,
-                    ),
-                    stat(
-                        "Recovery this morning (z vs your 7-night HRV)",
-                        last_value("recovery"),
-                        steps=[(None, "red"), (-1, "orange"), (0, "green")],
-                        decimals=1,
-                    ),
-                    stat(
-                        "Strain, last full day (TRIMP)",
-                        last_value("strain"),
-                        steps=TEXT,
-                    ),
-                    stat(
-                        "Sleep last night (h)",
-                        last_value("asleep_hours"),
-                        unit="h",
-                        steps=TEXT,
-                        decimals=1,
-                    ),
-                    stat(
-                        "Steps today, to the last band sync",
-                        f"SELECT coalesce(sum(steps), 0) FROM {MINUTES} "
-                        f"AND (minute AT TIME ZONE (SELECT local_timezone FROM app_config))::date = {TODAY}",
-                        steps=TEXT,
-                    ),
-                    stat(
-                        "Days since the last band sync",
-                        f"SELECT current_date - max(wake_date) FROM {BAND}",
-                        steps=[(None, "green"), (2, "orange"), (4, "red")],
-                    ),
-                ],
-            ),
-            (
-                4,
-                [
-                    last_days(
-                        state_timeline(
-                            "Last 48 hours: asleep, still, awake, up",
-                            f"SELECT minute AS time, band_state AS state FROM {MINUTES} "
-                            "AND $__timeFilter(minute) ORDER BY 1",
-                            {
-                                "SLEEP": "dark-blue",
-                                "STILL": "light-blue",
-                                "WAKE": "green",
-                                "UP": "orange",
-                            },
-                        )
+# The home page. Every dashboard shows the band alone; the comparison with WHOOP's archive
+# is in docs/whoop-comparison.md.
+HOME_PANELS = layout(
+    [
+        (
+            4,
+            [
+                stat(
+                    "HRV last night (ms)",
+                    value_on("rmssd_sleep_ms", TODAY),
+                    unit="ms",
+                    steps=TEXT,
+                ),
+                stat(
+                    "Recovery this morning (z vs your 7-night HRV)",
+                    value_on("recovery", TODAY),
+                    steps=[(None, "red"), (-1, "orange"), (0, "green")],
+                    decimals=1,
+                ),
+                stat(
+                    "Strain, last full day (TRIMP)",
+                    value_on("strain", f"{TODAY} - 1"),
+                    steps=TEXT,
+                ),
+                stat(
+                    "Sleep last night (h)",
+                    value_on("asleep_hours", TODAY),
+                    unit="h",
+                    steps=TEXT,
+                    decimals=1,
+                ),
+                stat(
+                    "Steps today, to the last band sync",
+                    f"SELECT coalesce(sum(steps), 0) FROM {MINUTES} "
+                    f"AND (minute AT TIME ZONE (SELECT local_timezone FROM app_config))::date = {TODAY}",
+                    steps=TEXT,
+                ),
+                stat(
+                    "Days since the last band sync",
+                    f"SELECT current_date - max(wake_date) FROM {BAND}",
+                    steps=[(None, "green"), (2, "orange"), (4, "red")],
+                ),
+            ],
+        ),
+        (
+            4,
+            [
+                last_days(
+                    state_timeline(
+                        "Last 48 hours: asleep, still, awake, up",
+                        f"SELECT minute AS time, band_state AS state FROM {MINUTES} "
+                        "AND $__timeFilter(minute) ORDER BY 1",
+                        {
+                            "SLEEP": "dark-blue",
+                            "STILL": "light-blue",
+                            "WAKE": "green",
+                            "UP": "orange",
+                        },
                     )
-                ],
-            ),
-            (
-                8,
-                [
-                    last_days(
-                        series(
-                            "Last 48 hours: heart rate per minute (bpm)",
-                            'SELECT minute AS time, hr_mean AS "mean", hr_min AS "min", hr_max AS "max" '
-                            f"FROM {MINUTES} AND $__timeFilter(minute) ORDER BY 1",
-                            **GAPS,
-                        )
+                )
+            ],
+        ),
+        (
+            8,
+            [
+                last_days(
+                    series(
+                        "Last 48 hours: heart rate per minute (bpm)",
+                        'SELECT minute AS time, hr_mean AS "mean", hr_min AS "min", hr_max AS "max" '
+                        f"FROM {MINUTES} AND $__timeFilter(minute) ORDER BY 1",
+                        **GAPS,
                     )
-                ],
-            ),
-            (
-                7,
-                [
-                    last_days(
-                        series(
-                            "Last 48 hours: minutes walking and running, per 15 minutes",
-                            "SELECT date_bin('15 minutes', minute, TIMESTAMPTZ '2000-01-01') AS time, "
-                            "sum(seconds_walk) / 60.0 AS walking, sum(seconds_run) / 60.0 AS running "
-                            f"FROM {MINUTES} AND $__timeFilter(minute) GROUP BY 1 ORDER BY 1",
-                            bars=True,
-                            stacking={"mode": "normal"},
-                        )
-                    ),
-                    last_days(
-                        series(
-                            "Last 48 hours: skin temperature (C)",
-                            f"SELECT minute AS time, skin_temp_c AS skin FROM {MINUTES} "
-                            "AND $__timeFilter(minute) ORDER BY 1",
-                            **GAPS,
-                        )
-                    ),
-                ],
-            ),
-            (
-                8,
-                [
+                )
+            ],
+        ),
+        (
+            7,
+            [
+                last_days(
                     series(
-                        "Recovery (z vs 7-night HRV baseline) beside WHOOP's Recovery (%)",
-                        both("recovery"),
-                    ),
-                    series(
-                        "Strain (TRIMP) beside WHOOP's Strain (0-21)",
-                        both("strain"),
-                    ),
-                ],
-            ),
-            (
-                8,
-                [
-                    series(
-                        "HRV (ms). WHOOP defines it differently: compare trends, not values",
-                        both("rmssd_sleep_ms"),
-                        unit="ms",
-                    ),
-                    series(
-                        "Resting heart rate (bpm); band: median while asleep",
-                        both("resting_hr_median"),
-                    ),
-                ],
-            ),
-            (
-                8,
-                [
-                    series(
-                        "Sleep (hours asleep)",
-                        both("asleep_hours"),
-                        unit="h",
-                    ),
-                    series(
-                        "Respiratory rate (breaths per minute)",
-                        both("respiratory_rate"),
-                    ),
-                ],
-            ),
-            (
-                8,
-                [
-                    series(
-                        "Steps per day",
-                        f"SELECT {LOCAL_DAY} AS time, sum(steps) AS steps "
-                        f"FROM {MINUTES} AND $__timeFilter(minute) GROUP BY 1 ORDER BY 1",
-                        bars=True,
-                    ),
-                    series(
-                        "Active minutes per day (walking or running)",
-                        f"SELECT {LOCAL_DAY} AS time, sum(seconds_walk) / 60.0 AS walking, "
-                        "sum(seconds_run) / 60.0 AS running "
+                        "Last 48 hours: minutes walking and running, per 15 minutes",
+                        "SELECT date_bin('15 minutes', minute, TIMESTAMPTZ '2000-01-01') AS time, "
+                        "sum(seconds_walk) / 60.0 AS walking, sum(seconds_run) / 60.0 AS running "
                         f"FROM {MINUTES} AND $__timeFilter(minute) GROUP BY 1 ORDER BY 1",
                         bars=True,
                         stacking={"mode": "normal"},
-                    ),
-                ],
-            ),
-            (
-                8,
-                [
+                    )
+                ),
+                last_days(
                     series(
-                        "Skin temperature overnight (C)",
-                        both("skin_temp_mean_c"),
-                    ),
-                    series(
-                        "Blood oxygen (%); the band field is disputed between sources",
-                        both("spo2_mean"),
-                    ),
-                ],
-            ),
-            (
-                8,
-                [
-                    series(
-                        "WHOOP recovery (%), until the subscription ends",
-                        f"SELECT {WAKE} AS time, recovery_score AS recovery FROM daily_outcomes "
-                        f"WHERE outcome_scored AND $__timeFilter({WAKE}) ORDER BY 1",
-                        bars=True,
-                        unit="percent",
-                    ),
-                    series(
-                        "WHOOP day strain, until the subscription ends",
-                        "SELECT local_date::timestamp AS time, day_strain AS strain FROM daily_outcomes "
-                        "WHERE day_strain IS NOT NULL AND $__timeFilter(local_date::timestamp) ORDER BY 1",
-                        bars=True,
-                    ),
-                    series(
-                        "WHOOP sleep performance (%), until the subscription ends",
-                        f"SELECT {WAKE} AS time, sleep_performance_percentage AS performance "
-                        f"FROM daily_outcomes WHERE sleep_performance_percentage IS NOT NULL "
-                        f"AND $__timeFilter({WAKE}) ORDER BY 1",
-                        unit="percent",
-                    ),
-                ],
-            ),
-        ]
-    ),
+                        "Last 48 hours: skin temperature (C)",
+                        f"SELECT minute AS time, skin_temp_c AS skin FROM {MINUTES} "
+                        "AND $__timeFilter(minute) ORDER BY 1",
+                        **GAPS,
+                    )
+                ),
+            ],
+        ),
+        (
+            8,
+            [
+                series(
+                    "Recovery (z vs 7-night HRV baseline)",
+                    band("recovery"),
+                ),
+                series(
+                    "Strain (TRIMP)",
+                    band("strain"),
+                ),
+            ],
+        ),
+        (
+            8,
+            [
+                series(
+                    "HRV while asleep (ms)",
+                    band("rmssd_sleep_ms"),
+                    unit="ms",
+                ),
+                series(
+                    "Resting heart rate (bpm); band: median while asleep",
+                    band("resting_hr_median"),
+                ),
+            ],
+        ),
+        (
+            8,
+            [
+                series(
+                    "Sleep (hours asleep)",
+                    band("asleep_hours"),
+                    unit="h",
+                ),
+                series(
+                    "Respiratory rate (breaths per minute)",
+                    band("respiratory_rate"),
+                ),
+            ],
+        ),
+        (
+            8,
+            [
+                series(
+                    "Steps per day",
+                    f"SELECT {LOCAL_DAY} AS time, sum(steps) AS steps "
+                    f"FROM {MINUTES} AND $__timeFilter(minute) GROUP BY 1 ORDER BY 1",
+                    bars=True,
+                ),
+                series(
+                    "Active minutes per day (walking or running)",
+                    f"SELECT {LOCAL_DAY} AS time, sum(seconds_walk) / 60.0 AS walking, "
+                    "sum(seconds_run) / 60.0 AS running "
+                    f"FROM {MINUTES} AND $__timeFilter(minute) GROUP BY 1 ORDER BY 1",
+                    bars=True,
+                    stacking={"mode": "normal"},
+                ),
+            ],
+        ),
+        (
+            8,
+            [
+                series(
+                    "Skin temperature overnight (C)",
+                    band("skin_temp_mean_c"),
+                ),
+                series(
+                    "Blood oxygen (%); the band field is disputed between sources",
+                    band("spo2_mean"),
+                ),
+            ],
+        ),
+    ]
+)
+HOME = dashboard(
+    "tether-home",
+    "Health",
+    HOME_PANELS,
     days=30,
-    annotations=[WORKOUTS],
+    annotations=[
+        # On the 48-hour charts only: over 30 days they are just clutter.
+        annotation(
+            "Detected workouts",
+            "SELECT started_at AS time, ended_at AS timeend, "
+            "minutes || ' min, peak ' || round(hr_peak) || ' bpm' AS text FROM ble_workouts "
+            "WHERE $__timeFilter(started_at)",
+            "orange",
+            [panel for panel in HOME_PANELS if "timeFrom" in panel],
+        )
+    ],
 )
 
 BAND_QUALITY_ROWS: list[tuple[int, list[Panel]]] = [
@@ -559,33 +520,6 @@ BAND_QUALITY_ROWS: list[tuple[int, list[Panel]]] = [
     (
         8,
         [
-            series(
-                "Average heart rate per WHOOP cycle: WHOOP vs band (cycles the band covered 95%+)",
-                CYCLE_CHECK.format(
-                    whoop="c.average_heart_rate",
-                    band="sum(m.hr_mean * m.seconds_with_hr) / nullif(sum(m.seconds_with_hr), 0)",
-                    name="Band",
-                )
-                + " ORDER BY 1",
-                drawStyle="points",
-                pointSize=8,
-            ),
-            series(
-                "Steps per WHOOP cycle: WHOOP vs the band's two counters (95%+ covered)",
-                CYCLE_CHECK.format(
-                    whoop="c.step_count", band="sum(m.steps)", name="Band step_counter"
-                )
-                + " UNION ALL "
-                + CYCLE_BAND.format(band="sum(m.steps_hw)", name="Band hw_step_counter")
-                + " ORDER BY 1",
-                drawStyle="points",
-                pointSize=8,
-            ),
-        ],
-    ),
-    (
-        8,
-        [
             table(
                 "Band nights",
                 night_table(
@@ -617,12 +551,10 @@ DATA_HEALTH = dashboard(
 
 
 def metric_panel(key: str) -> Panel:
-    """One registered metric over time, beside WHOOP's counterpart if it has one."""
+    """One registered metric over time, from the band alone."""
     metric = METRICS[key]
     sql = (
-        both(key)
-        if metric.whoop
-        else f'SELECT day::timestamp AS time, value AS "{metric.label}" '
+        f'SELECT day::timestamp AS time, value AS "{metric.label}" '
         f"FROM {values_of(key)} AND $__timeFilter(day::timestamp) ORDER BY 1"
     )
     panel = series(f"{metric.label} ({metric.unit})", sql)
