@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.1](https://github.com/vmenon04/tether/compare/v0.14.0...v0.14.1) (2026-12-17)
+
+
+### Fixes
+
+* **grafana:** give the dashboards new ids and files, so upgrades replace the old ones ([#79](https://github.com/vmenon04/tether/issues/79)) ([d416d22](https://github.com/vmenon04/tether/commit/d416d2253b7682463ea36c081f8c216f8b2ef6e7))
+
 ## [0.14.0](https://github.com/vmenon04/tether/compare/v0.13.0...v0.14.0) (2026-12-17)
 
 

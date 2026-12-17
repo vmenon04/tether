@@ -1,6 +1,6 @@
 [project]
 name = "tether"
-version = "0.14.0"
+version = "0.14.1"
 description = "Self-hosted WHOOP archive and band metrics"
 license = "MIT"
 license-files = ["LICENSE"]
