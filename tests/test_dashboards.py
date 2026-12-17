@@ -18,6 +18,7 @@ from pydantic import SecretStr
 from sqlalchemy import text
 
 from tests.test_setup_db import PASSWORD, grafana_engine
+from tether.ble.metrics import METRICS_VERSION
 from tether.config import Settings
 from tether.db import SessionFactory
 from tether.setup_db import setup_database
@@ -81,3 +82,34 @@ async def test_query_runs_as_grafana(
 @pytest.mark.parametrize("sql", CASES)
 async def test_no_query_reads_the_whoop_archive(sql: str) -> None:
     assert not re.search(r"\b(cycles|sleeps|recoveries|workouts|daily_outcomes)\b", sql)
+
+
+async def test_workout_markers_are_only_on_the_48_hour_charts() -> None:
+    home = DASHBOARDS["home.json"]
+    (workouts,) = home["annotations"]["list"]
+    marked = [p["title"] for p in home["panels"] if p["id"] in workouts["filter"]["ids"]]
+    assert len(marked) == 4
+    assert all(title.startswith("Last 48 hours") for title in marked)
+    assert workouts["filter"]["exclude"] is False
+
+
+async def test_current_day_tiles_never_show_an_older_day(
+    session_factory: SessionFactory, settings: Settings
+) -> None:
+    await setup_database(session_factory, settings)
+    tiles = ("HRV last night", "Recovery this morning", "Strain, last full day", "Sleep last night")
+    found = [(t, q) for t, q in queries(DASHBOARDS["home.json"]) if t.startswith(tiles)]
+    assert len(found) == len(tiles)
+    async with session_factory() as session, session.begin():
+        # Stands in for the view, with every metric known a week ago and not since.
+        await session.execute(
+            text(
+                "CREATE TEMP TABLE all_metric_values ON COMMIT DROP AS "
+                "SELECT current_date - 7 AS day, m AS metric, :v AS version, 60.0 AS value "
+                "FROM unnest(ARRAY['rmssd_sleep_ms', 'recovery', 'strain', 'asleep_hours']) AS m"
+            ),
+            {"v": METRICS_VERSION},
+        )
+        assert (await session.execute(text("SELECT count(*) FROM all_metric_values"))).scalar() == 4
+        for title, sql in found:
+            assert (await session.execute(text(sql))).scalar() is None, title

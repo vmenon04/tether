@@ -19,6 +19,15 @@
           "format": "table",
           "rawQuery": true,
           "refId": "Anno"
+        },
+        "filter": {
+          "exclude": false,
+          "ids": [
+            7,
+            8,
+            9,
+            10
+          ]
         }
       }
     ]
@@ -53,7 +62,7 @@
             "type": "postgres",
             "uid": "tether-pg"
           },
-          "rawSql": "SELECT value FROM all_metric_values WHERE metric = 'rmssd_sleep_ms' AND version = 'ble-nightly-3' ORDER BY day DESC LIMIT 1",
+          "rawSql": "SELECT max(value) FROM all_metric_values WHERE metric = 'rmssd_sleep_ms' AND version = 'ble-nightly-3' AND day = (now() AT TIME ZONE (SELECT local_timezone FROM app_config))::date",
           "format": "table",
           "rawQuery": true,
           "refId": "A"
@@ -64,6 +73,18 @@
           "unit": "ms",
           "decimals": 0,
           "noValue": "none",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "none",
+                  "color": "#8e8e8e"
+                }
+              }
+            }
+          ],
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -108,7 +129,7 @@
             "type": "postgres",
             "uid": "tether-pg"
           },
-          "rawSql": "SELECT value FROM all_metric_values WHERE metric = 'recovery' AND version = 'ble-nightly-3' ORDER BY day DESC LIMIT 1",
+          "rawSql": "SELECT max(value) FROM all_metric_values WHERE metric = 'recovery' AND version = 'ble-nightly-3' AND day = (now() AT TIME ZONE (SELECT local_timezone FROM app_config))::date",
           "format": "table",
           "rawQuery": true,
           "refId": "A"
@@ -119,6 +140,18 @@
           "unit": "none",
           "decimals": 1,
           "noValue": "none",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "none",
+                  "color": "#8e8e8e"
+                }
+              }
+            }
+          ],
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -171,7 +204,7 @@
             "type": "postgres",
             "uid": "tether-pg"
           },
-          "rawSql": "SELECT value FROM all_metric_values WHERE metric = 'strain' AND version = 'ble-nightly-3' ORDER BY day DESC LIMIT 1",
+          "rawSql": "SELECT max(value) FROM all_metric_values WHERE metric = 'strain' AND version = 'ble-nightly-3' AND day = (now() AT TIME ZONE (SELECT local_timezone FROM app_config))::date - 1",
           "format": "table",
           "rawQuery": true,
           "refId": "A"
@@ -182,6 +215,18 @@
           "unit": "none",
           "decimals": 0,
           "noValue": "none",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "none",
+                  "color": "#8e8e8e"
+                }
+              }
+            }
+          ],
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -226,7 +271,7 @@
             "type": "postgres",
             "uid": "tether-pg"
           },
-          "rawSql": "SELECT value FROM all_metric_values WHERE metric = 'asleep_hours' AND version = 'ble-nightly-3' ORDER BY day DESC LIMIT 1",
+          "rawSql": "SELECT max(value) FROM all_metric_values WHERE metric = 'asleep_hours' AND version = 'ble-nightly-3' AND day = (now() AT TIME ZONE (SELECT local_timezone FROM app_config))::date",
           "format": "table",
           "rawQuery": true,
           "refId": "A"
@@ -237,6 +282,18 @@
           "unit": "h",
           "decimals": 1,
           "noValue": "none",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "none",
+                  "color": "#8e8e8e"
+                }
+              }
+            }
+          ],
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -292,6 +349,18 @@
           "unit": "none",
           "decimals": 0,
           "noValue": "none",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "none",
+                  "color": "#8e8e8e"
+                }
+              }
+            }
+          ],
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -347,6 +416,18 @@
           "unit": "none",
           "decimals": 0,
           "noValue": "none",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "none",
+                  "color": "#8e8e8e"
+                }
+              }
+            }
+          ],
           "thresholds": {
             "mode": "absolute",
             "steps": [

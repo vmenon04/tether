@@ -43,6 +43,18 @@
           "unit": "none",
           "decimals": 0,
           "noValue": "none",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "none",
+                  "color": "#8e8e8e"
+                }
+              }
+            }
+          ],
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -98,6 +110,18 @@
           "unit": "none",
           "decimals": 0,
           "noValue": "none",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "none",
+                  "color": "#8e8e8e"
+                }
+              }
+            }
+          ],
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -153,6 +177,18 @@
           "unit": "none",
           "decimals": 0,
           "noValue": "none",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "none",
+                  "color": "#8e8e8e"
+                }
+              }
+            }
+          ],
           "thresholds": {
             "mode": "absolute",
             "steps": [
