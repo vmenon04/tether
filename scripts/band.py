@@ -81,11 +81,15 @@ from tether.ble.capture import (
     summarize,
 )
 from tether.ble.commands import (
+    FIRMWARE_LOAD_DATA,
+    FIRMWARE_START_LOAD,
+    FIRMWARE_VERIFY,
     GET_DEVICE_CONFIG_VALUE,
     META_HISTORY_COMPLETE,
     META_HISTORY_END,
     META_NAMES,
     RESULT_PENDING,
+    RESULT_SUCCESS,
     SET_CLOCK,
     Command,
     CommandNotAllowedError,
@@ -94,6 +98,9 @@ from tether.ble.commands import (
     Hello,
     build_allowed,
     build_config_read,
+    build_firmware_load_data,
+    build_firmware_start_load,
+    build_firmware_verify,
     build_history_ack,
     build_set_clock,
     build_trim_restore,
@@ -107,6 +114,7 @@ from tether.ble.commands import (
 from tether.ble.config_read import parse as parse_config_read
 from tether.ble.diagnostics import DIAGNOSTICS_FILE, OutputLog, diagnose
 from tether.ble.diagnostics import render as render_diagnosis
+from tether.ble.firmware_stage import plan_stage
 from tether.ble.framing import Reassembler
 
 SERVICE = "fd4b0001-cce1-4033-93ce-002d5875f58a"
@@ -341,6 +349,27 @@ class Session:
         await self.reply(GET_DEVICE_CONFIG_VALUE, seen, wait_seconds=10)
         await asyncio.sleep(2)
         return [r for r in self.responses[seen:] if r.command == GET_DEVICE_CONFIG_VALUE]
+
+    async def firmware_start_load(self) -> CommandResponse | None:
+        """Begin staging a firmware image (142). DESTRUCTIVE; installs nothing."""
+        seen = len(self.responses)
+        self.sequence = (self.sequence + 1) & 0xFF
+        await self.write(build_firmware_start_load(self.sequence))
+        return await self.reply(FIRMWARE_START_LOAD, seen)
+
+    async def firmware_load_data(self, offset: int, data: bytes) -> CommandResponse | None:
+        """Stage one chunk at `offset` (143). DESTRUCTIVE; installs nothing."""
+        seen = len(self.responses)
+        self.sequence = (self.sequence + 1) & 0xFF
+        await self.write(build_firmware_load_data(offset, data, self.sequence))
+        return await self.reply(FIRMWARE_LOAD_DATA, seen, wait_seconds=5)
+
+    async def firmware_verify(self) -> CommandResponse | None:
+        """Ask the band to verify the staged image (83). Checks only; writes nothing."""
+        seen = len(self.responses)
+        self.sequence = (self.sequence + 1) & 0xFF
+        await self.write(build_firmware_verify(self.sequence))
+        return await self.reply(FIRMWARE_VERIFY, seen, wait_seconds=30)
 
     async def data_range(self, label: str) -> DataRange | None:
         response = await self.ask(Command.GET_DATA_RANGE, min_body=65)
@@ -939,6 +968,102 @@ async def stage_drain(args: argparse.Namespace) -> int:
     return finish(directory, drain_info)
 
 
+FIRMWARE_MIN_BATTERY = 50.0
+
+FIRMWARE_STAGE_WARNING = """\
+This writes a firmware image into the band's flash as a STAGED image. Writing it
+(commands 142 and 143) is destructive and has no documented bound on what it overwrites:
+it may destroy unsynced history the band still holds. It then asks the band to verify
+the staged image (command 83).
+It does NOT install anything: the commit (command 144) is never sent, so the firmware
+does not change and withheld history is not restored. The only result is the band's
+verify verdict. It cannot be retried mid-transfer; a dropped link means starting over.
+Type 'stage' to go ahead: """
+
+
+async def stage_firmware_stage(args: argparse.Namespace) -> int:
+    image_path = Path(args.image)
+    try:
+        image = await asyncio.to_thread(image_path.read_bytes)
+    except OSError as exc:
+        say(f"Cannot read image {image_path}: {exc}")
+        return 2
+    try:
+        plan = plan_stage(image, chunk_bytes=args.chunk)
+    except ValueError as exc:
+        say(f"Cannot plan staging: {exc}")
+        return 2
+    say(f"Image {image_path.name}: {plan.image_bytes} bytes, sha256 {plan.image_sha256}")
+    say(
+        f"{plan.total_frames} frames: 1 start-load, {len(plan.load_data)} load-data, 1 verify. "
+        "The commit (144) is never sent."
+    )
+    answer = await asyncio.to_thread(input, FIRMWARE_STAGE_WARNING)
+    if answer.strip().lower() != "stage":
+        say("Not staging.")
+        return 0
+
+    opened = await open_session(args, "firmware-stage")
+    if opened is None:
+        return 3
+    client, session, directory = opened
+    info: dict[str, Any] = {
+        "image": image_path.name,
+        "image_sha256": plan.image_sha256,
+        "image_bytes": plan.image_bytes,
+        "chunk_bytes": plan.chunk_bytes,
+        "committed": False,
+    }
+    staged = 0
+    try:
+        hello = await session.hello()
+        if hello is None:
+            say("No hello reply; not staging.")
+            return 4
+        if hello.battery_percent < FIRMWARE_MIN_BATTERY:
+            say(f"Battery {hello.battery_percent:.0f}% is below {FIRMWARE_MIN_BATTERY:.0f}%.")
+            say("A flash that runs out of battery can brick the band; not staging.")
+            return 4
+        before = await session.data_range("before")
+        if before is not None and before.pages_behind:
+            say(f"WARNING: {before.pages_behind} pages are not yet synced; staging may lose them.")
+
+        say("Sending start-load (142) ...")
+        start = await session.firmware_start_load()
+        if start is None or start.result != RESULT_SUCCESS:
+            name = start.result_name if start else "no reply"
+            say(f"start-load: {name}. Aborting; nothing was staged.")
+            info["result"] = "start-load failed"
+            return 5
+
+        started = time.monotonic()
+        for offset in range(0, len(image), plan.chunk_bytes):
+            chunk = image[offset : offset + plan.chunk_bytes]
+            reply = await session.firmware_load_data(offset, chunk)
+            if reply is None or reply.result != RESULT_SUCCESS:
+                say(
+                    f"load-data at offset {offset}: {reply.result_name if reply else 'no reply'}. "
+                    f"Aborting after {staged} chunks. No commit was sent."
+                )
+                info.update(result="load-data failed", staged_chunks=staged, failed_offset=offset)
+                return 5
+            staged += 1
+            if staged % 500 == 0:
+                say(f"  {staged}/{len(plan.load_data)} chunks, {time.monotonic() - started:.0f} s")
+
+        say(f"All {staged} chunks staged in {time.monotonic() - started:.0f} s. Verifying (83) ...")
+        verify = await session.firmware_verify()
+        verdict = verify.result_name if verify else "no reply"
+        say(f"VERIFY: {verdict}.")
+        say("Nothing was installed: the commit (144) was never sent, so the firmware is unchanged.")
+        info.update(result="verified", staged_chunks=staged, verify=verdict)
+    finally:
+        if client.is_connected:
+            await client.disconnect()
+        session.writer.close()
+    return finish(directory, extra=info)
+
+
 def finish(
     directory: Path, drain: dict[str, Any] | None = None, extra: dict[str, Any] | None = None
 ) -> int:
@@ -1089,7 +1214,14 @@ def main() -> int:
     )
     restore = add("restore", "put the sync position back for an earlier drain")
     restore.add_argument("directory", help="the drain's capture directory")
-    for stage in (status, clock, config, peek, drain, restore):
+    firmware = add(
+        "firmware-stage", "stage a firmware image and ask the band to verify it; never installs"
+    )
+    firmware.add_argument("--image", required=True, help="the firmware image to stage")
+    firmware.add_argument(
+        "--chunk", type=int, default=128, help="bytes per load-data frame (1-255)"
+    )
+    for stage in (status, clock, config, peek, drain, restore, firmware):
         stage.add_argument("--pair-timeout", type=float, default=90.0)
         stage.add_argument("--attempts", type=int, default=3)
         stage.add_argument("--no-prompt", action="store_true", help="do not wait for Enter")
@@ -1120,6 +1252,7 @@ def main() -> int:
         "peek": stage_peek,
         "drain": stage_drain,
         "restore": stage_restore,
+        "firmware-stage": stage_firmware_stage,
     }
     try:
         import bleak  # noqa: F401
