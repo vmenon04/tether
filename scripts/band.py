@@ -53,7 +53,7 @@ Offline, reading saved captures only (no Bluetooth):
                    certificate counter runs out, whether trim has moved, and when the
                    write head would reach trim at the current rate.
 
-Only the commands in tether.ble.commands.ALLOWED can be sent, plus the history
+Only the commands in tether.band.commands.ALLOWED can be sent, plus the history
 acknowledgement, which can only echo the token the band itself just sent, and the
 clock setting, which can only copy this Mac's current time.
 """
@@ -71,31 +71,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from tether.ble.capture import (
-    HEART_RATE_MEASUREMENT,
-    MEMFAULT_CHARACTERISTIC,
-    NOTIFICATIONS_FILE,
-    CaptureWriter,
-    parse_heart_rate_measurement,
-    render,
-    summarize,
-)
-from tether.ble.commands import (
+from tether.band.commands import (
     FIRMWARE_COMMIT,
     FIRMWARE_LOAD_DATA,
     FIRMWARE_START_LOAD,
     FIRMWARE_VERIFY,
-    GET_DEVICE_CONFIG_VALUE,
-    META_HISTORY_COMPLETE,
-    META_HISTORY_END,
-    META_NAMES,
-    RESULT_PENDING,
     SET_CLOCK,
-    Command,
     CommandNotAllowedError,
-    CommandResponse,
-    DataRange,
-    Hello,
     build_allowed,
     build_config_read,
     build_firmware_commit,
@@ -106,11 +88,14 @@ from tether.ble.commands import (
     build_set_clock,
     build_trim_restore,
     build_trim_rewind,
-    metadata_type,
-    parse_data_range,
-    parse_hello,
-    parse_response,
     rewind_page,
+)
+from tether.ble.capture import (
+    NOTIFICATIONS_FILE,
+    CaptureWriter,
+    parse_heart_rate_measurement,
+    render,
+    summarize,
 )
 from tether.ble.config_read import parse as parse_config_read
 from tether.ble.diagnostics import DIAGNOSTICS_FILE, OutputLog, diagnose
@@ -128,24 +113,29 @@ from tether.ble.firmware_stage import (
     run_staging,
 )
 from tether.ble.framing import Reassembler
-
-SERVICE = "fd4b0001-cce1-4033-93ce-002d5875f58a"
-COMMAND_CHARACTERISTIC = "fd4b0002-cce1-4033-93ce-002d5875f58a"
-NOTIFY_CHARACTERISTICS = (
-    "fd4b0003-cce1-4033-93ce-002d5875f58a",  # command responses
-    "fd4b0004-cce1-4033-93ce-002d5875f58a",  # events
-    "fd4b0005-cce1-4033-93ce-002d5875f58a",  # data
+from tether.protocol.gatt import (
+    COMMAND_CHARACTERISTIC,
+    DEVICE_INFORMATION,
+    HEART_RATE_MEASUREMENT,
+    MEMFAULT_CHARACTERISTIC,
+    NOTIFY_CHARACTERISTICS,
+    SERVICE,
 )
-# Device Information Service strings worth knowing. The serial number is read but only
-# its prefix is printed.
-DEVICE_INFORMATION = {
-    "manufacturer": "00002a29-0000-1000-8000-00805f9b34fb",
-    "model": "00002a24-0000-1000-8000-00805f9b34fb",
-    "serial": "00002a25-0000-1000-8000-00805f9b34fb",
-    "hardware": "00002a27-0000-1000-8000-00805f9b34fb",
-    "firmware": "00002a26-0000-1000-8000-00805f9b34fb",
-    "software": "00002a28-0000-1000-8000-00805f9b34fb",
-}
+from tether.protocol.packets import (
+    GET_DEVICE_CONFIG_VALUE,
+    META_HISTORY_COMPLETE,
+    META_HISTORY_END,
+    META_NAMES,
+    RESULT_PENDING,
+    Command,
+    CommandResponse,
+    DataRange,
+    Hello,
+    metadata_type,
+    parse_data_range,
+    parse_hello,
+    parse_response,
+)
 
 NOT_FOUND = """\
 No WHOOP band found. It only advertises when no other device is connected to it.

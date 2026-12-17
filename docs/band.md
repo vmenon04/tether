@@ -6,7 +6,7 @@ It works with a **WHOOP 5.0** band, from a Mac. The protocol was reverse-enginee
 
 ## Safety
 
-The band only receives a short, fixed list of read and transfer commands (`src/tether/ble/commands.py`), plus one write: setting its clock to the Mac's current time. Firmware, configuration, alarms and anything undocumented are refused in code, and a test checks that.
+The band only receives a short, fixed list of read and transfer commands (`src/tether/band/commands.py`), plus one write: setting its clock to the Mac's current time. Firmware, configuration, alarms and anything undocumented are refused in code, and a test checks that.
 
 ## How syncing works, and why it matters
 

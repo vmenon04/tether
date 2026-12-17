@@ -10,7 +10,7 @@ Labels: **observed** means seen on this band (WHOOP 5.0, hardware WG50_r45, firm
 
 ## How a history transfer works
 
-The commands this project sends, all on the allowlist in `src/tether/ble/commands.py`:
+The commands this project sends, all on the allowlist in `src/tether/band/commands.py`:
 
 1. `GET_HELLO` (145) and `GET_DATA_RANGE` (34) read the band's state and its storage ring: read, write and trim pages, and a record estimate.
 2. `SEND_HISTORICAL_DATA` (22) asks for history. The band replies SUCCESS.

@@ -2,7 +2,7 @@
 
 This module only READS replies already in a capture; it builds nothing. Neither
 command is in ALLOWED. The one 121 request this project may send is built by
-`commands.build_config_read`, for the keys the owner approved (2026-12-15).
+`band.commands.build_config_read`, for the keys the owner approved (2026-12-15).
 
 Layout, as ryanbr/noop documents it (`PROTOCOL_CONFIGURATION.md`), version-bounded to
 firmware **50.42.1.0**. Nothing here is confirmed on 50.44.1.0.
@@ -35,10 +35,15 @@ from enum import Enum
 from pathlib import Path
 
 from tether.ble.capture import read_capture
-from tether.ble.commands import RESULT_PENDING, RESULT_SUCCESS, CommandResponse, parse_response
 from tether.ble.framing import Reassembler
+from tether.protocol.packets import (
+    GET_DEVICE_CONFIG_VALUE,
+    RESULT_PENDING,
+    RESULT_SUCCESS,
+    CommandResponse,
+    parse_response,
+)
 
-GET_DEVICE_CONFIG_VALUE = 121
 GET_FF_VALUE = 128
 CONFIG_READS = {GET_DEVICE_CONFIG_VALUE: "device_config", GET_FF_VALUE: "feature_flag"}
 BODY_LENGTH = 65

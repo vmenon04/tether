@@ -16,9 +16,9 @@ from pathlib import Path
 from typing import Any
 
 from tether.ble.capture import read_capture
-from tether.ble.commands import PACKET_EVENT, PACKET_HISTORICAL_DATA
 from tether.ble.framing import Reassembler
 from tether.ble.vendor.whoop5 import FrameError, decode_frame
+from tether.protocol.packets import PACKET_EVENT, PACKET_HISTORICAL_DATA
 
 # Upstream commit of the vendored decoder. Change it whenever the vendored files change.
 DECODER_VERSION = "whoop5@4361d069"

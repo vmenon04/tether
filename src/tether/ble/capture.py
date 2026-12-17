@@ -28,19 +28,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO, Any
 
-from tether.ble.commands import (
+from tether.ble.framing import Reassembler
+from tether.protocol.gatt import HEART_RATE_MEASUREMENT, MEMFAULT_CHARACTERISTIC
+from tether.protocol.packets import (
     META_NAMES,
     PACKET_NAMES,
     metadata_type,
     parse_record_header,
 )
-from tether.ble.framing import Reassembler
 
-HEART_RATE_MEASUREMENT = "00002a37-0000-1000-8000-00805f9b34fb"
 NOTIFICATIONS_FILE = "notifications.jsonl"
 MEMFAULT_FILE = "memfault.jsonl"
-# Memfault diagnostics: not WHOOP framing, format not documented. Recorded raw only.
-MEMFAULT_CHARACTERISTIC = "fd4b0007-cce1-4033-93ce-002d5875f58a"
 
 # A record timestamp outside this range is a parsing mistake, not a time.
 _PLAUSIBLE_UNIX = (1_600_000_000, 2_200_000_000)

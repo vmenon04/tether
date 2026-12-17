@@ -7,7 +7,7 @@
 ## Changes from upstream
 
 Two functions that build frames to send to a band were removed, because this project
-allows commands to be built only by `tether.ble.commands`:
+allows commands to be built only by `tether.band.commands`:
 
 - `framing.build_command`
 - `decode.history_ack`

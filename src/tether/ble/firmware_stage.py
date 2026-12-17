@@ -7,7 +7,7 @@ live send lives in `scripts/band.py` behind a typed confirmation.
 The sequence is start-load (142), then the image in `FIRMWARE_CHUNK_BYTES` chunks as
 load-data (143), then verify (83). It never includes the commit (144): staging writes the
 image into the band's flash but installs nothing, so this changes no firmware and cannot
-restore withheld history on its own. See the section note in `commands.py`.
+restore withheld history on its own. See the section note in `band/commands.py`.
 """
 
 from __future__ import annotations
@@ -17,13 +17,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
-from tether.ble.commands import (
+from tether.band.commands import (
     FIRMWARE_CHUNK_BYTES,
-    RESULT_SUCCESS,
     build_firmware_load_data,
     build_firmware_start_load,
     build_firmware_verify,
 )
+from tether.protocol.packets import RESULT_SUCCESS
 
 # A flash that runs out of battery part-way is the one failure the owner cannot recover
 # from, so staging is refused below this (the threshold OpenStrap's own flow uses).

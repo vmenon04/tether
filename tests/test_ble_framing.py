@@ -9,21 +9,12 @@ from pathlib import Path
 
 import pytest
 
-from tether.ble import commands
-from tether.ble.capture import (
-    HEART_RATE_MEASUREMENT,
-    CaptureWriter,
-    parse_heart_rate_measurement,
-    render,
-    summarize,
-)
-from tether.ble.commands import (
+from tether.band import commands
+from tether.band.commands import (
     ALLOWED,
     NEVER,
     OPT_IN_LATER,
-    Command,
     CommandNotAllowedError,
-    DataRange,
     build_allowed,
     build_firmware_load_data,
     build_firmware_start_load,
@@ -32,12 +23,13 @@ from tether.ble.commands import (
     build_set_clock,
     build_trim_restore,
     build_trim_rewind,
-    metadata_type,
-    parse_data_range,
-    parse_hello,
-    parse_record_header,
-    parse_response,
     rewind_page,
+)
+from tether.ble.capture import (
+    CaptureWriter,
+    parse_heart_rate_measurement,
+    render,
+    summarize,
 )
 from tether.ble.framing import (
     FrameError,
@@ -46,10 +38,19 @@ from tether.ble.framing import (
     check_frame,
     crc16_modbus,
 )
+from tether.protocol.gatt import DATA_CHARACTERISTIC, HEART_RATE_MEASUREMENT
+from tether.protocol.packets import (
+    Command,
+    DataRange,
+    metadata_type,
+    parse_data_range,
+    parse_hello,
+    parse_record_header,
+    parse_response,
+)
 
 # Published by LeonardSEO/wearable5.0 and ryanbr/noop as the fixed first write of a session.
 CLIENT_HELLO = bytes.fromhex("aa0108000001e67123019101363e5c8d")
-DATA_CHARACTERISTIC = "fd4b0005-cce1-4033-93ce-002d5875f58a"
 
 
 def record_frame(layout: int, index: int, unix_s: int, payload: int = 100) -> bytes:
@@ -168,7 +169,7 @@ def test_the_clock_is_set_to_this_computers_time_and_nothing_else(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Command 10 exists only as build_set_clock, which copies the current time."""
-    monkeypatch.setattr("tether.ble.commands.time.time", lambda: 1_797_262_200.7)
+    monkeypatch.setattr("tether.band.commands.time.time", lambda: 1_797_262_200.7)
     frame = build_set_clock(sequence=2)
     check_frame(frame)
     assert frame.hex() == "aa0110000001e0d123020a780b206b0000000000f15dabe0"
@@ -183,7 +184,7 @@ def test_the_clock_is_set_to_this_computers_time_and_nothing_else(
 def test_the_clock_is_not_copied_from_a_computer_whose_own_clock_is_wrong(
     monkeypatch: pytest.MonkeyPatch, bad_clock: float
 ) -> None:
-    monkeypatch.setattr("tether.ble.commands.time.time", lambda: bad_clock)
+    monkeypatch.setattr("tether.band.commands.time.time", lambda: bad_clock)
     with pytest.raises(CommandNotAllowedError):
         build_set_clock(sequence=2)
 

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from tether.ble.capture import MEMFAULT_CHARACTERISTIC, CaptureWriter
+from tether.ble.capture import CaptureWriter
 from tether.ble.memfault import (
     Notification,
     candidate_unix,
@@ -20,6 +20,7 @@ from tether.ble.memfault import (
     reboot_reason,
     summarize,
 )
+from tether.protocol.gatt import MEMFAULT_CHARACTERISTIC
 
 DATA = "fd4b0005-cce1-4033-93ce-002d5875f58a"
 

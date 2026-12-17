@@ -34,7 +34,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from tether.ble.capture import MEMFAULT_CHARACTERISTIC, read_capture
+from tether.ble.capture import read_capture
+from tether.protocol.gatt import MEMFAULT_CHARACTERISTIC
 
 # --- the Memfault SDK's constants -------------------------------------------------------------
 

@@ -7,18 +7,16 @@ from pathlib import Path
 
 import pytest
 
-from tether.ble import config_read
-from tether.ble.capture import NOTIFICATIONS_FILE
-from tether.ble.commands import (
+from tether.band.commands import (
     ALLOWED,
     CONFIG_READ_KEYS,
     CommandNotAllowedError,
     build_allowed,
     build_config_read,
-    parse_response,
 )
+from tether.ble import config_read
+from tether.ble.capture import NOTIFICATIONS_FILE
 from tether.ble.config_read import (
-    GET_DEVICE_CONFIG_VALUE,
     GET_FF_VALUE,
     ConfigRead,
     Status,
@@ -27,6 +25,7 @@ from tether.ble.config_read import (
 )
 from tether.ble.framing import check_frame
 from tether.ble.vendor.whoop5 import synth
+from tether.protocol.packets import GET_DEVICE_CONFIG_VALUE, parse_response
 
 REPLIES = "fd4b0003-cce1-4033-93ce-002d5875f58a"
 KEY = "hello_lock_timeout_100ms"

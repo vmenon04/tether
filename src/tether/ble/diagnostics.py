@@ -31,8 +31,17 @@ from pathlib import Path
 from typing import IO, Any, TextIO, cast
 
 from tether.ble import config_read, memfault
-from tether.ble.capture import HEART_RATE_MEASUREMENT, MEMFAULT_CHARACTERISTIC, read_capture
-from tether.ble.commands import (
+from tether.ble.capture import read_capture
+from tether.ble.decode import band_event, decode
+from tether.ble.framing import Reassembler
+from tether.ble.vendor.whoop5 import schema
+from tether.protocol.gatt import (
+    DATA_CHARACTERISTIC,
+    EVENTS_CHARACTERISTIC,
+    HEART_RATE_MEASUREMENT,
+    MEMFAULT_CHARACTERISTIC,
+)
+from tether.protocol.packets import (
     HISTORICAL_DATA_RESULT,
     META_HISTORY_COMPLETE,
     META_HISTORY_START,
@@ -50,17 +59,9 @@ from tether.ble.commands import (
     parse_data_range,
     parse_response,
 )
-from tether.ble.decode import band_event, decode
-from tether.ble.framing import Reassembler
-from tether.ble.vendor.whoop5 import schema
 
 DIAGNOSTICS_FILE = "diagnostics.json"
 OUTPUT_FILE = "output.log"
-
-# Live events. The same events also arrive inside history, on the data channel.
-EVENTS_CHARACTERISTIC = "fd4b0004-cce1-4033-93ce-002d5875f58a"
-# History: records, events, console logs and the HISTORY_* states.
-DATA_CHARACTERISTIC = "fd4b0005-cce1-4033-93ce-002d5875f58a"
 
 
 class Outcome(Enum):
