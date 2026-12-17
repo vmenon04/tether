@@ -9,7 +9,6 @@ from __future__ import annotations
 import importlib.util
 import re
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -19,7 +18,6 @@ from pydantic import SecretStr
 from sqlalchemy import text
 
 from tests.test_setup_db import PASSWORD, grafana_engine
-from tether.ble.minutes import MINUTES_VERSION
 from tether.config import Settings
 from tether.db import SessionFactory
 from tether.setup_db import setup_database
@@ -80,51 +78,6 @@ async def test_query_runs_as_grafana(
         await engine.dispose()
 
 
-def panel_sql(board: str, title_start: str) -> str:
-    for title, sql in queries(DASHBOARDS[board]):
-        if title.startswith(title_start):
-            return neutral(sql)
-    raise KeyError(title_start)
-
-
-async def test_cycle_comparison_pairs_only_cycles_the_band_covered(
-    session_factory: SessionFactory,
-) -> None:
-    async with session_factory() as session, session.begin():
-        for cycle_id, start in (
-            (1, datetime(2026, 6, 10, 12, tzinfo=UTC)),
-            (2, datetime(2026, 6, 10, 14, tzinfo=UTC)),
-        ):
-            await session.execute(
-                text(
-                    'INSERT INTO cycles (id, user_id, created_at, updated_at, start, "end", '
-                    "timezone_offset, score_state, average_heart_rate, step_count, raw) "
-                    "VALUES (:id, 1, now(), now(), :start, :end, "
-                    "'+00:00', 'SCORED', 60, 500, '{}')"
-                ),
-                {"id": cycle_id, "start": start, "end": start + timedelta(hours=1)},
-            )
-        # Cycle 1 fully recorded by the band; cycle 2 only for its first ten minutes.
-        await session.execute(
-            text(
-                "INSERT INTO ble_minutes (minute, minutes_version, decoder_version, "
-                "seconds_recorded, seconds_with_hr, hr_mean, rr_intervals, seconds_asleep, "
-                "seconds_still, seconds_walk, seconds_run, steps, steps_hw) "
-                "SELECT m, :version, 'd', 60, 60, 62, 0, 0, 60, 0, 0, 8, 9 FROM "
-                "generate_series(TIMESTAMPTZ '2026-06-10 12:00+00', "
-                "TIMESTAMPTZ '2026-06-10 14:09+00', interval '1 minute') AS m "
-                "WHERE m < '2026-06-10 13:00+00' OR m >= '2026-06-10 14:00+00'"
-            ),
-            {"version": MINUTES_VERSION},
-        )
-    async with session_factory() as session:
-        heart_sql = panel_sql("data-health.json", "Average heart rate per WHOOP cycle")
-        steps_sql = panel_sql("data-health.json", "Steps per WHOOP cycle")
-        heart = (await session.execute(text(heart_sql))).all()
-        steps = (await session.execute(text(steps_sql))).all()
-    assert sorted((metric, value) for _, metric, value in heart) == [("Band", 62.0), ("WHOOP", 60)]
-    assert sorted((metric, value) for _, metric, value in steps) == [
-        ("Band hw_step_counter", 540),
-        ("Band step_counter", 480),
-        ("WHOOP", 500),
-    ]
+@pytest.mark.parametrize("sql", CASES)
+async def test_no_query_reads_the_whoop_archive(sql: str) -> None:
+    assert not re.search(r"\b(cycles|sleeps|recoveries|workouts|daily_outcomes)\b", sql)
