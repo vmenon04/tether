@@ -187,28 +187,6 @@ LOCAL_DAY = "(minute AT TIME ZONE (SELECT local_timezone FROM app_config))::date
 GAPS = {"insertNulls": 120_000}
 WAKE = "(local_date + 1)::timestamp"
 
-# Per WHOOP cycle, WHOOP's value beside the band's over the same span. Only closed,
-# scored cycles the band recorded for at least 95% of, so partial captures do not
-# masquerade as disagreement.
-CYCLE_BAND = (
-    "SELECT c.start AS time, '{name}' AS metric, {band} AS value "
-    f"FROM cycles c JOIN ble_minutes m ON m.minutes_version = '{MINUTES_VERSION}' "
-    'AND m.minute >= c.start AND m.minute < c."end" '
-    "WHERE c.deleted_at IS NULL AND c.score_state = 'SCORED' AND $__timeFilter(c.start) "
-    'GROUP BY c.id, c.start, c."end" '
-    'HAVING sum(m.seconds_recorded) >= 0.95 * extract(epoch FROM c."end" - c.start)'
-)
-CYCLE_CHECK = (
-    "SELECT c.start AS time, 'WHOOP' AS metric, {whoop} AS value FROM cycles c "
-    "WHERE c.deleted_at IS NULL AND c.score_state = 'SCORED' AND $__timeFilter(c.start) "
-    'AND {whoop} IS NOT NULL AND c."end" IS NOT NULL '
-    "AND (SELECT sum(seconds_recorded) FROM ble_minutes "
-    f"WHERE minutes_version = '{MINUTES_VERSION}' "
-    'AND minute >= c.start AND minute < c."end") '
-    '>= 0.95 * extract(epoch FROM c."end" - c.start) '
-    "UNION ALL " + CYCLE_BAND
-)
-
 
 def values_of(key: str) -> str:
     """A registered metric's rows under the current version (see `registry`)."""
@@ -218,22 +196,6 @@ def values_of(key: str) -> str:
 
 def last_value(key: str) -> str:
     return f"SELECT value FROM {values_of(key)} ORDER BY day DESC LIMIT 1"
-
-
-def both(key: str) -> str:
-    """The band's value of a registered metric and WHOOP's counterpart for each wake
-    date, as two series (band first)."""
-    whoop = METRICS[key].whoop
-    assert whoop is not None, key
-    return (
-        f"SELECT day::timestamp AS time, 'Band ({METRICS_VERSION})' AS metric, value "
-        f"FROM {values_of(key)} AND $__timeFilter(day::timestamp) "
-        "UNION ALL "
-        f"SELECT {WAKE}, 'WHOOP', {whoop} "
-        f"FROM daily_outcomes WHERE outcome_scored AND $__timeFilter({WAKE}) "
-        f"AND {whoop} IS NOT NULL "
-        "ORDER BY 1"
-    )
 
 
 def band(key: str) -> str:
@@ -277,8 +239,8 @@ WORKOUTS = annotation(
 TEXT = [(None, "text")]
 
 
-# The home page: the band alone. The comparison with WHOOP's archive is on the All metrics
-# dashboard and in docs/whoop-comparison.md.
+# The home page. Every dashboard shows the band alone; the comparison with WHOOP's archive
+# is in docs/whoop-comparison.md.
 HOME = dashboard(
     "tether-home",
     "Health",
@@ -535,33 +497,6 @@ BAND_QUALITY_ROWS: list[tuple[int, list[Panel]]] = [
     (
         8,
         [
-            series(
-                "Average heart rate per WHOOP cycle: WHOOP vs band (cycles the band covered 95%+)",
-                CYCLE_CHECK.format(
-                    whoop="c.average_heart_rate",
-                    band="sum(m.hr_mean * m.seconds_with_hr) / nullif(sum(m.seconds_with_hr), 0)",
-                    name="Band",
-                )
-                + " ORDER BY 1",
-                drawStyle="points",
-                pointSize=8,
-            ),
-            series(
-                "Steps per WHOOP cycle: WHOOP vs the band's two counters (95%+ covered)",
-                CYCLE_CHECK.format(
-                    whoop="c.step_count", band="sum(m.steps)", name="Band step_counter"
-                )
-                + " UNION ALL "
-                + CYCLE_BAND.format(band="sum(m.steps_hw)", name="Band hw_step_counter")
-                + " ORDER BY 1",
-                drawStyle="points",
-                pointSize=8,
-            ),
-        ],
-    ),
-    (
-        8,
-        [
             table(
                 "Band nights",
                 night_table(
@@ -593,12 +528,10 @@ DATA_HEALTH = dashboard(
 
 
 def metric_panel(key: str) -> Panel:
-    """One registered metric over time, beside WHOOP's counterpart if it has one."""
+    """One registered metric over time, from the band alone."""
     metric = METRICS[key]
     sql = (
-        both(key)
-        if metric.whoop
-        else f'SELECT day::timestamp AS time, value AS "{metric.label}" '
+        f'SELECT day::timestamp AS time, value AS "{metric.label}" '
         f"FROM {values_of(key)} AND $__timeFilter(day::timestamp) ORDER BY 1"
     )
     panel = series(f"{metric.label} ({metric.unit})", sql)

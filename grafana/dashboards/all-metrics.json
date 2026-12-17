@@ -197,7 +197,7 @@
             "type": "postgres",
             "uid": "tether-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'recovery' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', recovery_score FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND recovery_score IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, value AS \"Recovery\" FROM all_metric_values WHERE metric = 'recovery' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -244,7 +244,7 @@
             "type": "postgres",
             "uid": "tether-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'strain' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', (SELECT d.day_strain FROM daily_outcomes d WHERE d.local_date = daily_outcomes.local_date + 1) FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND (SELECT d.day_strain FROM daily_outcomes d WHERE d.local_date = daily_outcomes.local_date + 1) IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, value AS \"Strain\" FROM all_metric_values WHERE metric = 'strain' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -291,7 +291,7 @@
             "type": "postgres",
             "uid": "tether-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'asleep_hours' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', asleep_minutes / 60.0 FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND asleep_minutes / 60.0 IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, value AS \"Sleep\" FROM all_metric_values WHERE metric = 'asleep_hours' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -338,7 +338,7 @@
             "type": "postgres",
             "uid": "tether-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'rmssd_sleep_ms' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', hrv_rmssd_milli FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND hrv_rmssd_milli IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, value AS \"HRV\" FROM all_metric_values WHERE metric = 'rmssd_sleep_ms' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -432,7 +432,7 @@
             "type": "postgres",
             "uid": "tether-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'sleep_efficiency' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', sleep_efficiency_percentage FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND sleep_efficiency_percentage IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, value AS \"Sleep efficiency\" FROM all_metric_values WHERE metric = 'sleep_efficiency' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -667,7 +667,7 @@
             "type": "postgres",
             "uid": "tether-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'resting_hr_median' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', resting_heart_rate FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND resting_heart_rate IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, value AS \"Resting heart rate\" FROM all_metric_values WHERE metric = 'resting_hr_median' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -714,7 +714,7 @@
             "type": "postgres",
             "uid": "tether-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'respiratory_rate' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', respiratory_rate FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND respiratory_rate IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, value AS \"Respiratory rate\" FROM all_metric_values WHERE metric = 'respiratory_rate' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -761,7 +761,7 @@
             "type": "postgres",
             "uid": "tether-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'skin_temp_mean_c' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', skin_temp_celsius FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND skin_temp_celsius IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, value AS \"Skin temperature\" FROM all_metric_values WHERE metric = 'skin_temp_mean_c' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
@@ -808,7 +808,7 @@
             "type": "postgres",
             "uid": "tether-pg"
           },
-          "rawSql": "SELECT day::timestamp AS time, 'Band (ble-nightly-3)' AS metric, value FROM all_metric_values WHERE metric = 'spo2_mean' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) UNION ALL SELECT (local_date + 1)::timestamp, 'WHOOP', spo2_percentage FROM daily_outcomes WHERE outcome_scored AND $__timeFilter((local_date + 1)::timestamp) AND spo2_percentage IS NOT NULL ORDER BY 1",
+          "rawSql": "SELECT day::timestamp AS time, value AS \"Blood oxygen\" FROM all_metric_values WHERE metric = 'spo2_mean' AND version = 'ble-nightly-3' AND $__timeFilter(day::timestamp) ORDER BY 1",
           "format": "time_series",
           "rawQuery": true,
           "refId": "A"
