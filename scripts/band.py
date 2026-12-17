@@ -89,7 +89,6 @@ from tether.ble.commands import (
     META_HISTORY_END,
     META_NAMES,
     RESULT_PENDING,
-    RESULT_SUCCESS,
     SET_CLOCK,
     Command,
     CommandNotAllowedError,
@@ -114,7 +113,13 @@ from tether.ble.commands import (
 from tether.ble.config_read import parse as parse_config_read
 from tether.ble.diagnostics import DIAGNOSTICS_FILE, OutputLog, diagnose
 from tether.ble.diagnostics import render as render_diagnosis
-from tether.ble.firmware_stage import plan_stage
+from tether.ble.firmware_stage import (
+    FIRMWARE_MIN_BATTERY,
+    battery_sufficient,
+    confirmed,
+    plan_stage,
+    run_staging,
+)
 from tether.ble.framing import Reassembler
 
 SERVICE = "fd4b0001-cce1-4033-93ce-002d5875f58a"
@@ -968,8 +973,6 @@ async def stage_drain(args: argparse.Namespace) -> int:
     return finish(directory, drain_info)
 
 
-FIRMWARE_MIN_BATTERY = 50.0
-
 FIRMWARE_STAGE_WARNING = """\
 This writes a firmware image into the band's flash as a STAGED image. Writing it
 (commands 142 and 143) is destructive and has no documented bound on what it overwrites:
@@ -999,7 +1002,7 @@ async def stage_firmware_stage(args: argparse.Namespace) -> int:
         "The commit (144) is never sent."
     )
     answer = await asyncio.to_thread(input, FIRMWARE_STAGE_WARNING)
-    if answer.strip().lower() != "stage":
+    if not confirmed(answer):
         say("Not staging.")
         return 0
 
@@ -1014,13 +1017,13 @@ async def stage_firmware_stage(args: argparse.Namespace) -> int:
         "chunk_bytes": plan.chunk_bytes,
         "committed": False,
     }
-    staged = 0
+    outcome = None
     try:
         hello = await session.hello()
         if hello is None:
             say("No hello reply; not staging.")
             return 4
-        if hello.battery_percent < FIRMWARE_MIN_BATTERY:
+        if not battery_sufficient(hello.battery_percent):
             say(f"Battery {hello.battery_percent:.0f}% is below {FIRMWARE_MIN_BATTERY:.0f}%.")
             say("A flash that runs out of battery can brick the band; not staging.")
             return 4
@@ -1028,40 +1031,34 @@ async def stage_firmware_stage(args: argparse.Namespace) -> int:
         if before is not None and before.pages_behind:
             say(f"WARNING: {before.pages_behind} pages are not yet synced; staging may lose them.")
 
-        say("Sending start-load (142) ...")
-        start = await session.firmware_start_load()
-        if start is None or start.result != RESULT_SUCCESS:
-            name = start.result_name if start else "no reply"
-            say(f"start-load: {name}. Aborting; nothing was staged.")
-            info["result"] = "start-load failed"
-            return 5
-
+        say(f"Staging {plan.total_frames} frames. The commit (144) is never sent ...")
         started = time.monotonic()
-        for offset in range(0, len(image), plan.chunk_bytes):
-            chunk = image[offset : offset + plan.chunk_bytes]
-            reply = await session.firmware_load_data(offset, chunk)
-            if reply is None or reply.result != RESULT_SUCCESS:
-                say(
-                    f"load-data at offset {offset}: {reply.result_name if reply else 'no reply'}. "
-                    f"Aborting after {staged} chunks. No commit was sent."
-                )
-                info.update(result="load-data failed", staged_chunks=staged, failed_offset=offset)
-                return 5
-            staged += 1
-            if staged % 500 == 0:
-                say(f"  {staged}/{len(plan.load_data)} chunks, {time.monotonic() - started:.0f} s")
 
-        say(f"All {staged} chunks staged in {time.monotonic() - started:.0f} s. Verifying (83) ...")
-        verify = await session.firmware_verify()
-        verdict = verify.result_name if verify else "no reply"
-        say(f"VERIFY: {verdict}.")
-        say("Nothing was installed: the commit (144) was never sent, so the firmware is unchanged.")
-        info.update(result="verified", staged_chunks=staged, verify=verdict)
+        def progress(done: int, total: int) -> None:
+            if done % 500 == 0:
+                say(f"  {done}/{total} chunks, {time.monotonic() - started:.0f} s")
+
+        outcome = await run_staging(
+            session, image, chunk_bytes=plan.chunk_bytes, on_progress=progress
+        )
+        if outcome.ok:
+            say(f"VERIFY: {outcome.verify}. Nothing was installed; the commit (144) was not sent.")
+        else:
+            say(
+                f"Aborted: {outcome.detail}. {outcome.staged_chunks} chunks staged. No commit sent."
+            )
+        info.update(
+            result=outcome.detail,
+            staged_chunks=outcome.staged_chunks,
+            verify=outcome.verify,
+            ok=outcome.ok,
+        )
     finally:
         if client.is_connected:
             await client.disconnect()
         session.writer.close()
-    return finish(directory, extra=info)
+    finish(directory, extra=info)
+    return 0 if outcome is not None and outcome.ok else 5
 
 
 def finish(

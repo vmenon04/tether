@@ -54,12 +54,12 @@ ignore = ["S101", "S105"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["src", "tests"]
+files = ["src", "tests", "scripts/band.py"]
 exclude = ["src/tether/ble/vendor/"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["apscheduler.*", "testcontainers.*", "statsmodels.*"]
+module = ["apscheduler.*", "testcontainers.*", "statsmodels.*", "bleak", "bleak.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

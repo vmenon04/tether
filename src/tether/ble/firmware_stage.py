@@ -13,14 +13,24 @@ restore withheld history on its own. See the section note in `commands.py`.
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Protocol
 
 from tether.ble.commands import (
     FIRMWARE_CHUNK_BYTES,
+    RESULT_SUCCESS,
     build_firmware_load_data,
     build_firmware_start_load,
     build_firmware_verify,
 )
+
+# A flash that runs out of battery part-way is the one failure the owner cannot recover
+# from, so staging is refused below this (the threshold OpenStrap's own flow uses).
+FIRMWARE_MIN_BATTERY = 50.0
+
+# The word the owner must type before a live staging run; see scripts/band.py.
+STAGE_CONFIRMATION = "stage"
 
 
 @dataclass(frozen=True)
@@ -69,6 +79,88 @@ def plan_stage(image: bytes, *, chunk_bytes: int = FIRMWARE_CHUNK_BYTES) -> Stag
         load_data=tuple(load_data),
         verify=verify,
     )
+
+
+def confirmed(answer: str) -> bool:
+    """Whether the owner typed the staging confirmation word, ignoring case and spaces."""
+    return answer.strip().lower() == STAGE_CONFIRMATION
+
+
+def battery_sufficient(percent: float) -> bool:
+    """Whether the band has enough charge to stage safely."""
+    return percent >= FIRMWARE_MIN_BATTERY
+
+
+class StagingReply(Protocol):
+    """A command reply, as much of it as staging reads."""
+
+    @property
+    def result(self) -> int: ...
+
+    @property
+    def result_name(self) -> str: ...
+
+
+class StagingSession(Protocol):
+    """The three band calls staging makes. The real `scripts/band.py` Session satisfies it;
+    a test can pass a fake. There is deliberately no commit (144) method anywhere."""
+
+    async def firmware_start_load(self) -> StagingReply | None: ...
+    async def firmware_load_data(self, offset: int, data: bytes) -> StagingReply | None: ...
+    async def firmware_verify(self) -> StagingReply | None: ...
+
+
+@dataclass(frozen=True)
+class StageOutcome:
+    ok: bool
+    staged_chunks: int
+    verify: str | None
+    detail: str
+
+
+def _reply_name(reply: StagingReply | None) -> str:
+    return reply.result_name if reply is not None else "no reply"
+
+
+async def run_staging(
+    session: StagingSession,
+    image: bytes,
+    *,
+    chunk_bytes: int = FIRMWARE_CHUNK_BYTES,
+    on_progress: Callable[[int, int], None] | None = None,
+) -> StageOutcome:
+    """Start-load, then every chunk as load-data, then verify. Nothing more.
+
+    Returns as soon as any step is not SUCCESS (or gives no reply), without sending another
+    frame: the transfer is never retried. It calls only the three staging methods, so the
+    commit (144) cannot be sent down any path here. The verdict in a successful outcome is
+    the band's own verify result; staging installs nothing.
+    """
+    if not image:
+        raise ValueError("image is empty")
+    if not 1 <= chunk_bytes <= 255:
+        raise ValueError(f"chunk size must be 1 to 255 bytes, got {chunk_bytes}")
+    total = (len(image) + chunk_bytes - 1) // chunk_bytes
+
+    start = await session.firmware_start_load()
+    if start is None or start.result != RESULT_SUCCESS:
+        return StageOutcome(False, 0, None, f"start-load: {_reply_name(start)}")
+
+    staged = 0
+    for offset in range(0, len(image), chunk_bytes):
+        reply = await session.firmware_load_data(offset, image[offset : offset + chunk_bytes])
+        if reply is None or reply.result != RESULT_SUCCESS:
+            return StageOutcome(
+                False, staged, None, f"load-data at offset {offset}: {_reply_name(reply)}"
+            )
+        staged += 1
+        if on_progress is not None:
+            on_progress(staged, total)
+
+    verify = await session.firmware_verify()
+    if verify is None or verify.result != RESULT_SUCCESS:
+        return StageOutcome(False, staged, _reply_name(verify), f"verify: {_reply_name(verify)}")
+    return StageOutcome(True, staged, verify.result_name, "verified")
 
 
 def summarize_plan(plan: StagePlan) -> dict[str, object]:
