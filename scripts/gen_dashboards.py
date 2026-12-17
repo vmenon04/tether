@@ -425,7 +425,7 @@ HOME_PANELS = layout(
     ]
 )
 HOME = dashboard(
-    "tether-home",
+    "band-health",
     "Health",
     HOME_PANELS,
     days=30,
@@ -543,7 +543,7 @@ BAND_QUALITY_ROWS: list[tuple[int, list[Panel]]] = [
 ]
 
 DATA_HEALTH = dashboard(
-    "tether-data-health",
+    "band-data-health",
     "Data health",
     layout(BAND_QUALITY_ROWS),
     days=30,
@@ -577,7 +577,7 @@ HR_MAX_ROW: tuple[int, list[Panel]] = (
     ],
 )
 ALL_METRICS = dashboard(
-    "tether-all-metrics",
+    "band-all-metrics",
     "All metrics",
     layout(
         [HR_MAX_ROW]
@@ -586,13 +586,12 @@ ALL_METRICS = dashboard(
     days=30,
 )
 
-# The file name of the home dashboard is also in compose.yaml
+# Each file is named after its dashboard's uid. Grafana remembers provisioned dashboards by
+# file path and refuses a new uid under an old path: it logs an error and keeps serving the
+# old dashboard. So a new uid always needs a new file name, which this guarantees.
+# The home dashboard's file name is also in compose.yaml and in any other deployment
 # (GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH).
-DASHBOARDS = {
-    "home.json": HOME,
-    "data-health.json": DATA_HEALTH,
-    "all-metrics.json": ALL_METRICS,
-}
+DASHBOARDS = {f"{board['uid']}.json": board for board in (HOME, DATA_HEALTH, ALL_METRICS)}
 
 
 if __name__ == "__main__":
