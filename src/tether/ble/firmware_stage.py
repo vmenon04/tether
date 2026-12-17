@@ -32,6 +32,14 @@ FIRMWARE_MIN_BATTERY = 50.0
 # The word the owner must type before a live staging run; see scripts/band.py.
 STAGE_CONFIRMATION = "stage"
 
+# The separate phrase the owner must type before the irreversible commit (144). Deliberately
+# longer and different from STAGE_CONFIRMATION so a staging confirmation can never commit.
+COMMIT_CONFIRMATION = "commit and downgrade"
+
+# Battery floor for the commit: higher than staging's, because power loss during the install
+# write is the classic brick.
+FIRMWARE_COMMIT_MIN_BATTERY = 80.0
+
 
 @dataclass(frozen=True)
 class StagePlan:
@@ -89,6 +97,16 @@ def confirmed(answer: str) -> bool:
 def battery_sufficient(percent: float) -> bool:
     """Whether the band has enough charge to stage safely."""
     return percent >= FIRMWARE_MIN_BATTERY
+
+
+def commit_confirmed(answer: str) -> bool:
+    """Whether the owner typed the exact, separate commit phrase (not the staging word)."""
+    return answer.strip().lower() == COMMIT_CONFIRMATION
+
+
+def battery_sufficient_for_commit(percent: float) -> bool:
+    """Whether the band has enough charge for the install write."""
+    return percent >= FIRMWARE_COMMIT_MIN_BATTERY
 
 
 class StagingReply(Protocol):
@@ -161,6 +179,22 @@ async def run_staging(
     if verify is None or verify.result != RESULT_SUCCESS:
         return StageOutcome(False, staged, _reply_name(verify), f"verify: {_reply_name(verify)}")
     return StageOutcome(True, staged, verify.result_name, "verified")
+
+
+class CommitSession(Protocol):
+    """The one call the commit makes. Kept apart from StagingSession so run_staging, which
+    takes only a StagingSession, has no way to reach the commit (144)."""
+
+    async def firmware_commit(self) -> StagingReply | None: ...
+
+
+async def run_commit(session: CommitSession) -> StageOutcome:
+    """Send the install (144). IRREVERSIBLE. Call only after a same-session verify SUCCESS
+    and the owner's separate commit confirmation; `scripts/band.py` enforces both."""
+    reply = await session.firmware_commit()
+    if reply is None or reply.result != RESULT_SUCCESS:
+        return StageOutcome(False, 0, _reply_name(reply), f"commit: {_reply_name(reply)}")
+    return StageOutcome(True, 0, reply.result_name, "committed")
 
 
 def summarize_plan(plan: StagePlan) -> dict[str, object]:

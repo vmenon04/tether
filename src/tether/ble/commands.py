@@ -97,10 +97,9 @@ NEVER: dict[int, str] = {
     120: "SET_FF_VALUE",
     131: "SET_RESEARCH_PACKET",
     140: "SET_ADVERTISING_NAME",
-    # The gen4 firmware-load trio. OpenStrap marks these inert on a gen5 band; left
-    # here because nothing needs them. The gen5 trio is 142/143/83 (staged by the
-    # firmware_* builders below) plus 144 (commit), which stays here and is never built.
-    144: "PROCESS_FIRMWARE_IMAGE",
+    # The gen4 firmware-load trio. OpenStrap marks these inert on a gen5 band; left here
+    # because nothing needs them. The gen5 sequence 142/143/83/144 has owner-gated builders
+    # below (144, the irreversible install, is the heaviest and is double-confirmed).
     146: "SET_CLOCK",  # wearable5.0's name only, untested; the clock is set with 10
     155: "START_CERTIFICATE_TRANSFER",
     156: "LOAD_CERTIFICATE",
@@ -202,18 +201,20 @@ def build_config_read(key: str, sequence: int) -> bytes:
 # flash, with no documented bound on what they overwrite), and verify as the only
 # harmless step (it only checks what is already staged).
 #
-# Staging writes an image into the band's flash but does NOT install it: only the commit
-# (144, PROCESS_FIRMWARE_IMAGE) installs, and 144 stays in NEVER with no builder. So this
-# sequence changes no firmware and cannot restore withheld history by itself; its single
-# result is the band's own verdict on whether it accepts the image.
-#
-# Approved by the band's owner on 2026-12-16 for staging one image pulled from WHOOP's
-# own update channel, to read the band's verify result. Not standing approval: a live
-# send asks for a typed confirmation each run, like build_trim_rewind.
+# Staging (142/143/83) writes an image into the band's flash but does NOT install it: only
+# the commit (144, PROCESS_FIRMWARE_IMAGE) installs. Staging was approved by the owner on
+# 2026-12-16 and ran on the band (verify SUCCESS); the commit was approved on the same day,
+# separately, after the owner was told it is irreversible from the host, can brick the band
+# if the older firmware will not boot, and would likely destroy the still-recoverable
+# withheld history and the lock/certificate evidence. The commit is NOT proven to restore
+# history. `build_firmware_commit` exists so a downgrade the owner has decided on can be
+# sent safely; `scripts/band.py firmware-stage --commit` sends it only after a same-session
+# verify SUCCESS and a second typed confirmation. None of 142/143/83/144 is in ALLOWED, so
+# `build_allowed` still refuses every one of them.
 FIRMWARE_START_LOAD = 142
 FIRMWARE_LOAD_DATA = 143
 FIRMWARE_VERIFY = 83
-FIRMWARE_COMMIT = 144  # NEVER; no builder. Named here only so the number is not reused.
+FIRMWARE_COMMIT = 144
 _FIRMWARE_REVISION = 0x01
 FIRMWARE_CHUNK_BYTES = 128  # OpenStrap's chunk; a framed write then fits a typical ATT MTU
 _FIRMWARE_MAX_CHUNK = 255  # the load-data length field is one byte
@@ -254,6 +255,19 @@ def build_firmware_verify(sequence: int) -> bytes:
     """
     return build_frame(
         bytes([PACKET_COMMAND, sequence & 0xFF, FIRMWARE_VERIFY, _FIRMWARE_REVISION])
+    )
+
+
+def build_firmware_commit(sequence: int) -> bytes:
+    """Install the staged image (command 144). IRREVERSIBLE: this is the downgrade itself.
+
+    Body is the single revision byte. OpenStrap: it cannot be undone from the host, and a
+    SUCCESS reply only means the staged bytes were accepted and checksummed, not that the
+    image now runs. Sent only by `scripts/band.py firmware-stage --commit`, after a
+    same-session verify SUCCESS and a second typed confirmation. Never add it to ALLOWED.
+    """
+    return build_frame(
+        bytes([PACKET_COMMAND, sequence & 0xFF, FIRMWARE_COMMIT, _FIRMWARE_REVISION])
     )
 
 

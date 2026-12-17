@@ -302,11 +302,15 @@ def test_firmware_load_data_refuses_an_offset_outside_u32() -> None:
         build_firmware_load_data(offset=2**32, data=b"\x00", sequence=1)
 
 
-def test_firmware_commit_has_no_builder_and_stays_refused() -> None:
-    """The install step (144) is never buildable; build_allowed refuses the whole trio."""
-    assert not hasattr(commands, "build_firmware_commit")
-    assert 144 in NEVER
-    for command in (142, 143, 83, 144):
+def test_firmware_commit_builds_only_through_its_named_builder_and_never_via_allowlist() -> None:
+    """The install (144) has a dedicated builder but is not on the allowlist, and is not in
+    NEVER (it moved to the gated builder, like staging and the clock)."""
+    commit = commands.build_firmware_commit(sequence=4)
+    check_frame(commit)
+    assert commit[8:12] == bytes([35, 4, 144, 0x01])
+    assert 144 not in NEVER
+    for command in (142, 143, 83, 144):  # none is on the allowlist
+        assert command not in {int(c) for c in ALLOWED}
         with pytest.raises(CommandNotAllowedError):
             build_allowed(command, sequence=1)
 

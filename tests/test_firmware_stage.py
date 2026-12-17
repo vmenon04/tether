@@ -9,10 +9,14 @@ from typing import Any
 import pytest
 
 from tether.ble.firmware_stage import (
+    FIRMWARE_COMMIT_MIN_BATTERY,
     FIRMWARE_MIN_BATTERY,
     battery_sufficient,
+    battery_sufficient_for_commit,
+    commit_confirmed,
     confirmed,
     plan_stage,
+    run_commit,
     run_staging,
     summarize_plan,
 )
@@ -201,3 +205,72 @@ def test_battery_threshold_is_fifty_percent() -> None:
     assert battery_sufficient(50.0)
     assert battery_sufficient(80.0)
     assert not battery_sufficient(49.9)
+
+
+# --- the commit (run_commit), the install step, driven by a fake session -------------------
+
+
+@dataclass
+class FakeCommitSession:
+    """A session whose only call is the commit, with a programmable result."""
+
+    commit: int | None = 1
+    calls: list[str] = field(default_factory=list)
+
+    async def firmware_commit(self) -> FakeReply | None:
+        self.calls.append("commit")
+        return None if self.commit is None else FakeReply(self.commit)
+
+
+def test_run_commit_sends_the_install_and_reports_success() -> None:
+    session = FakeCommitSession(commit=1)
+    outcome = asyncio.run(run_commit(session))
+    assert outcome.ok
+    assert outcome.verify == "SUCCESS"
+    assert outcome.detail == "committed"
+    assert session.calls == ["commit"]
+
+
+@pytest.mark.parametrize("commit", [0, 3, None])
+def test_run_commit_reports_a_failed_or_missing_commit_reply(commit: int | None) -> None:
+    session = FakeCommitSession(commit=commit)
+    outcome = asyncio.run(run_commit(session))
+    assert not outcome.ok
+    assert session.calls == ["commit"]
+
+
+def test_run_staging_session_cannot_reach_commit() -> None:
+    """run_staging takes a StagingSession, which has no firmware_commit, so the install can
+    never be sent from the staging path. The staging fake's commit guard confirms it."""
+    assert not hasattr(run_staging, "firmware_commit")
+    session = FakeSession(start=1, loads=1, verify=1)
+    asyncio.run(run_staging(session, bytes(300), chunk_bytes=128))
+    assert "commit" not in _kinds(session)
+
+
+@pytest.mark.parametrize(
+    ("answer", "ok"),
+    [
+        ("commit and downgrade", True),
+        ("  Commit And Downgrade ", True),
+        ("commit", False),
+        ("stage", False),
+        ("downgrade", False),
+        ("", False),
+    ],
+)
+def test_commit_confirmed_requires_the_exact_distinct_phrase(answer: str, ok: bool) -> None:
+    assert commit_confirmed(answer) is ok
+    # the staging word must never satisfy the commit gate
+    if answer.strip().lower() == "stage":
+        assert confirmed(answer)
+        assert not commit_confirmed(answer)
+
+
+def test_commit_battery_floor_is_higher_than_staging() -> None:
+    assert FIRMWARE_COMMIT_MIN_BATTERY == 80.0
+    assert FIRMWARE_COMMIT_MIN_BATTERY > FIRMWARE_MIN_BATTERY
+    assert battery_sufficient_for_commit(80.0)
+    assert not battery_sufficient_for_commit(79.9)
+    assert battery_sufficient(60.0)
+    assert not battery_sufficient_for_commit(60.0)
