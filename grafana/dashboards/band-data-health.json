@@ -5,7 +5,7 @@
   "templating": {
     "list": []
   },
-  "uid": "tether-data-health",
+  "uid": "band-data-health",
   "title": "Data health",
   "tags": [
     "tether"

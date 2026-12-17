@@ -5,7 +5,7 @@
   "templating": {
     "list": []
   },
-  "uid": "tether-all-metrics",
+  "uid": "band-all-metrics",
   "title": "All metrics",
   "tags": [
     "tether"

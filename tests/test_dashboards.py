@@ -7,6 +7,7 @@ Grafana macros and variables are replaced with neutral SQL.
 from __future__ import annotations
 
 import importlib.util
+import json
 import re
 from collections.abc import Iterator
 from pathlib import Path
@@ -24,6 +25,7 @@ from tether.db import SessionFactory
 from tether.setup_db import setup_database
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "gen_dashboards.py"
+OUT = SCRIPT.parent.parent / "grafana" / "dashboards"
 
 
 def load_generator() -> ModuleType:
@@ -85,7 +87,7 @@ async def test_no_query_reads_the_whoop_archive(sql: str) -> None:
 
 
 async def test_workout_markers_are_only_on_the_48_hour_charts() -> None:
-    home = DASHBOARDS["home.json"]
+    home = DASHBOARDS["band-health.json"]
     (workouts,) = home["annotations"]["list"]
     marked = [p["title"] for p in home["panels"] if p["id"] in workouts["filter"]["ids"]]
     assert len(marked) == 4
@@ -98,7 +100,7 @@ async def test_current_day_tiles_never_show_an_older_day(
 ) -> None:
     await setup_database(session_factory, settings)
     tiles = ("HRV last night", "Recovery this morning", "Strain, last full day", "Sleep last night")
-    found = [(t, q) for t, q in queries(DASHBOARDS["home.json"]) if t.startswith(tiles)]
+    found = [(t, q) for t, q in queries(DASHBOARDS["band-health.json"]) if t.startswith(tiles)]
     assert len(found) == len(tiles)
     async with session_factory() as session, session.begin():
         # Stands in for the view, with every metric known a week ago and not since.
@@ -113,3 +115,11 @@ async def test_current_day_tiles_never_show_an_older_day(
         assert (await session.execute(text("SELECT count(*) FROM all_metric_values"))).scalar() == 4
         for title, sql in found:
             assert (await session.execute(text(sql))).scalar() is None, title
+
+
+async def test_dashboard_files_match_the_generator_and_are_named_by_uid() -> None:
+    files = {path.name: json.loads(path.read_text()) for path in OUT.glob("*.json")}
+    assert files == json.loads(json.dumps(DASHBOARDS))
+    assert all(name == f"{board['uid']}.json" for name, board in files.items())
+    home = "/etc/grafana/dashboards/band-health.json"
+    assert home in (SCRIPT.parent.parent / "compose.yaml").read_text()
