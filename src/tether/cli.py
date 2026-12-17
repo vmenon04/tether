@@ -13,6 +13,7 @@ import typer
 
 from tether.ble.capture import NOTIFICATIONS_FILE
 from tether.ble.decode import DECODER_VERSION, load_biometrics
+from tether.ble.firmware_stage import plan_stage, summarize_plan
 from tether.ble.importer import import_captures
 from tether.ble.metrics import METRICS_VERSION, nightly
 from tether.ble.minutes import MINUTES_VERSION
@@ -168,6 +169,16 @@ def firmware_compare(
     """Strings and version strings found in only one of two images, as JSON."""
     result = compare_images(read_image(_image(left)), read_image(_image(right)))
     typer.echo(json.dumps(result, indent=2))
+
+
+@firmware_app.command("stage-plan")
+def firmware_stage_plan(
+    image: Annotated[Path, typer.Argument(help="Firmware image to plan staging for.")],
+    chunk: Annotated[int, typer.Option(help="Bytes per load-data frame (1-255).")] = 128,
+) -> None:
+    """Show the exact frames a staging run would send, as JSON. Builds offline; sends nothing."""
+    plan = plan_stage(_image(image).read_bytes(), chunk_bytes=chunk)
+    typer.echo(json.dumps(summarize_plan(plan), indent=2))
 
 
 def main() -> None:

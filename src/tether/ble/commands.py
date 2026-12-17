@@ -91,16 +91,16 @@ NEVER: dict[int, str] = {
     61: "SET_AFE_PARAMETERS",
     66: "SET_ALARM_TIME",
     77: "SET_ADVERTISING_NAME_HARVARD",
-    83: "VERIFY_FIRMWARE_IMAGE",
     99: "RESET_FUEL_GAUGE",
     100: "CALIBRATE_CAPSENSE",
     119: "SET_DEVICE_CONFIG_VALUE",
     120: "SET_FF_VALUE",
     131: "SET_RESEARCH_PACKET",
     140: "SET_ADVERTISING_NAME",
-    142: "START_FIRMWARE_LOAD_NEW",
-    143: "LOAD_FIRMWARE_DATA_NEW",
-    144: "PROCESS_FIRMWARE_IMAGE_NEW",
+    # The gen4 firmware-load trio. OpenStrap marks these inert on a gen5 band; left
+    # here because nothing needs them. The gen5 trio is 142/143/83 (staged by the
+    # firmware_* builders below) plus 144 (commit), which stays here and is never built.
+    144: "PROCESS_FIRMWARE_IMAGE",
     146: "SET_CLOCK",  # wearable5.0's name only, untested; the clock is set with 10
     155: "START_CERTIFICATE_TRANSFER",
     156: "LOAD_CERTIFICATE",
@@ -190,6 +190,70 @@ def build_config_read(key: str, sequence: int) -> bytes:
     field = raw + bytes(_CONFIG_KEY_FIELD - len(raw))
     return build_frame(
         bytes([PACKET_COMMAND, sequence & 0xFF, GET_DEVICE_CONFIG_VALUE, _CONFIG_REVISION]) + field
+    )
+
+
+# --- firmware image staging (DESTRUCTIVE, owner-gated) ------------------------------------
+#
+# The gen5 image-update sequence, from OpenStrap's `lib/src/firmware_update.dart`
+# (AGPL; the byte layout is reproduced here, no code copied). Confirmed by that project
+# on a gen5 band; by this project's labels that is ONE SOURCE, unconfirmed on the owner's
+# band. OpenStrap classes start-load and load-data as destructive (they write the band's
+# flash, with no documented bound on what they overwrite), and verify as the only
+# harmless step (it only checks what is already staged).
+#
+# Staging writes an image into the band's flash but does NOT install it: only the commit
+# (144, PROCESS_FIRMWARE_IMAGE) installs, and 144 stays in NEVER with no builder. So this
+# sequence changes no firmware and cannot restore withheld history by itself; its single
+# result is the band's own verdict on whether it accepts the image.
+#
+# Approved by the band's owner on 2026-12-16 for staging one image pulled from WHOOP's
+# own update channel, to read the band's verify result. Not standing approval: a live
+# send asks for a typed confirmation each run, like build_trim_rewind.
+FIRMWARE_START_LOAD = 142
+FIRMWARE_LOAD_DATA = 143
+FIRMWARE_VERIFY = 83
+FIRMWARE_COMMIT = 144  # NEVER; no builder. Named here only so the number is not reused.
+_FIRMWARE_REVISION = 0x01
+FIRMWARE_CHUNK_BYTES = 128  # OpenStrap's chunk; a framed write then fits a typical ATT MTU
+_FIRMWARE_MAX_CHUNK = 255  # the load-data length field is one byte
+
+
+def build_firmware_start_load(sequence: int) -> bytes:
+    """Begin staging a firmware image (command 142). DESTRUCTIVE: writes band flash.
+
+    Body is the single revision byte. Does not install anything; see the section note.
+    """
+    return build_frame(
+        bytes([PACKET_COMMAND, sequence & 0xFF, FIRMWARE_START_LOAD, _FIRMWARE_REVISION])
+    )
+
+
+def build_firmware_load_data(offset: int, data: bytes, sequence: int) -> bytes:
+    """Stage one chunk of the image at `offset` (command 143). DESTRUCTIVE: writes band flash.
+
+    Body: revision, offset (u32 LE), length (u8), then 1..255 bytes. `plan_stage` in
+    firmware_stage.py slices the image into FIRMWARE_CHUNK_BYTES chunks and assigns offsets;
+    this builder refuses an empty or over-long chunk or an offset outside u32.
+    """
+    if not 1 <= len(data) <= _FIRMWARE_MAX_CHUNK:
+        raise CommandNotAllowedError(
+            f"a firmware chunk is 1 to {_FIRMWARE_MAX_CHUNK} bytes, got {len(data)}"
+        )
+    if not 0 <= offset <= 0xFFFF_FFFF:
+        raise CommandNotAllowedError(f"firmware offset {offset} is outside u32")
+    header = bytes([PACKET_COMMAND, sequence & 0xFF, FIRMWARE_LOAD_DATA, _FIRMWARE_REVISION])
+    return build_frame(header + struct.pack("<I", offset) + bytes([len(data)]) + data)
+
+
+def build_firmware_verify(sequence: int) -> bytes:
+    """Ask the band to verify the staged image (command 83). Harmless: checks, writes nothing.
+
+    A SUCCESS result means the band accepts the staged bytes. It is not an install, and
+    OpenStrap notes it is not proof the image would run. Nothing here sends the commit (144).
+    """
+    return build_frame(
+        bytes([PACKET_COMMAND, sequence & 0xFF, FIRMWARE_VERIFY, _FIRMWARE_REVISION])
     )
 
 

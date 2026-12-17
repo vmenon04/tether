@@ -25,6 +25,9 @@ from tether.ble.commands import (
     CommandNotAllowedError,
     DataRange,
     build_allowed,
+    build_firmware_load_data,
+    build_firmware_start_load,
+    build_firmware_verify,
     build_history_ack,
     build_set_clock,
     build_trim_restore,
@@ -267,6 +270,45 @@ def test_rewind_refuses_a_position_that_is_not_older_than_trim() -> None:
         with pytest.raises(CommandNotAllowedError):
             rewind_page(unsynced, pages_back)
     assert rewind_page(unsynced, 87) == (5142, 0)
+
+
+def test_firmware_staging_builders_match_the_documented_layout() -> None:
+    """142/143/83 build the gen5 staging frames; the commit (144) has no builder."""
+    start = build_firmware_start_load(sequence=1)
+    check_frame(start)
+    assert start[8:12] == bytes([35, 1, 142, 0x01])
+
+    chunk = bytes(range(128))
+    data = build_firmware_load_data(offset=256, data=chunk, sequence=2)
+    check_frame(data)
+    assert data[8:12] == bytes([35, 2, 143, 0x01])
+    assert struct.unpack_from("<I", data, 12) == (256,)  # offset, u32 LE
+    assert data[16] == 128  # length byte
+    assert data[17 : 17 + 128] == chunk
+
+    verify = build_firmware_verify(sequence=3)
+    check_frame(verify)
+    assert verify[8:12] == bytes([35, 3, 83, 0x01])
+
+
+@pytest.mark.parametrize("bad", [b"", bytes(256)])
+def test_firmware_load_data_refuses_a_chunk_outside_one_to_255_bytes(bad: bytes) -> None:
+    with pytest.raises(CommandNotAllowedError):
+        build_firmware_load_data(offset=0, data=bad, sequence=1)
+
+
+def test_firmware_load_data_refuses_an_offset_outside_u32() -> None:
+    with pytest.raises(CommandNotAllowedError):
+        build_firmware_load_data(offset=2**32, data=b"\x00", sequence=1)
+
+
+def test_firmware_commit_has_no_builder_and_stays_refused() -> None:
+    """The install step (144) is never buildable; build_allowed refuses the whole trio."""
+    assert not hasattr(commands, "build_firmware_commit")
+    assert 144 in NEVER
+    for command in (142, 143, 83, 144):
+        with pytest.raises(CommandNotAllowedError):
+            build_allowed(command, sequence=1)
 
 
 def test_no_list_overlaps_another() -> None:

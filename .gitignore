@@ -14,3 +14,9 @@ backups/
 # Bluetooth captures hold biometric data and device identifiers. Never commit them.
 captures/
 *.frames.jsonl
+# Firmware images are WHOOP's vendor binaries, not ours to redistribute.
+*.zbin
+# Third-party source read for reference only (noop app, OpenStrap protocol): not vendored.
+/lib/
+/protocol.zip
+/tether-firmware-inspect.zip
