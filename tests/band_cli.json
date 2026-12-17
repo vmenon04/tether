@@ -1,0 +1,552 @@
+{
+  "scan": {
+    "help": "look for the band; sends nothing",
+    "arguments": [
+      {
+        "name": "--timeout",
+        "dest": "timeout",
+        "default": 30.0,
+        "type": "float",
+        "nargs": null,
+        "required": false,
+        "help": "scan and connect timeout"
+      }
+    ]
+  },
+  "hr": {
+    "help": "unpaired heart-rate stream; sends nothing",
+    "arguments": [
+      {
+        "name": "--timeout",
+        "dest": "timeout",
+        "default": 30.0,
+        "type": "float",
+        "nargs": null,
+        "required": false,
+        "help": "scan and connect timeout"
+      },
+      {
+        "name": "--seconds",
+        "dest": "seconds",
+        "default": 120,
+        "type": "int",
+        "nargs": null,
+        "required": false,
+        "help": null
+      }
+    ]
+  },
+  "status": {
+    "help": "pair, hello, battery, history range twice",
+    "arguments": [
+      {
+        "name": "--timeout",
+        "dest": "timeout",
+        "default": 30.0,
+        "type": "float",
+        "nargs": null,
+        "required": false,
+        "help": "scan and connect timeout"
+      },
+      {
+        "name": "--gap",
+        "dest": "gap",
+        "default": 180,
+        "type": "int",
+        "nargs": null,
+        "required": false,
+        "help": "seconds between range readings"
+      },
+      {
+        "name": "--pair-timeout",
+        "dest": "pair_timeout",
+        "default": 90.0,
+        "type": "float",
+        "nargs": null,
+        "required": false,
+        "help": null
+      },
+      {
+        "name": "--attempts",
+        "dest": "attempts",
+        "default": 3,
+        "type": "int",
+        "nargs": null,
+        "required": false,
+        "help": null
+      },
+      {
+        "name": "--no-prompt",
+        "dest": "no_prompt",
+        "default": false,
+        "type": null,
+        "nargs": 0,
+        "required": false,
+        "help": "do not wait for Enter"
+      },
+      {
+        "name": "--memfault",
+        "dest": "memfault",
+        "default": false,
+        "type": null,
+        "nargs": 0,
+        "required": false,
+        "help": "also record fd4b0007 (Memfault diagnostics), raw; sends no command"
+      }
+    ]
+  },
+  "clock": {
+    "help": "set the band's clock to this Mac's if it is off",
+    "arguments": [
+      {
+        "name": "--timeout",
+        "dest": "timeout",
+        "default": 30.0,
+        "type": "float",
+        "nargs": null,
+        "required": false,
+        "help": "scan and connect timeout"
+      },
+      {
+        "name": "--check",
+        "dest": "check",
+        "default": false,
+        "type": null,
+        "nargs": 0,
+        "required": false,
+        "help": "only read the clock"
+      },
+      {
+        "name": "--max-drift",
+        "dest": "max_drift",
+        "default": 60,
+        "type": "int",
+        "nargs": null,
+        "required": false,
+        "help": "seconds off before the clock is set"
+      },
+      {
+        "name": "--pair-timeout",
+        "dest": "pair_timeout",
+        "default": 90.0,
+        "type": "float",
+        "nargs": null,
+        "required": false,
+        "help": null
+      },
+      {
+        "name": "--attempts",
+        "dest": "attempts",
+        "default": 3,
+        "type": "int",
+        "nargs": null,
+        "required": false,
+        "help": null
+      },
+      {
+        "name": "--no-prompt",
+        "dest": "no_prompt",
+        "default": false,
+        "type": null,
+        "nargs": 0,
+        "required": false,
+        "help": "do not wait for Enter"
+      },
+      {
+        "name": "--memfault",
+        "dest": "memfault",
+        "default": false,
+        "type": null,
+        "nargs": 0,
+        "required": false,
+        "help": "also record fd4b0007 (Memfault diagnostics), raw; sends no command"
+      }
+    ]
+  },
+  "config": {
+    "help": "read one approved configuration key once (command 121)",
+    "arguments": [
+      {
+        "name": "--timeout",
+        "dest": "timeout",
+        "default": 30.0,
+        "type": "float",
+        "nargs": null,
+        "required": false,
+        "help": "scan and connect timeout"
+      },
+      {
+        "name": "--key",
+        "dest": "key",
+        "default": null,
+        "type": null,
+        "nargs": null,
+        "required": true,
+        "help": "an approved key; see CONFIG_READ_KEYS"
+      },
+      {
+        "name": "--pair-timeout",
+        "dest": "pair_timeout",
+        "default": 90.0,
+        "type": "float",
+        "nargs": null,
+        "required": false,
+        "help": null
+      },
+      {
+        "name": "--attempts",
+        "dest": "attempts",
+        "default": 3,
+        "type": "int",
+        "nargs": null,
+        "required": false,
+        "help": null
+      },
+      {
+        "name": "--no-prompt",
+        "dest": "no_prompt",
+        "default": false,
+        "type": null,
+        "nargs": 0,
+        "required": false,
+        "help": "do not wait for Enter"
+      },
+      {
+        "name": "--memfault",
+        "dest": "memfault",
+        "default": false,
+        "type": null,
+        "nargs": 0,
+        "required": false,
+        "help": "also record fd4b0007 (Memfault diagnostics), raw; sends no command"
+      }
+    ]
+  },
+  "peek": {
+    "help": "record the first history burst without acknowledging it",
+    "arguments": [
+      {
+        "name": "--timeout",
+        "dest": "timeout",
+        "default": 30.0,
+        "type": "float",
+        "nargs": null,
+        "required": false,
+        "help": "scan and connect timeout"
+      },
+      {
+        "name": "--burst-timeout",
+        "dest": "burst_timeout",
+        "default": 45.0,
+        "type": "float",
+        "nargs": null,
+        "required": false,
+        "help": null
+      },
+      {
+        "name": "--pair-timeout",
+        "dest": "pair_timeout",
+        "default": 90.0,
+        "type": "float",
+        "nargs": null,
+        "required": false,
+        "help": null
+      },
+      {
+        "name": "--attempts",
+        "dest": "attempts",
+        "default": 3,
+        "type": "int",
+        "nargs": null,
+        "required": false,
+        "help": null
+      },
+      {
+        "name": "--no-prompt",
+        "dest": "no_prompt",
+        "default": false,
+        "type": null,
+        "nargs": 0,
+        "required": false,
+        "help": "do not wait for Enter"
+      },
+      {
+        "name": "--memfault",
+        "dest": "memfault",
+        "default": false,
+        "type": null,
+        "nargs": 0,
+        "required": false,
+        "help": "also record fd4b0007 (Memfault diagnostics), raw; sends no command"
+      }
+    ]
+  },
+  "drain": {
+    "help": "read and CONSUME all unsynced history",
+    "arguments": [
+      {
+        "name": "--timeout",
+        "dest": "timeout",
+        "default": 30.0,
+        "type": "float",
+        "nargs": null,
+        "required": false,
+        "help": "scan and connect timeout"
+      },
+      {
+        "name": "--max-chunks",
+        "dest": "max_chunks",
+        "default": 0,
+        "type": "int",
+        "nargs": null,
+        "required": false,
+        "help": "stop after this many (0: all)"
+      },
+      {
+        "name": "--idle-timeout",
+        "dest": "idle_timeout",
+        "default": 30.0,
+        "type": "float",
+        "nargs": null,
+        "required": false,
+        "help": null
+      },
+      {
+        "name": "--yes",
+        "dest": "yes",
+        "default": false,
+        "type": null,
+        "nargs": 0,
+        "required": false,
+        "help": "skip the confirmation"
+      },
+      {
+        "name": "--restore",
+        "dest": "restore",
+        "default": false,
+        "type": null,
+        "nargs": 0,
+        "required": false,
+        "help": "afterwards put the sync position back so the WHOOP app still gets everything"
+      },
+      {
+        "name": "--reread-hours",
+        "dest": "reread_hours",
+        "default": 0.0,
+        "type": "float",
+        "nargs": null,
+        "required": false,
+        "help": "first move the sync position back about this many hours, to read history the WHOOP app has already synced; the position is always restored afterwards"
+      },
+      {
+        "name": "--pair-timeout",
+        "dest": "pair_timeout",
+        "default": 90.0,
+        "type": "float",
+        "nargs": null,
+        "required": false,
+        "help": null
+      },
+      {
+        "name": "--attempts",
+        "dest": "attempts",
+        "default": 3,
+        "type": "int",
+        "nargs": null,
+        "required": false,
+        "help": null
+      },
+      {
+        "name": "--no-prompt",
+        "dest": "no_prompt",
+        "default": false,
+        "type": null,
+        "nargs": 0,
+        "required": false,
+        "help": "do not wait for Enter"
+      },
+      {
+        "name": "--memfault",
+        "dest": "memfault",
+        "default": false,
+        "type": null,
+        "nargs": 0,
+        "required": false,
+        "help": "also record fd4b0007 (Memfault diagnostics), raw; sends no command"
+      }
+    ]
+  },
+  "restore": {
+    "help": "put the sync position back for an earlier drain",
+    "arguments": [
+      {
+        "name": "--timeout",
+        "dest": "timeout",
+        "default": 30.0,
+        "type": "float",
+        "nargs": null,
+        "required": false,
+        "help": "scan and connect timeout"
+      },
+      {
+        "name": "directory",
+        "dest": "directory",
+        "default": null,
+        "type": null,
+        "nargs": null,
+        "required": true,
+        "help": "the drain's capture directory"
+      },
+      {
+        "name": "--pair-timeout",
+        "dest": "pair_timeout",
+        "default": 90.0,
+        "type": "float",
+        "nargs": null,
+        "required": false,
+        "help": null
+      },
+      {
+        "name": "--attempts",
+        "dest": "attempts",
+        "default": 3,
+        "type": "int",
+        "nargs": null,
+        "required": false,
+        "help": null
+      },
+      {
+        "name": "--no-prompt",
+        "dest": "no_prompt",
+        "default": false,
+        "type": null,
+        "nargs": 0,
+        "required": false,
+        "help": "do not wait for Enter"
+      },
+      {
+        "name": "--memfault",
+        "dest": "memfault",
+        "default": false,
+        "type": null,
+        "nargs": 0,
+        "required": false,
+        "help": "also record fd4b0007 (Memfault diagnostics), raw; sends no command"
+      }
+    ]
+  },
+  "firmware-stage": {
+    "help": "stage a firmware image and ask the band to verify it; never installs",
+    "arguments": [
+      {
+        "name": "--timeout",
+        "dest": "timeout",
+        "default": 30.0,
+        "type": "float",
+        "nargs": null,
+        "required": false,
+        "help": "scan and connect timeout"
+      },
+      {
+        "name": "--image",
+        "dest": "image",
+        "default": null,
+        "type": null,
+        "nargs": null,
+        "required": true,
+        "help": "the firmware image to stage"
+      },
+      {
+        "name": "--chunk",
+        "dest": "chunk",
+        "default": 128,
+        "type": "int",
+        "nargs": null,
+        "required": false,
+        "help": "bytes per load-data frame (1-255)"
+      },
+      {
+        "name": "--commit",
+        "dest": "commit",
+        "default": false,
+        "type": null,
+        "nargs": 0,
+        "required": false,
+        "help": "after a verify SUCCESS, INSTALL the image (144): irreversible, asks again"
+      },
+      {
+        "name": "--pair-timeout",
+        "dest": "pair_timeout",
+        "default": 90.0,
+        "type": "float",
+        "nargs": null,
+        "required": false,
+        "help": null
+      },
+      {
+        "name": "--attempts",
+        "dest": "attempts",
+        "default": 3,
+        "type": "int",
+        "nargs": null,
+        "required": false,
+        "help": null
+      },
+      {
+        "name": "--no-prompt",
+        "dest": "no_prompt",
+        "default": false,
+        "type": null,
+        "nargs": 0,
+        "required": false,
+        "help": "do not wait for Enter"
+      },
+      {
+        "name": "--memfault",
+        "dest": "memfault",
+        "default": false,
+        "type": null,
+        "nargs": 0,
+        "required": false,
+        "help": "also record fd4b0007 (Memfault diagnostics), raw; sends no command"
+      }
+    ]
+  },
+  "report": {
+    "help": "summarise a saved capture",
+    "arguments": [
+      {
+        "name": "directory",
+        "dest": "directory",
+        "default": null,
+        "type": null,
+        "nargs": null,
+        "required": true,
+        "help": null
+      }
+    ]
+  },
+  "authorization": {
+    "help": "certificate, lock and storage evidence across saved captures",
+    "arguments": [
+      {
+        "name": "directories",
+        "dest": "directories",
+        "default": null,
+        "type": null,
+        "nargs": "+",
+        "required": true,
+        "help": null
+      },
+      {
+        "name": "--json",
+        "dest": "json",
+        "default": null,
+        "type": null,
+        "nargs": null,
+        "required": false,
+        "help": "also write everything to this file"
+      }
+    ]
+  }
+}
