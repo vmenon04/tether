@@ -1,11 +1,12 @@
-"""What a run prints, kept as `output.log` in its capture directory."""
+"""What a run prints, shown in the terminal and kept as `output.log` in its capture directory."""
 
 from __future__ import annotations
 
 import io
+import json
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import IO, TextIO, cast
+from typing import IO, Any, TextIO, cast
 
 OUTPUT_FILE = "output.log"
 
@@ -79,3 +80,21 @@ class _Tee(io.TextIOBase):
 
     def fileno(self) -> int:
         return self._original.fileno()
+
+
+# Everything printed in this run, copied into the capture directory once there is one.
+OUTPUT = OutputLog()
+
+
+def say(text: str = "") -> None:
+    print(text, flush=True)
+
+
+def stamp(unix_s: int) -> str:
+    if not 1_600_000_000 <= unix_s <= 2_200_000_000:
+        return f"no usable time ({unix_s})"
+    return datetime.fromtimestamp(unix_s, UTC).astimezone().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def write_json(path: Path, data: Any) -> None:
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")

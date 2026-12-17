@@ -103,8 +103,8 @@ def test_only_the_command_module_builds_frames() -> None:
     assert importing("build_frame") == {"band/commands.py"}
 
 
-def test_bleak_stays_out_of_everything_the_server_runs() -> None:
-    assert all(path.startswith("band/") for path in importing("bleak"))
+def test_only_the_connection_module_imports_bleak() -> None:
+    assert importing("bleak") == {"band/connection.py"}
 
 
 def test_the_server_command_line_takes_only_the_offline_plan_from_the_band_side() -> None:
