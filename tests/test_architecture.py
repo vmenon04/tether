@@ -19,7 +19,6 @@ MAY_IMPORT: dict[str, set[str]] = {
     "protocol": set(),
     "capture": {"protocol"},
     "band": {"protocol", "capture"},
-    "ble": {"protocol", "capture", "band"},  # what is left moves to band/ (#81, step 5)
     "firmware": set(),
     "pipeline": {"protocol", "capture", "models", "db"},
     "db": set(),
@@ -32,7 +31,7 @@ MAY_IMPORT: dict[str, set[str]] = {
     "api": {"pipeline", "config", "db", "log"},
     "worker": {"pipeline", "health", "config", "db", "log"},
     "cli": {
-        "ble",
+        "band",
         "firmware",
         "capture",
         "pipeline",
@@ -44,7 +43,7 @@ MAY_IMPORT: dict[str, set[str]] = {
     },
 }
 # These work with nothing installed but Python. bleak is checked on its own below.
-STANDARD_LIBRARY_ONLY = ("protocol", "capture", "band", "ble", "firmware")
+STANDARD_LIBRARY_ONLY = ("protocol", "capture", "band", "band", "firmware")
 
 
 def imports(source: str) -> set[str]:
@@ -109,10 +108,10 @@ def test_bleak_stays_out_of_everything_the_server_runs() -> None:
 
 
 def test_the_server_command_line_takes_only_the_offline_plan_from_the_band_side() -> None:
-    cli = {name for name in imports_of("cli") if parts({name}) & {"band", "ble"}}
+    cli = {name for name in imports_of("cli") if "band" in parts({name})}
     assert cli == {
-        "tether.ble.firmware_stage.plan_stage",
-        "tether.ble.firmware_stage.summarize_plan",
+        "tether.band.firmware_stage.plan_stage",
+        "tether.band.firmware_stage.summarize_plan",
     }
 
 

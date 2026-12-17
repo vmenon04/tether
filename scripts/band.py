@@ -90,8 +90,7 @@ from tether.band.commands import (
     build_trim_rewind,
     rewind_page,
 )
-from tether.band.output import OutputLog
-from tether.ble.firmware_stage import (
+from tether.band.firmware_stage import (
     FIRMWARE_COMMIT_MIN_BATTERY,
     FIRMWARE_MIN_BATTERY,
     StageOutcome,
@@ -103,6 +102,7 @@ from tether.ble.firmware_stage import (
     run_commit,
     run_staging,
 )
+from tether.band.output import OutputLog
 from tether.capture.diagnostics import DIAGNOSTICS_FILE, diagnose
 from tether.capture.diagnostics import render as render_diagnosis
 from tether.capture.files import NOTIFICATIONS_FILE, CaptureWriter, new_capture_directory

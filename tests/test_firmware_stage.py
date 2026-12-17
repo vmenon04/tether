@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from tether.ble.firmware_stage import (
+from tether.band.firmware_stage import (
     FIRMWARE_COMMIT_MIN_BATTERY,
     FIRMWARE_MIN_BATTERY,
     battery_sufficient,

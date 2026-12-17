@@ -1,6 +1,6 @@
 ---
 name: whoop-ble
-description: Facts and hard safety rules for talking to the WHOOP 5.0 band directly over Bluetooth LE. Use when writing or changing anything under src/tether/ble, scripts/band.py, the collector, BLE storage or decoders, or when deciding which commands may be sent to the band.
+description: Facts and hard safety rules for talking to the WHOOP 5.0 band directly over Bluetooth LE. Use when writing or changing anything under src/tether/band, src/tether/protocol, scripts/band.py, the collector, BLE storage or decoders, or when deciding which commands may be sent to the band.
 ---
 
 # WHOOP 5.0 over Bluetooth LE

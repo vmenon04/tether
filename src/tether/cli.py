@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 import typer
 
-from tether.ble.firmware_stage import plan_stage, summarize_plan
+from tether.band.firmware_stage import plan_stage, summarize_plan
 from tether.capture.files import (
     NOTIFICATIONS_FILE,
     describe_files,

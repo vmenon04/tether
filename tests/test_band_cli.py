@@ -22,8 +22,14 @@ from typing import Any
 import pytest
 
 from tests.fake_band import FAILURE, MEMFAULT, FakeBand, capture_lines, install
-from tether.ble.autodrain import Config as AutodrainConfig
-from tether.ble.autodrain import Outcome, classify_drain, classify_scan, drain_command, scan_command
+from tether.band.autodrain import Config as AutodrainConfig
+from tether.band.autodrain import (
+    Outcome,
+    classify_drain,
+    classify_scan,
+    drain_command,
+    scan_command,
+)
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "band.py"
 INTERFACE = Path(__file__).resolve().parent / "band_cli.json"
