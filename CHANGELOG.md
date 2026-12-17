@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.14.0](https://github.com/vmenon04/tether/compare/v0.13.0...v0.14.0) (2026-12-17)
+
+
+### Features
+
+* **band:** add read-only history authorization diagnostics ([#72](https://github.com/vmenon04/tether/issues/72)) ([1a5c96d](https://github.com/vmenon04/tether/commit/1a5c96d4b0dfbfd3ee7a25e592e397b2a8b923a0))
+* **band:** count Memfault raw and diagnose stalled transfers ([#71](https://github.com/vmenon04/tether/issues/71)) ([6d79b1d](https://github.com/vmenon04/tether/commit/6d79b1d409dcc53144c46bc437121efb80209470))
+* **band:** decode Memfault chunks and events from the band ([#77](https://github.com/vmenon04/tether/issues/77)) ([074fb79](https://github.com/vmenon04/tether/commit/074fb7941bff6b5e3959842de30bbb3de15daf16))
+* **band:** include configuration reads in the capture diagnosis ([#76](https://github.com/vmenon04/tether/issues/76)) ([965b1d5](https://github.com/vmenon04/tether/commit/965b1d5c3105710aaaeb2f52ec60e854f943aba4))
+* **band:** inspect, stage and install firmware images, owner-gated ([#78](https://github.com/vmenon04/tether/issues/78)) ([e07d0a0](https://github.com/vmenon04/tether/commit/e07d0a08eb5ece4a1686169fe934c699c1ee3d86))
+* **band:** read one approved configuration key with command 121 ([#75](https://github.com/vmenon04/tether/issues/75)) ([f76e3f1](https://github.com/vmenon04/tether/commit/f76e3f1e7731b156ec0be387da190c8b2aa4fc09))
+* **band:** save a diagnostic bundle with every band session ([#69](https://github.com/vmenon04/tether/issues/69)) ([0e5544d](https://github.com/vmenon04/tether/commit/0e5544da8abda0b9f2a8aa88f0a8e1c6c2de889b))
+
+
+### Fixes
+
+* **band:** set the band's clock after a flat battery ([#67](https://github.com/vmenon04/tether/issues/67)) ([fafd330](https://github.com/vmenon04/tether/commit/fafd33057d33bc4e5899c305ce53252b1d9ebcd0))
+
+
+### Documentation
+
+* **band:** correct config-read commands and parse 121 replies offline ([#73](https://github.com/vmenon04/tether/issues/73)) ([4006c25](https://github.com/vmenon04/tether/commit/4006c25021840a91cd8fff456f903cdec8038494))
+* **band:** record the configuration key changes in firmware 50.44.1.0 ([#74](https://github.com/vmenon04/tether/issues/74)) ([cff9a59](https://github.com/vmenon04/tether/commit/cff9a599f2d8181f21d36d1cac8ecb81cd26c17a))
+
 ## [0.13.0](https://github.com/vmenon04/tether/compare/v0.12.0...v0.13.0) (2026-12-08)
 
 
