@@ -6,7 +6,7 @@ It works with a **WHOOP 5.0** band, from a Mac. The protocol was reverse-enginee
 
 ## Safety
 
-The band only receives a short, fixed list of read and transfer commands (`src/tether/ble/commands.py`). Firmware, configuration, alarms, clock writes and anything undocumented are refused in code, and a test checks that.
+The band only receives a short, fixed list of read and transfer commands (`src/tether/ble/commands.py`), plus one write: setting its clock to the Mac's current time. Firmware, configuration, alarms and anything undocumented are refused in code, and a test checks that.
 
 ## How syncing works, and why it matters
 
@@ -28,6 +28,32 @@ TETHER_HOST=myserver TETHER_CAPTURES=/path/to/captures ./scripts/push_ble.sh
 ```
 
 Then reconnect the band in the WHOOP app.
+
+### What a run leaves behind
+
+Each run's folder holds the raw capture (`notifications.jsonl`: every command sent and every notification received), plus:
+
+- `output.log`: everything the run printed, stdout and stderr, one timestamped line each.
+- `diagnostics.json`: every command and its reply code, the transfer states (HISTORY_START, END, COMPLETE), events with battery levels decoded, the band's console text, the storage range before and after, how many history records arrived, and whether the transfer completed or was aborted. For a drain it also has why it stopped, including a timeout.
+
+The diagnosis tells apart a band that **accepted** the history request from one that actually **started a transfer**. A band can answer the request with SUCCESS and then send nothing. `band.py report captures/<run>` prints the same diagnosis for any capture, including ones made before this existed.
+
+When a transfer doesn't start, `transfer_stall` in `diagnostics.json` says what was observed: how long the Mac waited after the band accepted, how many pages were pending, whether the history channel stayed silent, and whether the band kept answering other commands. It names no cause. `console_evidence` counts console lines about the certificate, locks, the clock and transfers. Console logs arrive inside history, so they describe earlier sessions, and none arrive when no transfer starts.
+
+`--memfault` also records the band's Memfault diagnostics channel (`fd4b0007`). It only subscribes and sends no command. Each notification is saved twice: in `notifications.jsonl` with everything else, and in `memfault.jsonl` on its own, with its time and length. The bytes are never decoded or read as WHOOP frames. The `memfault` section of `diagnostics.json` groups them into messages by a rule seen on this band, not a published format, so the rule is stated with every result.
+
+If drains report `accepted_but_no_transfer_started`, the band is withholding history. [When the band withholds history](history-authorization.md) covers what is known, what is stored, and the options.
+
+## If the battery runs flat
+
+When the band's battery runs out, it restarts with its clock at 1 January 2000 and **stores nothing at all** until something sets the clock. Drains still succeed, but bring back no heart rate. The WHOOP app used to set the clock on every connect; without it, set it from the Mac:
+
+```sh
+uv run --group ble python scripts/band.py clock            # sets it only if it is more than a minute off
+uv run --group ble python scripts/band.py clock --check    # only read it
+```
+
+`status` and every drain print the band's clock; "no usable time" means it needs setting. Hours before the clock is set are lost: the band never recorded them.
 
 ## Automatic drains
 

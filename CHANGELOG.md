@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.13.0](https://github.com/vmenon04/tether/compare/v0.12.0...v0.13.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* WHOOP_HOST, WHOOP_CAPTURES and WHOOP_DB_NAME are now TETHER_HOST, TETHER_CAPTURES and TETHER_DB_NAME; dashboard URLs change from /d/whoop-* to /d/tether-*.
+* WHOOP_CLIENT_ID, WHOOP_CLIENT_SECRET, WHOOP_SYNC and PUBLIC_BASE_URL are no longer read by the app.
+
+### Fixes
+
+* **band:** find uv when the drain agent runs under launchd ([#62](https://github.com/vmenon04/tether/issues/62)) ([56d59cf](https://github.com/vmenon04/tether/commit/56d59cf0914c3b65ba26f62c8ee6b1b2d06b5618))
+
+
+### Documentation
+
+* **band:** the gaps after drains were off-wrist time, not a pause ([#59](https://github.com/vmenon04/tether/issues/59)) ([7ad392c](https://github.com/vmenon04/tether/commit/7ad392c1e01ea49ccabc0d17015973263dcc108c))
+
+
+### Internal
+
+* rename the remaining whoop settings and ids to tether ([#64](https://github.com/vmenon04/tether/issues/64)) ([7432e62](https://github.com/vmenon04/tether/commit/7432e62baf01ac96e80051df5799230394ad9a86))
+* retire the WHOOP API integration ([#63](https://github.com/vmenon04/tether/issues/63)) ([bc7c84a](https://github.com/vmenon04/tether/commit/bc7c84a6ffcb750fade867ac559e0897904fe32d))
+
 ## [0.12.0](https://github.com/vmenon04/tether/compare/v0.11.0...v0.12.0) (2026-12-07)
 
 

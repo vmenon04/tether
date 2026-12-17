@@ -6,9 +6,11 @@ server image does not carry it:
     uv run --group ble python scripts/band.py scan
     uv run --group ble python scripts/band.py hr --seconds 120
     uv run --group ble python scripts/band.py status
+    uv run --group ble python scripts/band.py clock
     uv run --group ble python scripts/band.py peek
     uv run --group ble python scripts/band.py drain
     uv run --group ble python scripts/band.py report captures/<run>
+    uv run --group ble python scripts/band.py authorization captures/*
 
 Stages, in order of how much they touch the band:
 
@@ -16,12 +18,23 @@ Stages, in order of how much they touch the band:
     hr      connect WITHOUT pairing, list the band's services, record the standard
             heart-rate stream. Sends nothing.
     status  pair, say hello, read battery and the history range twice.
+    clock   read the band's clock and, if it is more than a minute off, set it to this
+            Mac's time and read it back. A band whose battery ran flat restarts in the
+            year 2000 and stores nothing until its clock is set. --check only reads.
     peek    request stored history and record the first burst. It is NOT acknowledged,
             so the band's sync position does not move and the WHOOP app loses nothing.
             The range is read before and after to prove that.
 
 Every notification is written to captures/<run>/notifications.jsonl before anything
 else happens to it. That directory is git-ignored: it holds biometric data.
+Each run also leaves there output.log (everything it printed, stdout and stderr, with
+times) and diagnostics.json: every command and reply code, the transfer states, events
+(battery level included), console text, the range before and after, how many history
+records arrived, and whether the band merely accepted the request or actually started
+a transfer. `report` prints the same for any capture, old ones included.
+--memfault also records fd4b0007 (Memfault diagnostics). It only subscribes, sends no
+command, and the bytes are kept raw: their format is not documented. Each notification
+is also saved on its own, with its time and length, in memfault.jsonl.
 
     drain   read ALL stored history, acknowledging each chunk once it is on disk.
             This CONSUMES it: the band's sync position moves, and the WHOOP app will
@@ -32,8 +45,17 @@ else happens to it. That directory is git-ignored: it holds biometric data.
             read history the app has already synced, and always restores afterwards.
     restore put the position back for an earlier drain that could not (lost connection).
 
+Offline, reading saved captures only (no Bluetooth):
+
+    report         the summary and diagnosis of one capture.
+    authorization  across many captures: each history request's outcome, the band's
+                   certificate and lock log lines with boot number and time, when the
+                   certificate counter runs out, whether trim has moved, and when the
+                   write head would reach trim at the current rate.
+
 Only the commands in tether.ble.commands.ALLOWED can be sent, plus the history
-acknowledgement, which can only echo the token the band itself just sent.
+acknowledgement, which can only echo the token the band itself just sent, and the
+clock setting, which can only copy this Mac's current time.
 """
 
 from __future__ import annotations
@@ -44,12 +66,14 @@ import dataclasses
 import json
 import sys
 import time
+import traceback
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from tether.ble.capture import (
     HEART_RATE_MEASUREMENT,
+    MEMFAULT_CHARACTERISTIC,
     NOTIFICATIONS_FILE,
     CaptureWriter,
     parse_heart_rate_measurement,
@@ -57,16 +81,21 @@ from tether.ble.capture import (
     summarize,
 )
 from tether.ble.commands import (
+    GET_DEVICE_CONFIG_VALUE,
     META_HISTORY_COMPLETE,
     META_HISTORY_END,
     META_NAMES,
     RESULT_PENDING,
+    SET_CLOCK,
     Command,
     CommandNotAllowedError,
     CommandResponse,
     DataRange,
+    Hello,
     build_allowed,
+    build_config_read,
     build_history_ack,
+    build_set_clock,
     build_trim_restore,
     build_trim_rewind,
     metadata_type,
@@ -75,6 +104,9 @@ from tether.ble.commands import (
     parse_response,
     rewind_page,
 )
+from tether.ble.config_read import parse as parse_config_read
+from tether.ble.diagnostics import DIAGNOSTICS_FILE, OutputLog, diagnose
+from tether.ble.diagnostics import render as render_diagnosis
 from tether.ble.framing import Reassembler
 
 SERVICE = "fd4b0001-cce1-4033-93ce-002d5875f58a"
@@ -111,6 +143,10 @@ The band did not let this Mac read its data channels. It holds one bond at a tim
   1. On the phone: force-quit the WHOOP app and turn Bluetooth off.
   2. On the Mac: System Settings, Bluetooth, and forget any WHOOP entry.
   3. Tap the band until it flashes blue, run this again, and accept the pairing prompt."""
+
+
+# Everything printed in this run, copied into the capture directory once there is one.
+OUTPUT = OutputLog()
 
 
 def say(text: str = "") -> None:
@@ -153,9 +189,10 @@ async def find_band(scan_seconds: float) -> Any:
 class Session:
     """One connection: records everything received and sends only allowed commands."""
 
-    def __init__(self, client: Any, writer: CaptureWriter) -> None:
+    def __init__(self, client: Any, writer: CaptureWriter, *, memfault: bool = False) -> None:
         self.client = client
         self.writer = writer
+        self.memfault = memfault
         self.sequence = 0
         self.streams = {uuid: Reassembler() for uuid in NOTIFY_CHARACTERISTICS}
         self.responses: list[CommandResponse] = []
@@ -186,6 +223,15 @@ class Session:
     async def subscribe(self) -> None:
         for uuid in NOTIFY_CHARACTERISTICS:
             await self.client.start_notify(uuid, self.on_notification)
+        if self.memfault:
+            # Recorded raw (on_notification has no reassembler for it). Optional: a band
+            # without it, or one that refuses, still gets its session.
+            try:
+                await self.client.start_notify(MEMFAULT_CHARACTERISTIC, self.on_notification)
+            except Exception as exc:
+                say(f"fd4b0007 not recorded: {type(exc).__name__}: {exc}")
+            else:
+                say("Recording fd4b0007 (Memfault diagnostics) as well.")
 
     async def send(self, command: Command) -> int:
         self.sequence = (self.sequence + 1) & 0xFF
@@ -251,6 +297,12 @@ class Session:
         """Send and wait for the reply. `min_body` skips a short PENDING reply."""
         seen = len(self.responses)
         await self.send(command)
+        return await self.reply(command, seen, wait_seconds=wait_seconds, min_body=min_body)
+
+    async def reply(
+        self, command: int, seen: int, *, wait_seconds: float = 8.0, min_body: int = 0
+    ) -> CommandResponse | None:
+        """The first final reply to `command` among responses after the first `seen`."""
         deadline = time.monotonic() + wait_seconds
         while time.monotonic() < deadline:
             for response in self.responses[seen:]:
@@ -261,16 +313,34 @@ class Session:
             await asyncio.sleep(0.05)
         return None
 
-    async def hello(self) -> None:
+    async def hello(self) -> Hello | None:
         response = await self.ask(Command.GET_HELLO)
         if response is None:
             say("hello: no reply")
-            return
+            return None
         hello = parse_hello(response.body)
         say(f"hello: {response.result_name}, reply body {len(response.body)} bytes")
         if hello is not None:
             say(f"  battery {hello.battery_percent:.1f}%, band clock {stamp(hello.unix_s)}")
             say(f"  firmware {hello.firmware or 'not in this reply'}")
+        return hello
+
+    async def set_clock(self) -> CommandResponse | None:
+        """Set the band's clock to this Mac's time (command 10) and wait for the reply."""
+        seen = len(self.responses)
+        self.sequence = (self.sequence + 1) & 0xFF
+        await self.write(build_set_clock(self.sequence))
+        return await self.reply(SET_CLOCK, seen)
+
+    async def config_read(self, key: str) -> list[CommandResponse]:
+        """Read one approved configuration key (121) and return every reply to it,
+        PENDING included, waiting a little after the final one for anything late."""
+        seen = len(self.responses)
+        self.sequence = (self.sequence + 1) & 0xFF
+        await self.write(build_config_read(key, self.sequence))
+        await self.reply(GET_DEVICE_CONFIG_VALUE, seen, wait_seconds=10)
+        await asyncio.sleep(2)
+        return [r for r in self.responses[seen:] if r.command == GET_DEVICE_CONFIG_VALUE]
 
     async def data_range(self, label: str) -> DataRange | None:
         response = await self.ask(Command.GET_DATA_RANGE, min_body=65)
@@ -441,7 +511,7 @@ async def open_session(args: argparse.Namespace, stage: str) -> tuple[Any, Sessi
             continue
         directory = new_capture_directory(stage)
         writer = CaptureWriter(directory)
-        session = Session(client, writer)
+        session = Session(client, writer, memfault=getattr(args, "memfault", False))
         say("Subscribing to the data channels. Accept the pairing prompt if macOS shows one ...")
         try:
             await asyncio.wait_for(session.subscribe(), timeout=args.pair_timeout)
@@ -456,10 +526,62 @@ async def open_session(args: argparse.Namespace, stage: str) -> tuple[Any, Sessi
                 say(f"  (already disconnected: {type(disconnect_error).__name__})")
             await asyncio.sleep(2)
             continue
+        OUTPUT.attach(directory)
         write_json(directory / "gatt.json", describe_services(client))
         return client, session, directory
     say(PAIRING_HELP)
     return None
+
+
+CLOCK_LATCHED_SECONDS = 5
+
+
+async def stage_clock(args: argparse.Namespace) -> int:
+    opened = await open_session(args, "clock")
+    if opened is None:
+        return 3
+    client, session, directory = opened
+    try:
+        before = await session.hello()
+        if before is None:
+            say("No clock in the hello reply, so the clock was not touched.")
+            return 4
+        clock = await session.ask(Command.GET_CLOCK)
+        say(
+            f"GET_CLOCK: {clock.result_name}, body {clock.body.hex()}"
+            if clock
+            else "GET_CLOCK: no reply"
+        )
+        drift = int(time.time()) - before.unix_s
+        say(f"The band's clock is {drift:+d} s from this Mac's.")
+        if args.check or abs(drift) <= args.max_drift:
+            say("Not setting it." if args.check else "Close enough; not setting it.")
+            return 0
+        say("Setting the band's clock to this Mac's time ...")
+        response = await session.set_clock()
+        say(f"SET_CLOCK: {response.result_name if response else 'no reply'}")
+        await asyncio.sleep(2)
+        after = await session.hello()
+        clock = await session.ask(Command.GET_CLOCK)
+        say(
+            f"GET_CLOCK: {clock.result_name}, body {clock.body.hex()}"
+            if clock
+            else "GET_CLOCK: no reply"
+        )
+        if after is None:
+            say("No hello reply afterwards, so the new clock is not confirmed.")
+            return 6
+        drift = int(time.time()) - after.unix_s
+        if abs(drift) > CLOCK_LATCHED_SECONDS:
+            say(f"The clock did not take: still {drift:+d} s off. Nothing else was changed.")
+            return 6
+        say(f"The band's clock is set ({drift:+d} s). It should store data again from now.")
+        return 0
+    finally:
+        if client.is_connected:
+            await client.disconnect()
+        session.writer.close()
+        finish(directory)  # summary and diagnostics; the exit code is the one returned above
 
 
 async def stage_status(args: argparse.Namespace) -> int:
@@ -495,6 +617,107 @@ async def stage_status(args: argparse.Namespace) -> int:
         await client.disconnect()
         session.writer.close()
     return finish(directory)
+
+
+CONFIG_FILE = "config_read.json"
+
+
+def _range_json(data_range: DataRange | None) -> dict[str, Any] | None:
+    if data_range is None:
+        return None
+    return {
+        "write_page": data_range.write_page,
+        "trim_page": data_range.trim_page,
+        "write_wrap": data_range.write_wrap,
+        "total_pages": data_range.total_pages,
+    }
+
+
+async def stage_config(args: argparse.Namespace) -> int:
+    """One supervised configuration read (121) of an approved key, with hello and the
+    history range read before and after to show whether anything else changed."""
+    opened = await open_session(args, "config")
+    if opened is None:
+        return 3
+    client, session, directory = opened
+    record: dict[str, Any] = {"key": args.key}
+    try:
+        seen = len(session.responses)
+        await session.hello()
+        hello_before = next(
+            (
+                r
+                for r in session.responses[seen:]
+                if r.command == Command.GET_HELLO and r.result != RESULT_PENDING
+            ),
+            None,
+        )
+        range_before = await session.data_range("before")
+        say(f"Reading configuration key {args.key} (command 121) ...")
+        replies = await session.config_read(args.key)
+        if not replies:
+            say("121: no reply. A timeout does not show the key or command is missing.")
+        for response in replies:
+            parsed = parse_config_read(response)
+            assert parsed is not None
+            say(
+                f"121: {response.result_name}, body {len(response.body)} bytes: "
+                f"{parsed.status.name} ({parsed.status.value})"
+            )
+            say(f"  body {response.body.hex()}")
+            if parsed.key is not None:
+                say(f"  key echo {parsed.key!r}")
+            if parsed.value is not None:
+                say(f"  value {parsed.value!r}")
+            if parsed.problem:
+                say(f"  problem: {parsed.problem}")
+        record["replies"] = [
+            {
+                "result": r.result,
+                "result_name": r.result_name,
+                "body_length": len(r.body),
+                **{
+                    k: (v.name if k == "status" else v)
+                    for k, v in vars(parse_config_read(r)).items()
+                    if k in ("status", "revision", "key", "value", "number", "problem", "body_hex")
+                },
+            }
+            for r in replies
+        ]
+        await asyncio.sleep(2)
+        seen = len(session.responses)
+        await session.hello()
+        hello_after = next(
+            (
+                r
+                for r in session.responses[seen:]
+                if r.command == Command.GET_HELLO and r.result != RESULT_PENDING
+            ),
+            None,
+        )
+        range_after = await session.data_range("after")
+        record["hello_before"] = hello_before.body.hex() if hello_before else None
+        record["hello_after"] = hello_after.body.hex() if hello_after else None
+        record["range_before"] = _range_json(range_before)
+        record["range_after"] = _range_json(range_after)
+        if hello_before and hello_after:
+            # Battery (1-2), clock (6-9) and their neighbours move on their own.
+            changed = [
+                i
+                for i, (a, b) in enumerate(zip(hello_before.body, hello_after.body, strict=False))
+                if a != b
+            ]
+            record["hello_bytes_changed"] = changed
+            say(f"hello bytes that changed: {changed or 'none'}")
+        if range_before and range_after:
+            same_trim = range_after.trim_page == range_before.trim_page
+            record["trim_unchanged"] = same_trim
+            say("Trim page unchanged." if same_trim else "WARNING: trim page moved. Report this.")
+    finally:
+        await client.disconnect()
+        session.writer.close()
+    write_json(directory / CONFIG_FILE, record)
+    return finish(directory, extra={"config_read": record})
 
 
 async def stage_peek(args: argparse.Namespace) -> int:
@@ -637,6 +860,7 @@ async def stage_drain(args: argparse.Namespace) -> int:
         return 3
     client, session, directory = opened
     writer = session.writer
+    drain_info: dict[str, Any] = {"idle_timeout_s": args.idle_timeout}
     try:
         await session.hello()
         before = await session.data_range("before")
@@ -646,6 +870,7 @@ async def stage_drain(args: argparse.Namespace) -> int:
         write_json(directory / RANGE_FILE, dataclasses.asdict(before))
         started = time.monotonic()
         chunks = handled = 0
+        drain_info["timed_out"] = False
         if args.reread_hours:
             pages_back = int(args.reread_hours * REREAD_PAGES_PER_HOUR)
             try:
@@ -686,11 +911,13 @@ async def stage_drain(args: argparse.Namespace) -> int:
                 break
             elif now - last_activity > args.idle_timeout:
                 outcome = f"{args.idle_timeout:.0f} s of silence"
+                drain_info["timed_out"] = True
                 await session.send(Command.ABORT_HISTORICAL_TRANSMITS)
                 break
         writer.sync()
         elapsed = time.monotonic() - started
         say(f"Drain ended with {outcome}: {chunks} chunks acknowledged in {elapsed:.0f} s")
+        drain_info.update(end_reason=outcome, chunks_acknowledged=chunks, seconds=round(elapsed, 1))
         if client.is_connected:
             await asyncio.sleep(1.5)
             after = await session.data_range("after")
@@ -709,13 +936,105 @@ async def stage_drain(args: argparse.Namespace) -> int:
         if client.is_connected:
             await client.disconnect()
         writer.close()
-    return finish(directory)
+    return finish(directory, drain_info)
 
 
-def finish(directory: Path) -> int:
+def finish(
+    directory: Path, drain: dict[str, Any] | None = None, extra: dict[str, Any] | None = None
+) -> int:
+    OUTPUT.attach(directory)
     say()
     say(f"Saved to {directory}/")
     say(render(summarize(directory / NOTIFICATIONS_FILE)))
+    diagnosis = diagnose(directory / NOTIFICATIONS_FILE)
+    data = diagnosis.to_json()
+    if drain is not None:
+        data["drain"] = drain
+    data.update(extra or {})
+    write_json(directory / DIAGNOSTICS_FILE, data)
+    say()
+    say(render_diagnosis(diagnosis))
+    say(f"Full timeline, events and console text: {directory / DIAGNOSTICS_FILE}")
+    return 0
+
+
+def stage_authorization(args: argparse.Namespace) -> int:
+    from tether.ble import authorization as auth
+
+    files = auth.capture_files([Path(d) for d in args.directories])
+    if not files:
+        say("No captures with notifications.jsonl given.")
+        return 2
+    say("History requests:")
+    say(f"  {'capture':24} {'outcome':34} {'trim':>6} {'write':>6} {'pending':>7} {'records':>8}")
+    points = []
+    for path in files:
+        point = auth.first_range(path)
+        if point is not None:
+            points.append(point)
+        diagnosis = diagnose(path)
+        if not diagnosis.history_requests:
+            continue
+        cells = (
+            f"{point.trim_page:>6} {point.write_page:>6} {point.pending:>7} "
+            f"{point.record_estimate:>8}"
+            if point
+            else ""
+        )
+        say(f"  {path.parent.name:24} {diagnosis.outcome.name.lower():34} {cells}")
+
+    events = auth.collect(files)
+    say()
+    say("Certificate and lock lines from the band's console (they arrive inside history,")
+    say("so the newest is older than any stall):")
+    valid = [e for e in events if e.kind == "certificate_valid"]
+    for event in events:
+        if event.kind == "certificate_valid":
+            continue
+        when = stamp(event.band_unix) if event.band_unix else "no band time"
+        value = "" if event.value is None else f" {event.value}"
+        say(f"  boot {event.boot!s:>3}  {when:19}  {event.kind}{value}")
+    if valid:
+        boots = sorted({e.boot for e in valid if e.boot is not None})
+        last = max((e.band_unix for e in valid if e.band_unix), default=None)
+        say(
+            f"  'Stored certificate is valid' {len(valid)}x, boots {boots[0]}-{boots[-1]}"
+            + (f", last {stamp(last)}" if last else "")
+        )
+    runs_out = auth.counter_runs_out(events)
+    if runs_out is not None:
+        say(
+            f"Certificate counter: {runs_out['reading_s']} s at boot {runs_out['from_boot']}"
+            f" ({stamp(runs_out['read_at_unix'])}); at that rate it reaches zero"
+            f" {stamp(runs_out['runs_out_unix'])}."
+        )
+        for check in runs_out["consistency"]:
+            say(
+                f"  boots {check['boots'][0]}->{check['boots'][1]}: counter fell"
+                f" {check['counter_fell_s']} s over {check['band_time_passed_s']} s of band time"
+            )
+
+    say()
+    since = auth.trim_unchanged_since(points)
+    if since is not None:
+        say(f"Trim has not moved since {since} (page {points[-1].trim_page}).")
+    lap = auth.ring_lap(points)
+    if lap is not None:
+        say(
+            f"Writing {lap['pages_per_hour']} pages an hour with {lap['pending_pages']} pending:"
+            f" the write head reaches trim about {stamp(lap['reaches_trim_unix'])}."
+            " What the band does then is not known."
+        )
+    if args.json:
+        data = {
+            "events": [e.to_json() for e in events],
+            "counter": runs_out,
+            "ranges": [dataclasses.asdict(p) for p in points],
+            "trim_unchanged_since": since,
+            "ring_lap": lap,
+        }
+        write_json(Path(args.json), data)
+        say(f"Written to {args.json}")
     return 0
 
 
@@ -724,6 +1043,8 @@ def stage_report(args: argparse.Namespace) -> int:
     if path.is_dir():
         path = path / NOTIFICATIONS_FILE
     say(render(summarize(path)))
+    say()
+    say(render_diagnosis(diagnose(path)))
     return 0
 
 
@@ -741,6 +1062,13 @@ def main() -> int:
     hr.add_argument("--seconds", type=int, default=120)
     status = add("status", "pair, hello, battery, history range twice")
     status.add_argument("--gap", type=int, default=180, help="seconds between range readings")
+    clock = add("clock", "set the band's clock to this Mac's if it is off")
+    clock.add_argument("--check", action="store_true", help="only read the clock")
+    clock.add_argument(
+        "--max-drift", type=int, default=60, help="seconds off before the clock is set"
+    )
+    config = add("config", "read one approved configuration key once (command 121)")
+    config.add_argument("--key", required=True, help="an approved key; see CONFIG_READ_KEYS")
     peek = add("peek", "record the first history burst without acknowledging it")
     peek.add_argument("--burst-timeout", type=float, default=45.0)
     drain = add("drain", "read and CONSUME all unsynced history")
@@ -761,20 +1089,34 @@ def main() -> int:
     )
     restore = add("restore", "put the sync position back for an earlier drain")
     restore.add_argument("directory", help="the drain's capture directory")
-    for stage in (status, peek, drain, restore):
+    for stage in (status, clock, config, peek, drain, restore):
         stage.add_argument("--pair-timeout", type=float, default=90.0)
         stage.add_argument("--attempts", type=int, default=3)
         stage.add_argument("--no-prompt", action="store_true", help="do not wait for Enter")
+        stage.add_argument(
+            "--memfault",
+            action="store_true",
+            help="also record fd4b0007 (Memfault diagnostics), raw; sends no command",
+        )
     report = stages.add_parser("report", help="summarise a saved capture")
     report.add_argument("directory")
+    authorization = stages.add_parser(
+        "authorization", help="certificate, lock and storage evidence across saved captures"
+    )
+    authorization.add_argument("directories", nargs="+")
+    authorization.add_argument("--json", help="also write everything to this file")
 
     args = parser.parse_args()
     if args.stage == "report":
         return stage_report(args)
+    if args.stage == "authorization":
+        return stage_authorization(args)
     runner = {
         "scan": stage_scan,
         "hr": stage_hr,
         "status": stage_status,
+        "clock": stage_clock,
+        "config": stage_config,
         "peek": stage_peek,
         "drain": stage_drain,
         "restore": stage_restore,
@@ -784,11 +1126,18 @@ def main() -> int:
     except ImportError:
         say("bleak is not installed. Run: uv run --group ble python scripts/band.py ...")
         return 1
+    sys.stdout = OUTPUT.stream("stdout", sys.stdout)
+    sys.stderr = OUTPUT.stream("stderr", sys.stderr)
     try:
         return asyncio.run(run_stage(runner[args.stage], args))
     except KeyboardInterrupt:
         say("Stopped. Whatever was received is already on disk.")
         return 130
+    except Exception:
+        traceback.print_exc()  # into output.log as well as the terminal
+        return 1
+    finally:
+        OUTPUT.close()
 
 
 if __name__ == "__main__":
