@@ -1,8 +1,10 @@
-# When the band withholds history
+# When the band withheld history (resolved)
 
-Since mid-December 2026 the band accepts every history request and then sends nothing. This page records what is known about why, from this band's own logs and public reports, and what can be done without changing its firmware or getting around its authorization. Everything here was found by reading captures already on disk; nothing was sent to the band to find it.
+**Resolved on 17 December 2026 by a firmware downgrade.** From mid-December 2026 the band, on firmware 50.44.1.0, accepted every history request and then sent nothing. On 16 December the owner downgraded it to firmware 50.41.1.0 (see [Recovery options](#recovery-options)); on 17 December it served history normally again, and a full drain recovered everything it still held — 215,041 one-per-second records spanning 14 December 10:52 to 17 December 00:11, plus 7,040 optical records, with the band reporting `HISTORY_COMPLETE` and the storage ring caught up to the write head, nothing pending. So the withholding was a behaviour of the 50.44 firmware, **not a persistent authorization lock**, and a version downgrade lifted it with no WHOOP-signed certificate. The only data genuinely lost is 10 December 06:27 to 14 December 10:29, which the band never recorded because its clock was invalid (see [band.md](band.md)).
 
-Labels: **observed** means seen on this band (WHOOP 5.0, hardware WG50_r45, firmware 50.44.1.0). **Reported** means other people's public reports, which this project has not checked. **Hypothesis** means it fits what we see but has not been tested.
+The rest of this page is the investigation as it stood before the downgrade: what this band's own logs and public reports showed, and the authorization-lock hypothesis they pointed to — the hypothesis this band has now disproven. It is kept as the record of how the problem looked and how it was reasoned through. Everything in it was found by reading captures already on disk; nothing was sent to the band to find it.
+
+Labels: **observed** means seen on this band (WHOOP 5.0, hardware WG50_r45, firmware 50.44.1.0). **Reported** means other people's public reports, which this project has not checked. **Hypothesis** means it fit what we saw but had not yet been tested.
 
 `band.py authorization captures/*` prints the evidence below from your own captures. `band.py report captures/<run>` diagnoses one session.
 
@@ -147,6 +149,8 @@ What this shows:
 
 ## How confident we are (15 December, updated after decoding Memfault)
 
+> **Overtaken by the 17 December downgrade.** The table below was the state before the firmware was changed. The top row — "an authorization gate, not a failure" — turned out wrong for this band: downgrading to 50.41.1.0 restored transfers and a full drain recovered the backlog, which a true certificate/authorization lock would not have allowed. It was a 50.44 firmware behaviour. The table is kept as it stood.
+
 | Explanation | Confidence | Why |
 |---|---|---|
 | The firmware is withholding history on purpose (an authorization gate), not failing | **Likely** | Accepted-but-silent on every session since 13 December, the same pattern public reports give for bands whose membership ended. Storage keeps writing, and the command channel keeps answering. It has lasted 2+ days and survived setting the clock. There is no direct log line for it. |
@@ -173,30 +177,30 @@ Answered since this list was first written: the band has rebooted since 13 Decem
 
 Item 1 needs the history to be served again. The others need sources that do not exist publicly, or commands this project does not send.
 
-## Is the stored history intact? (observed, partly)
+## Was the stored history intact? (resolved — yes)
 
-What the band reports is consistent with nothing being lost, but nothing can be read back to prove it:
+Before the downgrade, what the band reported was consistent with nothing being lost, but nothing could be read back to prove it. **The downgrade proved it.** On 17 December a full drain served every page from trim to the write head — 215,041 one-per-second records and 7,040 optical records, the band reporting `HISTORY_COMPLETE` with nothing left pending. So the roughly 2.5 days held back since 14 December were all intact, and are now recovered and imported.
 
-- Trim has stayed at page 42064 since the 11 December 15:39 drain. Nothing has been acknowledged or released since.
-- The write head keeps rising, about 244 pages an hour since the clock was set (14 December 10:33 to 15 December 12:03). The band's record estimate has risen by about one record a second since the clock was set, so it is storing a record each second again.
-- This project moves trim only with command 23: the acknowledgement that echoes the band's own token, and the owner-approved restore and re-read. No drain has sent either since 11 December, because no chunk has arrived.
+As it stood on 15 December, before that was known:
 
-At that rate **the write head reaches trim around 4 to 5 January 2027**, when the ring is full (earlier estimates of 8 January used about 210 pages an hour). What the band does then (stop, overwrite the oldest, or something else) is not known. Data from 10 December 06:27 to 14 December 10:29 was never recorded, because the clock was invalid.
+- Trim had stayed at page 42064 since the 11 December 15:39 drain. Nothing had been acknowledged or released since.
+- The write head kept rising, about 244 pages an hour since the clock was set (14 December 10:33 to 15 December 12:03). The band's record estimate rose by about one record a second, so it was storing a record each second again.
+- This project moves trim only with command 23: the acknowledgement that echoes the band's own token, and the owner-approved restore and re-read. No drain sent either between 11 and 17 December, because no chunk arrived.
+
+The earlier worry — that the write head would reach trim and the ring fill around 4 to 5 January 2027 before the lock lifted — no longer applies: the backlog was drained on 17 December, well before then. Data from 10 December 06:27 to 14 December 10:29 was never recorded, because the clock was invalid; that stretch is genuinely gone, not recoverable from the band.
 
 ## Recovery options
 
-Ruled out, because they modify firmware or get around authorization:
+**What resolved it, on 16–17 December 2026.** The owner downgraded the band to firmware 50.41.1.0, an unofficial image reported to restore history. This is a firmware write — normally in `NEVER` — from an image that cannot be verified offline, and it can make the band unusable if the older firmware will not boot. The risk was real and the choice was the owner's, on their own single-user device. On this band it installed without bricking, kept the clock and the stored history ring intact, and transfers worked again immediately: the next day's full drain pulled the whole backlog. Tether gates this behind staged, verified, owner-confirmed steps (`band.py firmware-stage`, then `--commit` with a second typed confirmation); it is never something the tool does on its own, and it is not a recommendation to anyone else.
 
-- **Downgrading the firmware.** An unofficial 50.41.1.0 image is reported to restore history. It is a firmware write (`NEVER`), from an unverified image, and could make the band unusable.
+Still ruled out, because they get around WHOOP's authorization rather than change the firmware:
+
 - **Sending the certificate or lock commands (155–159).** These are WHOOP's authorization path. The certificate is signed by WHOOP and bound to the band.
 - **Moving trim or the read pointer.** `FORCE_TRIM` and `SET_READ_POINTER` can lose data, and would not authorize anything.
 - **Clock tricks**, such as setting the clock back to make a certificate look valid.
 - **The official WHOOP app.** This project does not reconnect the band to it, even once. That is the owner's decision: the membership has ended, and reconnecting could lock the band further.
 
-Still open:
+Also relevant, independent of history:
 
-- **Keep watching, read-only.** Every drain records a full diagnosis. If the band starts serving history again, the next drain records it, and acknowledges it only as each chunk reaches disk.
-- **Live heart rate.** The standard heart-rate service (`0x2A37`) is reported to keep working on locked bands without a token. It gives heart rate and R-R intervals only while connected, so it needs a collector that stays connected. The other nightly metrics would not be available.
-- **Memfault is decoded** and names no lock state. `hello_lock_timeout_100ms` has been read once: its value is `0`, meaning unknown (see above).
-- **The deadline.** If history is to be read at all, it has to be before the ring fills, around 4 to 5 January 2027.
-- **Keep the battery charged.** The battery fell from 45.6% to 38.4% between 14 December 11:41 and 15 December 12:03, about 7 points a day. If it runs flat the clock resets again, and the band stores nothing until the clock is set (10 to 14 December). Sessions of this project neither add to nor take from the stored history while it is withheld; experiments that change trim are not being run.
+- **Live heart rate.** The standard heart-rate service (`0x2A37`) keeps working with no token, on a locked band or an unlocked one. It gives heart rate and R-R intervals only while connected, so it needs a collector that stays connected; the other nightly metrics are not on that service.
+- **Keep the battery charged.** If it runs flat the clock resets and the band stores nothing until the clock is set — that is exactly how 10 to 14 December was lost. The battery fell about 7 points a day while idle in mid-December.

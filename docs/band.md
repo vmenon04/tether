@@ -2,7 +2,7 @@
 
 WHOOP's API serves scores computed on WHOOP's servers, and only while you have a membership. The band itself stores a record every second: heart rate, R-R intervals, movement, steps, skin temperature, blood oxygen during sleep, and whether you are awake or asleep. This part of the project copies those records over Bluetooth and computes its own nightly and per-minute metrics, using published methods rather than WHOOP's.
 
-It works with a **WHOOP 5.0** band, from a Mac. The protocol was reverse-engineered by other projects, not documented by WHOOP; the decoder comes from [LeonardSEO/wearable5.0](https://github.com/LeonardSEO/wearable5.0). Expect rough edges. It has been tested on one band, on firmware 50.43.2.0 and 50.44.1.0.
+It works with a **WHOOP 5.0** band, from a Mac. The protocol was reverse-engineered by other projects, not documented by WHOOP; the decoder comes from [LeonardSEO/wearable5.0](https://github.com/LeonardSEO/wearable5.0). Expect rough edges. It has been tested on one band, on firmware 50.43.2.0, 50.44.1.0 and 50.41.1.0.
 
 ## Safety
 
@@ -42,7 +42,7 @@ When a transfer doesn't start, `transfer_stall` in `diagnostics.json` says what 
 
 `--memfault` also records the band's Memfault diagnostics channel (`fd4b0007`). It only subscribes and sends no command. Each notification is saved twice: in `notifications.jsonl` with everything else, and in `memfault.jsonl` on its own, with its time and length. The bytes are never decoded or read as WHOOP frames. The `memfault` section of `diagnostics.json` groups them into messages by a rule seen on this band, not a published format, so the rule is stated with every result.
 
-If drains report `accepted_but_no_transfer_started`, the band is withholding history. [When the band withholds history](history-authorization.md) covers what is known, what is stored, and the options.
+If drains report `accepted_but_no_transfer_started`, the band is withholding history. On this band that happened on firmware 50.44.1.0 from mid-December 2026, and was resolved on 17 December by a firmware downgrade to 50.41.1.0, after which a full drain recovered the backlog. [When the band withheld history](history-authorization.md) is the full record.
 
 ## If the battery runs flat
 
