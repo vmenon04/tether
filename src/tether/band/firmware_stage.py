@@ -120,7 +120,7 @@ class StagingReply(Protocol):
 
 
 class StagingSession(Protocol):
-    """The three band calls staging makes. The real `scripts/band.py` Session satisfies it;
+    """The three band calls staging makes. `firmware_live.StagingLink` satisfies it;
     a test can pass a fake. There is deliberately no commit (144) method anywhere."""
 
     async def firmware_start_load(self) -> StagingReply | None: ...
@@ -190,7 +190,7 @@ class CommitSession(Protocol):
 
 async def run_commit(session: CommitSession) -> StageOutcome:
     """Send the install (144). IRREVERSIBLE. Call only after a same-session verify SUCCESS
-    and the owner's separate commit confirmation; `scripts/band.py` enforces both."""
+    and the owner's separate commit confirmation; `firmware_live` enforces both."""
     reply = await session.firmware_commit()
     if reply is None or reply.result != RESULT_SUCCESS:
         return StageOutcome(False, 0, _reply_name(reply), f"commit: {_reply_name(reply)}")

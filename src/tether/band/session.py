@@ -10,17 +10,9 @@ from pathlib import Path
 from typing import Any
 
 from tether.band.commands import (
-    FIRMWARE_COMMIT,
-    FIRMWARE_LOAD_DATA,
-    FIRMWARE_START_LOAD,
-    FIRMWARE_VERIFY,
     SET_CLOCK,
     build_allowed,
     build_config_read,
-    build_firmware_commit,
-    build_firmware_load_data,
-    build_firmware_start_load,
-    build_firmware_verify,
     build_history_ack,
     build_set_clock,
     build_trim_restore,
@@ -213,34 +205,6 @@ class Session:
         await self.reply(GET_DEVICE_CONFIG_VALUE, seen, wait_seconds=10)
         await asyncio.sleep(2)
         return [r for r in self.responses[seen:] if r.command == GET_DEVICE_CONFIG_VALUE]
-
-    async def firmware_start_load(self) -> CommandResponse | None:
-        """Begin staging a firmware image (142). DESTRUCTIVE; installs nothing."""
-        seen = len(self.responses)
-        self.sequence = (self.sequence + 1) & 0xFF
-        await self.write(build_firmware_start_load(self.sequence))
-        return await self.reply(FIRMWARE_START_LOAD, seen)
-
-    async def firmware_load_data(self, offset: int, data: bytes) -> CommandResponse | None:
-        """Stage one chunk at `offset` (143). DESTRUCTIVE; installs nothing."""
-        seen = len(self.responses)
-        self.sequence = (self.sequence + 1) & 0xFF
-        await self.write(build_firmware_load_data(offset, data, self.sequence))
-        return await self.reply(FIRMWARE_LOAD_DATA, seen, wait_seconds=5)
-
-    async def firmware_verify(self) -> CommandResponse | None:
-        """Ask the band to verify the staged image (83). Checks only; writes nothing."""
-        seen = len(self.responses)
-        self.sequence = (self.sequence + 1) & 0xFF
-        await self.write(build_firmware_verify(self.sequence))
-        return await self.reply(FIRMWARE_VERIFY, seen, wait_seconds=30)
-
-    async def firmware_commit(self) -> CommandResponse | None:
-        """Install the staged image (144). IRREVERSIBLE; the downgrade itself."""
-        seen = len(self.responses)
-        self.sequence = (self.sequence + 1) & 0xFF
-        await self.write(build_firmware_commit(self.sequence))
-        return await self.reply(FIRMWARE_COMMIT, seen, wait_seconds=30)
 
     async def data_range(self, label: str) -> DataRange | None:
         response = await self.ask(Command.GET_DATA_RANGE, min_body=65)

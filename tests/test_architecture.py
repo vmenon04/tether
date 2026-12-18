@@ -103,6 +103,16 @@ def test_only_the_command_module_builds_frames() -> None:
     assert importing("build_frame") == {"band/commands.py"}
 
 
+def test_only_the_live_firmware_module_can_build_the_install() -> None:
+    assert importing("build_firmware_commit") == {"band/firmware_live.py"}
+
+
+def test_the_session_has_no_firmware_method() -> None:
+    from tether.band.session import Session
+
+    assert not [name for name in vars(Session) if "firmware" in name]
+
+
 def test_only_the_connection_module_imports_bleak() -> None:
     assert importing("bleak") == {"band/connection.py"}
 
