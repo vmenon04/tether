@@ -29,7 +29,7 @@ from tether.protocol.packets import RESULT_SUCCESS
 # from, so staging is refused below this (the threshold OpenStrap's own flow uses).
 FIRMWARE_MIN_BATTERY = 50.0
 
-# The word the owner must type before a live staging run; see scripts/band.py.
+# The word the owner must type before a live staging run; see band/firmware_live.py.
 STAGE_CONFIRMATION = "stage"
 
 # The separate phrase the owner must type before the irreversible commit (144). Deliberately

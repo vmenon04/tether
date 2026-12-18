@@ -1,6 +1,6 @@
 # Tether
 
-Single-user, self-hosted: a WHOOP 5.0 band's own metrics, read over Bluetooth, plus a read-only archive of the owner's WHOOP API data. Experiments were retired on 2026-12-02 (git tag `experiments-final`); the WHOOP API integration (OAuth, webhooks, sync) on 2026-12-08 (git tag `whoop-api-final`). Docker Compose, locally or behind a tunnel. How it works: `docs/architecture.md`; user docs: `README.md`, `docs/band.md`, `docs/history-authorization.md`, `docs/whoop-comparison.md`. `docs/index.md` is the public overview of the methods, with citations, published with the other docs at docs.vasumenon.com/tether; keep every claim in it matched to the code and its source.
+Single-user, self-hosted: a WHOOP 5.0 band's own metrics, read over Bluetooth, plus a read-only archive of the owner's WHOOP API data. Experiments were retired on 2026-12-02 (git tag `experiments-final`); the WHOOP API integration (OAuth, webhooks, sync) on 2026-12-08 (git tag `whoop-api-final`). Docker Compose, locally or behind a tunnel. How it works: `docs/architecture.md`; user docs: `README.md`, `docs/band.md`, `docs/firmware.md`, `docs/history-authorization.md`, `docs/whoop-comparison.md`. `docs/index.md` is the public overview of the methods, with citations, published with the other docs at docs.vasumenon.com/tether; keep every claim in it matched to the code and its source.
 
 ## Commands
 
@@ -31,6 +31,7 @@ Changes reach `main` only through pull requests that pass CI (the ruleset requir
 3. Timestamps are UTC (`timestamptz`) with WHOOP's `timezone_offset` kept. A day is a local calendar date (`LOCAL_TIMEZONE`, copied into `app_config` by `setup-db`). The day-to-outcome mapping lives only in the `daily_outcomes` view (migration 0003, replaced by 0006, which adds the 14:00 local wake cutoff, and by 0012, which drops its tags column); Grafana and the WHOOP comparison read the view and nothing re-derives it. To change the view, add a migration with the full `CREATE OR REPLACE VIEW`.
 4. Config comes from env vars through `Settings`. The database URL is built from `POSTGRES_*` parts with `URL.create` (never by string interpolation), in `Settings.db_url` and Alembic alike. Never commit secrets. Never log tokens or an Authorization header.
 5. Cloudflare Access protects every path. No login system in the app. Nothing public may read the database.
+6. Code is split into `protocol`, `capture`, `band` and `pipeline` (`docs/architecture.md`). Which part may import which is enforced by `tests/test_architecture.py`: the server never imports `band`, and only `band/` can reach the device.
 
 ## Conventions
 
