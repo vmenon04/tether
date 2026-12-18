@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from tether.ble.autodrain import (
+from tether.band.autodrain import (
     RESTORE_FAILED_MARK,
     STALE_BOND_MARK,
     Alert,

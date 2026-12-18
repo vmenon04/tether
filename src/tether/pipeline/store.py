@@ -1,53 +1,22 @@
 """Write band nights to `ble_nights` and their measures to `metric_values`, minutes to
-`ble_minutes`, band events to `ble_events`, and pick captures to import."""
+`ble_minutes` and band events to `ble_events`."""
 
 from __future__ import annotations
 
 import dataclasses
-import re
-from collections.abc import Iterable, Sequence
-from datetime import UTC, date, datetime, timedelta
-from pathlib import Path
+from collections.abc import Sequence
+from datetime import UTC, date, datetime
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete, func, text, tuple_
 from sqlalchemy.dialects.postgresql import insert
 
-from tether.ble.capture import NOTIFICATIONS_FILE
-from tether.ble.decode import BandEvent
-from tether.ble.metrics import NightMetrics
-from tether.ble.minutes import Minute
 from tether.db import SessionFactory
 from tether.models import BleEvent, BleMinute, BleNight, MetricValue
-from tether.registry import NIGHTLY
-
-# Capture directories are named by `band.py` as YYYYMMDD-HHMMSS-<stage>, in the
-# capturing computer's local time.
-CAPTURE_NAME = re.compile(r"^(\d{8}-\d{6})-")
-
-
-def capture_time(directory: Path, tz: ZoneInfo) -> datetime:
-    """When a capture was taken: from its name (read in `tz`), or its modification time."""
-    match = CAPTURE_NAME.match(directory.name)
-    if match:
-        return datetime.strptime(match.group(1), "%Y%m%d-%H%M%S").replace(tzinfo=tz)
-    return datetime.fromtimestamp(directory.stat().st_mtime, UTC)
-
-
-def recent_captures(root: Path, since: datetime | None, tz: ZoneInfo) -> list[Path]:
-    """Notification files of captures taken at or after `since` (all if None), oldest first.
-
-    A capture only holds history recorded before it was taken, so a night ending at T
-    is in no capture older than T. A re-read capture also holds older nights; those
-    are recomputed only if they gain records (see `store_nights`).
-    """
-    found = [
-        (capture_time(directory, tz), directory / NOTIFICATIONS_FILE)
-        for directory in root.iterdir()
-        if (directory / NOTIFICATIONS_FILE).is_file()
-    ]
-    return [path for taken, path in sorted(found) if since is None or taken >= since]
+from tether.pipeline.metrics import NightMetrics
+from tether.pipeline.minutes import Minute
+from tether.pipeline.registry import NIGHTLY
+from tether.protocol.decode import BandEvent
 
 
 def _night_row(night: NightMetrics, decoder_version: str) -> dict[str, Any]:
@@ -204,17 +173,6 @@ async def store_events(
             result = await session.execute(statement)
             count += result.rowcount  # type: ignore[attr-defined]
     return count
-
-
-def since_days(days: int | None, now: datetime | None = None) -> datetime | None:
-    if days is None:
-        return None
-    return (now or datetime.now(UTC)) - timedelta(days=days)
-
-
-def describe_files(files: Iterable[Path]) -> str:
-    names = [path.parent.name for path in files]
-    return ", ".join(names) if names else "none"
 
 
 async def refresh_derived(session_factory: SessionFactory) -> None:

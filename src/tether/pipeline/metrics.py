@@ -39,7 +39,7 @@ from scipy.interpolate import CubicSpline
 from scipy.signal import detrend, filtfilt, firwin, kaiserord
 from scipy.signal.windows import tukey
 
-from tether.ble.decode import Biometric
+from tether.protocol.decode import Biometric
 
 METRICS_VERSION = "ble-nightly-3"
 

@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Every metric follows the same rules: a published method chosen first, declared once in `registry.py`, compared with WHOOP where WHOOP has a counterpart, and never tuned to agree with WHOOP. Public docs show statistics only, never a night's own values.
+        Every metric follows the same rules: a published method chosen first, declared once in `pipeline/registry.py`, compared with WHOOP where WHOOP has a counterpart, and never tuned to agree with WHOOP. Public docs show statistics only, never a night's own values.
   - type: textarea
     id: what
     attributes:

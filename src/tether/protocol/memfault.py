@@ -26,15 +26,11 @@ not named.
 
 from __future__ import annotations
 
-import json
 import re
 import struct
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
-
-from tether.ble.capture import MEMFAULT_CHARACTERISTIC, read_capture
 
 # --- the Memfault SDK's constants -------------------------------------------------------------
 
@@ -173,30 +169,6 @@ def candidate_unix(data: bytes) -> list[int]:
             value = int.from_bytes(data[at + 1 : at + 5], "big")
             if _PLAUSIBLE_UNIX[0] <= value <= _PLAUSIBLE_UNIX[1]:
                 found.append(value)
-    return found
-
-
-def read_notifications(path: Path) -> list[Notification]:
-    """Every Memfault notification in a capture file (`notifications.jsonl`), raw."""
-    found: list[Notification] = []
-    for line in read_capture(path):
-        if line["dir"] == "rx" and str(line["char"]).lower() == MEMFAULT_CHARACTERISTIC:
-            found.append(Notification(len(found) + 1, float(line["t"]), bytes.fromhex(line["hex"])))
-    return found
-
-
-def read_memfault_file(path: Path) -> list[Notification]:
-    """The same from `memfault.jsonl`, checking each stored length against its bytes."""
-    found = []
-    with path.open(encoding="utf-8") as handle:
-        for line in handle:
-            if not line.strip():
-                continue
-            row = json.loads(line)
-            data = bytes.fromhex(row["hex"])
-            if row["length"] != len(data):
-                raise ValueError(f"notification {row['n']}: length {row['length']} != {len(data)}")
-            found.append(Notification(int(row["n"]), float(row["t"]), data))
     return found
 
 

@@ -2,7 +2,7 @@
 
 A string found in an image shows that the text is in the file, not that the code behind it
 runs, is enabled, or is reachable. Nothing here parses, decompresses or verifies a vendor
-container, and nothing builds or sends a firmware command (see `ble/commands.py:NEVER`).
+container, and nothing builds or sends a firmware command (see `band/commands.py:NEVER`).
 """
 
 from __future__ import annotations

@@ -7,7 +7,7 @@ live send lives in `scripts/band.py` behind a typed confirmation.
 The sequence is start-load (142), then the image in `FIRMWARE_CHUNK_BYTES` chunks as
 load-data (143), then verify (83). It never includes the commit (144): staging writes the
 image into the band's flash but installs nothing, so this changes no firmware and cannot
-restore withheld history on its own. See the section note in `commands.py`.
+restore withheld history on its own. See the section note in `band/commands.py`.
 """
 
 from __future__ import annotations
@@ -17,19 +17,19 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
-from tether.ble.commands import (
+from tether.band.commands import (
     FIRMWARE_CHUNK_BYTES,
-    RESULT_SUCCESS,
     build_firmware_load_data,
     build_firmware_start_load,
     build_firmware_verify,
 )
+from tether.protocol.packets import RESULT_SUCCESS
 
 # A flash that runs out of battery part-way is the one failure the owner cannot recover
 # from, so staging is refused below this (the threshold OpenStrap's own flow uses).
 FIRMWARE_MIN_BATTERY = 50.0
 
-# The word the owner must type before a live staging run; see scripts/band.py.
+# The word the owner must type before a live staging run; see band/firmware_live.py.
 STAGE_CONFIRMATION = "stage"
 
 # The separate phrase the owner must type before the irreversible commit (144). Deliberately
@@ -120,7 +120,7 @@ class StagingReply(Protocol):
 
 
 class StagingSession(Protocol):
-    """The three band calls staging makes. The real `scripts/band.py` Session satisfies it;
+    """The three band calls staging makes. `firmware_live.StagingLink` satisfies it;
     a test can pass a fake. There is deliberately no commit (144) method anywhere."""
 
     async def firmware_start_load(self) -> StagingReply | None: ...
@@ -190,7 +190,7 @@ class CommitSession(Protocol):
 
 async def run_commit(session: CommitSession) -> StageOutcome:
     """Send the install (144). IRREVERSIBLE. Call only after a same-session verify SUCCESS
-    and the owner's separate commit confirmation; `scripts/band.py` enforces both."""
+    and the owner's separate commit confirmation; `firmware_live` enforces both."""
     reply = await session.firmware_commit()
     if reply is None or reply.result != RESULT_SUCCESS:
         return StageOutcome(False, 0, _reply_name(reply), f"commit: {_reply_name(reply)}")

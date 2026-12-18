@@ -10,7 +10,7 @@ Labels: **observed** means seen on this band (WHOOP 5.0, hardware WG50_r45, firm
 
 ## How a history transfer works
 
-The commands this project sends, all on the allowlist in `src/tether/ble/commands.py`:
+The commands this project sends, all on the allowlist in `src/tether/band/commands.py`:
 
 1. `GET_HELLO` (145) and `GET_DATA_RANGE` (34) read the band's state and its storage ring: read, write and trim pages, and a record estimate.
 2. `SEND_HISTORICAL_DATA` (22) asks for history. The band replies SUCCESS.
@@ -69,7 +69,7 @@ Not through anything this project can read now:
 - **`GET_DATA_RANGE`.** No field changed at the transition except the pointers.
 - **Live events.** Only battery levels.
 - **The console.** It logs the state, but its logs arrive inside history, so none arrive while history is withheld.
-- **Memfault (`fd4b0007`).** It is the only channel that still reports current state. Decoded on 15 December (`tether.ble.memfault`): the payloads are standard Memfault SDK chunks, and all three messages pass the SDK's CRC. They hold one reboot event and two hourly heartbeats (next sections). None of them names a lock or authorization state. The heartbeats carry 117 metrics whose names are defined in WHOOP's firmware, so they stay numbers.
+- **Memfault (`fd4b0007`).** It is the only channel that still reports current state. Decoded on 15 December (`tether.protocol.memfault`): the payloads are standard Memfault SDK chunks, and all three messages pass the SDK's CRC. They hold one reboot event and two hourly heartbeats (next sections). None of them names a lock or authorization state. The heartbeats carry 117 metrics whose names are defined in WHOOP's firmware, so they stay numbers.
 
 Both candidates have since been tried: the Memfault messages are decoded (above), and `hello_lock_timeout_100ms` has been read with command 121 (next section).
 
@@ -95,7 +95,7 @@ The format of 121, as ryanbr/noop documents it (`PROTOCOL_CONFIGURATION.md`) for
 
 noop counts a value only with result 1 and an echoed key that matches the one asked for, and warns that a timeout proves nothing. It does not say whether 121 answers PENDING first, as hello and the range do, nor does it call 121 read-only: "supported" there means the band recognised the command. No console line shows the official app ever sending 121.
 
-`tether.ble.config_read` parses these replies. 121 is still not in `ALLOWED`. The owner approved one supervised read on 15 December 2026, so `build_config_read` can build exactly one request: `hello_lock_timeout_100ms`, revision 1. Any other key is refused, and nothing builds 115 to 120 or 128. `band.py config --key hello_lock_timeout_100ms --memfault` sends it, with hello and the history range read before and after.
+`tether.protocol.config_read` parses these replies. 121 is still not in `ALLOWED`. The owner approved one supervised read on 15 December 2026, so `build_config_read` can build exactly one request: `hello_lock_timeout_100ms`, revision 1. Any other key is refused, and nothing builds 115 to 120 or 128. `band.py config --key hello_lock_timeout_100ms --memfault` sends it, with hello and the history range read before and after.
 
 **On 50.44.1.0 (observed, 15 December 2026, one read):**
 

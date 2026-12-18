@@ -7,26 +7,25 @@ from pathlib import Path
 
 import pytest
 
-from tether.ble import config_read
-from tether.ble.capture import NOTIFICATIONS_FILE
-from tether.ble.commands import (
+from tether.band.commands import (
     ALLOWED,
     CONFIG_READ_KEYS,
     CommandNotAllowedError,
     build_allowed,
     build_config_read,
-    parse_response,
 )
-from tether.ble.config_read import (
-    GET_DEVICE_CONFIG_VALUE,
+from tether.capture.files import NOTIFICATIONS_FILE
+from tether.capture.records import read_config_replies
+from tether.protocol import config_read
+from tether.protocol.config_read import (
     GET_FF_VALUE,
     ConfigRead,
     Status,
     parse,
-    reads_in,
 )
-from tether.ble.framing import check_frame
-from tether.ble.vendor.whoop5 import synth
+from tether.protocol.framing import check_frame
+from tether.protocol.packets import GET_DEVICE_CONFIG_VALUE, parse_response
+from tether.protocol.vendor.whoop5 import synth
 
 REPLIES = "fd4b0003-cce1-4033-93ce-002d5875f58a"
 KEY = "hello_lock_timeout_100ms"
@@ -133,7 +132,7 @@ def test_reads_in_a_capture(tmp_path: Path) -> None:
             for i, f in enumerate(lines)
         )
     )
-    assert [r.status for r in reads_in(path)] == [Status.VALUE, Status.KEY_REJECTED]
+    assert [r.status for r in read_config_replies(path)] == [Status.VALUE, Status.KEY_REJECTED]
 
 
 @pytest.mark.parametrize("command", [115, 116, 117, 118, 119, 120, GET_DEVICE_CONFIG_VALUE, 128])

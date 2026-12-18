@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from tether.ble import decode as ble_decode
-from tether.ble.commands import parse_record_header
-from tether.ble.framing import check_frame
-from tether.ble.vendor import whoop5
-from tether.ble.vendor.whoop5 import decode as vendored_decode
-from tether.ble.vendor.whoop5 import framing as vendored_framing
-from tether.ble.vendor.whoop5 import synth
+from tether.protocol import decode as ble_decode
+from tether.protocol.framing import check_frame
+from tether.protocol.packets import parse_record_header
+from tether.protocol.vendor import whoop5
+from tether.protocol.vendor.whoop5 import decode as vendored_decode
+from tether.protocol.vendor.whoop5 import framing as vendored_framing
+from tether.protocol.vendor.whoop5 import synth
 
 
 def test_biometric_record_decodes_to_named_fields() -> None:
@@ -36,7 +36,7 @@ def test_decoder_version_names_the_vendored_commit() -> None:
 
 
 def test_vendored_code_cannot_build_commands() -> None:
-    """Only tether.ble.commands may build a frame to send. The upstream builders
+    """Only tether.band.commands may build a frame to send. The upstream builders
     were removed when the decoder was vendored; an update must remove them again."""
     for module in (whoop5, vendored_framing, vendored_decode):
         assert not hasattr(module, "build_command")

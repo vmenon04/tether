@@ -2,7 +2,7 @@
 
 A launchd agent runs this every hour or so (see docs/band.md, "Automatic drains"). Most
 runs do nothing: a drain is due only about a day after the last good one, and only
-when the band is in range. The decisions live in `tether.ble.autodrain`; the drain is
+when the band is in range. The decisions live in `tether.band.autodrain`; the drain is
 `scripts/band.py drain`, so the band gets only the commands it already sends.
 
     uv run python scripts/auto_drain.py            # one run, as the agent does
@@ -29,7 +29,7 @@ from pathlib import Path
 
 import httpx
 
-from tether.ble.autodrain import Alert, Config, Notifier, Outcome, Runner, State, run_once
+from tether.band.autodrain import Alert, Config, Notifier, Outcome, Runner, State, run_once
 
 SUPPORT = Path.home() / "Library" / "Application Support" / "tether"
 CONFIG = SUPPORT / "auto-drain-config.json"

@@ -2,7 +2,7 @@
 
 This module only READS replies already in a capture; it builds nothing. Neither
 command is in ALLOWED. The one 121 request this project may send is built by
-`commands.build_config_read`, for the keys the owner approved (2026-12-15).
+`band.commands.build_config_read`, for the keys the owner approved (2026-12-15).
 
 Layout, as ryanbr/noop documents it (`PROTOCOL_CONFIGURATION.md`), version-bounded to
 firmware **50.42.1.0**. Nothing here is confirmed on 50.44.1.0.
@@ -32,13 +32,14 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from enum import Enum
-from pathlib import Path
 
-from tether.ble.capture import read_capture
-from tether.ble.commands import RESULT_PENDING, RESULT_SUCCESS, CommandResponse, parse_response
-from tether.ble.framing import Reassembler
+from tether.protocol.packets import (
+    GET_DEVICE_CONFIG_VALUE,
+    RESULT_PENDING,
+    RESULT_SUCCESS,
+    CommandResponse,
+)
 
-GET_DEVICE_CONFIG_VALUE = 121
 GET_FF_VALUE = 128
 CONFIG_READS = {GET_DEVICE_CONFIG_VALUE: "device_config", GET_FF_VALUE: "feature_flag"}
 BODY_LENGTH = 65
@@ -144,19 +145,3 @@ def parse(response: CommandResponse) -> ConfigRead | None:
         return make(Status.MALFORMED, key=key, problem=f"value field: {problem or 'empty'}")
     number = float(value) if _NUMBER.match(value) else None
     return make(Status.VALUE, key=key, value=value, number=number)
-
-
-def reads_in(path: Path) -> list[ConfigRead]:
-    """Every reply to 121 or 128 in one capture, in order, PENDING replies included."""
-    found = []
-    stream = Reassembler()
-    for row in read_capture(path):
-        if row["dir"] != "rx" or not str(row["char"]).lower().startswith("fd4b0003"):
-            continue
-        for frame in stream.feed(bytes.fromhex(row["hex"])):
-            response = parse_response(frame)
-            if response is not None:
-                parsed = parse(response)
-                if parsed is not None:
-                    found.append(parsed)
-    return found

@@ -6,16 +6,18 @@ import io
 import json
 from pathlib import Path
 
-from tether.ble.capture import MEMFAULT_CHARACTERISTIC, NOTIFICATIONS_FILE, summarize
-from tether.ble.commands import Command, build_allowed, build_config_read
-from tether.ble.diagnostics import (
-    OUTPUT_FILE,
+from tether.band.commands import build_allowed, build_config_read
+from tether.band.output import OUTPUT_FILE, OutputLog
+from tether.capture.diagnostics import (
     Outcome,
-    OutputLog,
     diagnose,
     render,
 )
-from tether.ble.vendor.whoop5 import synth
+from tether.capture.files import NOTIFICATIONS_FILE
+from tether.capture.summary import summarize
+from tether.protocol.gatt import MEMFAULT_CHARACTERISTIC
+from tether.protocol.packets import Command
+from tether.protocol.vendor.whoop5 import synth
 
 COMMAND = "fd4b0002-cce1-4033-93ce-002d5875f58a"
 REPLIES = "fd4b0003-cce1-4033-93ce-002d5875f58a"

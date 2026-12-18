@@ -9,10 +9,10 @@ import json
 from pathlib import Path
 from typing import Any
 
-from tether.ble.metrics import METRICS_VERSION
-from tether.ble.minutes import MINUTES_VERSION
 from tether.config import Settings
-from tether.registry import ALL, METRICS
+from tether.pipeline.metrics import METRICS_VERSION
+from tether.pipeline.minutes import MINUTES_VERSION
+from tether.pipeline.registry import ALL, METRICS
 
 DS = {"type": "postgres", "uid": "tether-pg"}
 OUT = Path(__file__).resolve().parent.parent / "grafana" / "dashboards"

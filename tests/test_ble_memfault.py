@@ -7,16 +7,16 @@ from pathlib import Path
 
 import pytest
 
-from tether.ble.capture import MEMFAULT_CHARACTERISTIC, CaptureWriter
-from tether.ble.memfault import (
+from tether.capture.files import CaptureWriter
+from tether.capture.records import read_memfault, read_memfault_file
+from tether.protocol.gatt import MEMFAULT_CHARACTERISTIC
+from tether.protocol.memfault import (
     Notification,
     candidate_unix,
     crc16_ccitt,
     decode,
     describe,
     group,
-    read_memfault_file,
-    read_notifications,
     reboot_reason,
     summarize,
 )
@@ -44,7 +44,7 @@ def test_writer_keeps_each_memfault_notification_with_its_length(tmp_path: Path)
     assert all(isinstance(r["t"], float) for r in rows)
     # The same notifications, with the same boundaries, from either file.
     from_file = read_memfault_file(writer.memfault_path)
-    from_capture = read_notifications(writer.path)
+    from_capture = read_memfault(writer.path)
     assert [(n.n, n.data) for n in from_file] == [(n.n, n.data) for n in from_capture]
 
 

@@ -11,8 +11,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pytest
 
-from tether.ble.decode import Biometric
-from tether.ble.metrics import (
+from tether.pipeline.metrics import (
     DEFAULT_PARAMS,
     METRICS_VERSION,
     clean_rr,
@@ -28,6 +27,7 @@ from tether.ble.metrics import (
     sustained_inactivity,
     z_angle_epochs,
 )
+from tether.protocol.decode import Biometric
 
 NY = ZoneInfo("America/New_York")
 

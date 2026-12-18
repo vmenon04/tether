@@ -12,6 +12,22 @@
 
 `api` and `grafana` listen on `127.0.0.1` only. Anything that reaches them from outside comes through your tunnel.
 
+## Code
+
+One Python package, `src/tether`, split by what each part may touch:
+
+| Part | Holds | May import |
+| --- | --- | --- |
+| `protocol/` | The band's frames, packets, Bluetooth IDs and record decoders, and the vendored decoder. Turns bytes into facts; reads no file and sends nothing. | Nothing from `tether` |
+| `capture/` | The capture file format, folder names, and the offline analysis: `report`, `authorization`, diagnostics. | `protocol` |
+| `band/` | Everything that talks to the band from the Mac: the command allowlist and builders, connection, session, stages, drain, autodrain, firmware staging, and the `scripts/band.py` command line. | `protocol`, `capture` |
+| `pipeline/` | Captures to stored data: nightly metrics, minutes, events, the metric registry and the import job. | `protocol`, `capture`, `models`, `db` |
+| `firmware.py` | Offline inspection of firmware image files. | Nothing from `tether` |
+| `api/`, `worker/`, `setup_db.py` | The server. | `pipeline` and the shared modules (`config`, `db`, `models`, `log`, `health`, `notify`); never `band` |
+| `cli.py` | The `tether` command. | Anything; from `band` only the offline staging plan |
+
+`tests/test_architecture.py` enforces this table, and also that only `band/commands.py` builds a frame, only `band/connection.py` imports bleak, only `band/firmware_live.py` can build the firmware install, and that `protocol`, `capture` and `band` need nothing installed but Python (and bleak). bleak lives in the optional `ble` dependency group, so the server image does not carry it.
+
 ## Data flow
 
 1. A Mac drains the band over Bluetooth into a capture directory (`scripts/band.py drain`, or the automatic drain), and `scripts/push_ble.sh` copies it to the server.
@@ -31,5 +47,16 @@
 | --- | --- |
 | Config | `app_config` |
 | WHOOP archive | `cycles`, `sleeps`, `recoveries` (keyed on the sleep), `workouts`; column names are WHOOP's field names |
-| Band | `ble_nights` (each night's sleep period), `metric_values` (one row per day, metric and version; the metrics are declared in `registry.py`), `derived_metric_values` (Recovery, Strain and the other derived metrics, a materialized view refreshed after each import), `all_metric_values` (both together), `ble_minutes`, `ble_events`; views `ble_wear_periods`, `ble_wear_days` (see [band.md](band.md)) |
+| Band | `ble_nights` (each night's sleep period), `metric_values` (one row per day, metric and version; the metrics are declared in `pipeline/registry.py`), `derived_metric_values` (Recovery, Strain and the other derived metrics, a materialized view refreshed after each import), `all_metric_values` (both together), `ble_minutes`, `ble_events`; views `ble_wear_periods`, `ble_wear_days` (see [band.md](band.md)) |
 | Views | `daily_outcomes` |
+
+## Documents
+
+| Document | For |
+| --- | --- |
+| [README](../README.md) | Setting up and running Tether |
+| [band.md](band.md) | Reading the band over Bluetooth: drains, captures, the clock, automatic drains |
+| [firmware.md](firmware.md) | Inspecting firmware images, and the owner-gated staging and install procedure |
+| [history-authorization.md](history-authorization.md) | The record of when the band withheld history, December 2026 |
+| [whoop-comparison.md](whoop-comparison.md) | The band's metrics compared with WHOOP's |
+| [index.md](index.md) | The methods, with citations |

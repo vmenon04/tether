@@ -34,10 +34,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from tether.ble.capture import NOTIFICATIONS_FILE, read_capture
-from tether.ble.commands import PACKET_CONSOLE_LOGS, Command
-from tether.ble.decode import decode
-from tether.ble.framing import Reassembler
+from tether.capture.files import NOTIFICATIONS_FILE, read_capture
+from tether.protocol.decode import decode
+from tether.protocol.framing import Reassembler
+from tether.protocol.packets import PACKET_CONSOLE_LOGS, Command
 
 _PLAUSIBLE_UNIX = (1_600_000_000, 2_200_000_000)
 _PREFIX = re.compile(r"^\s*(\d+),\s*(\d+):\s*(.*?)\s*$")
