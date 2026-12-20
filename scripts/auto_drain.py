@@ -21,8 +21,10 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import logging
 import os
+import signal
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -37,6 +39,9 @@ STATE = SUPPORT / "auto-drain-state.json"
 LOG = Path.home() / "Library" / "Logs" / "tether" / "auto-drain.log"
 
 log = logging.getLogger("tether.auto_drain")
+
+# After a time-out, how long the drain gets to disconnect cleanly before it is killed.
+STOP_GRACE_SECONDS = 15.0
 
 
 def setup_logging() -> None:
@@ -54,18 +59,20 @@ def make_runner(timeout: float) -> Runner:
         if command[0] == "uv":
             # launchd's PATH lacks ~/.local/bin; `uv run` puts its own path in UV.
             command = [os.environ.get("UV", "uv"), *command[1:]]
+        # Its own session, so a time-out reaches the whole group: `uv run` and the
+        # Python it starts, which would otherwise keep the band's connection.
         process = await asyncio.create_subprocess_exec(
             *command,
             cwd=cwd,
             env={**os.environ, **env},
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
+            start_new_session=True,
         )
         try:
             out, _ = await asyncio.wait_for(process.communicate(), timeout=timeout)
         except TimeoutError:
-            process.kill()
-            await process.wait()
+            await stop_group(process)
             log.warning("%s: timed out after %.0f s", name, timeout)
             return 124, ""
         code = process.returncode if process.returncode is not None else 1
@@ -73,6 +80,18 @@ def make_runner(timeout: float) -> Runner:
         return code, out.decode("utf-8", errors="replace")
 
     return run
+
+
+async def stop_group(process: asyncio.subprocess.Process) -> None:
+    """Interrupt the process group (band.py then disconnects and keeps what it has; uv
+    passes the signal on and waits), then kill whatever is left after a grace period."""
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(process.pid, signal.SIGINT)
+    with contextlib.suppress(TimeoutError):
+        await asyncio.wait_for(process.wait(), timeout=STOP_GRACE_SECONDS)
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(process.pid, signal.SIGKILL)  # the leader, or anything it started
+    await process.wait()
 
 
 def make_notifier(config: Config) -> Notifier:
