@@ -127,6 +127,8 @@ async def _ble_import(captures_dir: Path, days: int | None) -> None:
         f"rows written: {summary.minutes_written}"
     )
     typer.echo(f"band events: {summary.events} found; rows written: {summary.events_written}")
+    if summary.skipped:
+        typer.echo(f"could not read, so left out: {describe_files(summary.skipped)}", err=True)
 
 
 @app.command("ble-import")
