@@ -5,12 +5,13 @@ already uses. `scripts/auto_drain.py` wires this module to that script, `push_bl
 ntfy and a log file; a launchd agent runs it every hour or so.
 
 One run:
-1. Stop unless the last successful drain was at least `interval_hours` ago.
+1. Stop unless the last complete drain was at least `interval_hours` ago.
 2. Scan for the band. Not in range: stop (and alert if no drain has worked for
    `missing_alert_hours`).
 3. Drain, restoring the band's sync position afterwards while `restore` is on (the
    WHOOP app still syncs from it until the membership ends).
-4. Copy the captures to the server; the worker imports them.
+4. Copy the captures to the server; the worker imports them. A drain that stopped
+   part-way is copied too, but is not a success: the next run tries again.
 
 Nothing here prints or logs a capture's contents, the ntfy token, or the drain script's
 output (which summarises the capture): only outcomes.
@@ -35,6 +36,12 @@ class Outcome(Enum):
     STALE_BOND = "this Mac holds a bond the band has dropped"
     NO_PERMISSION = "Bluetooth permission missing"
     NO_HISTORY = "the band reported no history range"
+    # It accepted the history request and sent nothing: the firmware withholding history
+    # (December 2026, 50.44.1.0). Nothing was acknowledged, so nothing is lost yet.
+    NO_TRANSFER = "the band accepted the history request but sent nothing"
+    # A transfer started and did not finish: what arrived is kept and goes to the server;
+    # the rest stays on the band for the next try, an hour later.
+    INCOMPLETE = "the drain stopped before the band finished"
     RESTORE_FAILED = "the band's sync position was not put back"
     PUSH_FAILED = "drained, but the captures did not reach the server"
     ERROR = "the drain failed"
@@ -146,6 +153,10 @@ def classify_drain(code: int, output: str) -> Outcome | None:
         return Outcome.NO_HISTORY
     if code == 5:
         return Outcome.NO_PERMISSION
+    if code == 6:
+        return Outcome.NO_TRANSFER
+    if code == 7:
+        return Outcome.INCOMPLETE
     return Outcome.ERROR
 
 
@@ -154,6 +165,9 @@ FIXES = {
     "Then tap the band until it flashes blue and run a supervised drain once.",
     Outcome.NO_PERMISSION: "System Settings, Privacy & Security, Bluetooth: allow the program "
     "the drain agent runs (see docs/band.md, Automatic drains).",
+    Outcome.NO_TRANSFER: "Nothing was acknowledged, so nothing is lost yet, but the band "
+    "keeps only about three weeks. Check its firmware and clock: "
+    "`uv run --group ble python scripts/band.py status`.",
     Outcome.RESTORE_FAILED: "Don't open the WHOOP app yet. Run "
     "`uv run --group ble python scripts/band.py restore <capture directory>` "
     "(the newest drain in captures/).",
@@ -178,6 +192,7 @@ def alerts_for(outcome: Outcome, state: State, now: datetime, config: Config) ->
         Outcome.STALE_BOND,
         Outcome.NO_PERMISSION,
         Outcome.NO_HISTORY,
+        Outcome.NO_TRANSFER,
         Outcome.PUSH_FAILED,
         Outcome.ERROR,
     ):
@@ -187,7 +202,7 @@ def alerts_for(outcome: Outcome, state: State, now: datetime, config: Config) ->
     missing = state.last_success is None or now - state.last_success >= timedelta(
         hours=config.missing_alert_hours
     )
-    if missing and outcome in (Outcome.OUT_OF_RANGE, Outcome.UNREACHABLE):
+    if missing and outcome in (Outcome.OUT_OF_RANGE, Outcome.UNREACHABLE, Outcome.INCOMPLETE):
         since = f"in {(now - state.last_success).days} days" if state.last_success else "yet"
         alerts.append(
             Alert(
@@ -252,7 +267,7 @@ async def run_once(
     if outcome is None:
         code, output = await run(drain_command(config), config.repo, {})
         outcome = classify_drain(code, output)
-    if outcome is None or outcome == Outcome.RESTORE_FAILED:
+    if outcome in (None, Outcome.RESTORE_FAILED, Outcome.INCOMPLETE):
         # The captures are safe on disk either way; get them to the server.
         pushed, _ = await run(["./scripts/push_ble.sh"], config.repo, env)
         state.pending_push = pushed != 0
