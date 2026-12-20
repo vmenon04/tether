@@ -21,7 +21,7 @@ uv run --group ble python scripts/band.py drain --restore     # band nearby, pho
 
 The capture is saved under `captures/`, which git ignores. It is biometric data; don't commit it. If you skipped days, add `--reread-hours N` to read back further; the sync position is always restored afterwards. `scripts/band.py --help` lists the other commands. `status`, `scan` and `hr` read nothing from the history.
 
-The worker imports new captures every five minutes from `CAPTURES_DIR` (default `./captures`). If the stack runs on another machine, copy the captures there:
+The worker imports new captures every five minutes from `CAPTURES_DIR` (default `./captures`), however late they arrive: it records each file it has imported in `ble_imported_captures`. If the stack runs on another machine, copy the captures there:
 
 ```sh
 TETHER_HOST=myserver TETHER_CAPTURES=/path/to/captures ./scripts/push_ble.sh

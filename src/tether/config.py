@@ -52,7 +52,8 @@ class Settings(BaseSettings):
     band_history_days: float = Field(default=22.0, gt=0)
 
     # Bluetooth captures copied to the server (scripts/push_ble.sh). The worker imports
-    # those taken in the last `capture_import_days` days whenever they change.
+    # any it has not imported yet, with those taken up to `capture_import_days` days
+    # either side, so nights split between captures are read whole.
     captures_dir: Path = Path("/captures")
     capture_poll_minutes: int = 5
     capture_import_days: int = 3

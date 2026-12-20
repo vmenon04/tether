@@ -131,6 +131,16 @@ def capture_time(directory: Path, tz: ZoneInfo) -> datetime:
     return datetime.fromtimestamp(directory.stat().st_mtime, UTC)
 
 
+def captures_by_time(root: Path, tz: ZoneInfo) -> list[tuple[datetime, Path]]:
+    """Every capture's notification file with when it was taken, oldest first."""
+    found = [
+        (capture_time(directory, tz), directory / NOTIFICATIONS_FILE)
+        for directory in root.iterdir()
+        if (directory / NOTIFICATIONS_FILE).is_file()
+    ]
+    return sorted(found)
+
+
 def recent_captures(root: Path, since: datetime | None, tz: ZoneInfo) -> list[Path]:
     """Notification files of captures taken at or after `since` (all if None), oldest first.
 
@@ -138,12 +148,7 @@ def recent_captures(root: Path, since: datetime | None, tz: ZoneInfo) -> list[Pa
     is in no capture older than T. A re-read capture also holds older nights; those
     are recomputed only if they gain records (see `store_nights`).
     """
-    found = [
-        (capture_time(directory, tz), directory / NOTIFICATIONS_FILE)
-        for directory in root.iterdir()
-        if (directory / NOTIFICATIONS_FILE).is_file()
-    ]
-    return [path for taken, path in sorted(found) if since is None or taken >= since]
+    return [path for taken, path in captures_by_time(root, tz) if since is None or taken >= since]
 
 
 def since_days(days: int | None, now: datetime | None = None) -> datetime | None:
