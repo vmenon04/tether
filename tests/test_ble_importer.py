@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from datetime import UTC, date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -100,6 +101,28 @@ async def test_an_unreadable_capture_is_not_read_again_until_it_changes(
     assert first is not None
     assert names(first.skipped) == ["20260610-080000-drain"]
     assert await watcher.check(session_factory, NOW) is None
+    # A restart (a deploy, perhaps with a fix) tries it once more.
+    restarted = CaptureWatcher(tmp_path, days=3, tz=NY)
+    again = await restarted.check(session_factory, NOW)
+    assert again is not None
+    assert names(again.files) == ["20260610-080000-drain"]
+    assert await restarted.check(session_factory, NOW) is None
+
+
+async def test_a_capture_that_reads_after_a_restart_is_no_longer_failed(
+    tmp_path: Path, session_factory: SessionFactory
+) -> None:
+    await store_a_night(session_factory, METRICS_VERSION, 9)
+    path = capture(tmp_path, "20260610-080000-drain", "{oops\n{}\n")
+    assert await CaptureWatcher(tmp_path, days=3, tz=NY).check(session_factory, NOW) is not None
+    # Readable now, with the same size and time: as if the decoding had been fixed.
+    stat = path.stat()
+    path.write_text("\n" * stat.st_size)
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    fixed = await CaptureWatcher(tmp_path, days=3, tz=NY).check(session_factory, NOW)
+    assert fixed is not None
+    assert fixed.skipped == []
+    assert await CaptureWatcher(tmp_path, days=3, tz=NY).check(session_factory, NOW) is None
 
 
 async def test_a_missing_directory_is_not_an_error(session_factory: SessionFactory) -> None:

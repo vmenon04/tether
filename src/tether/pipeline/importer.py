@@ -7,6 +7,7 @@ copied to the server change.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -97,6 +98,10 @@ class CaptureWatcher:
     running `ble-import --all`. If the table is still empty (an upgrade), captures
     taken before the last `days` days are recorded without being read: the watcher
     that kept no record had imported them.
+
+    A capture that could not be read is recorded as failed, and tried again only when
+    it changes or on the first check after the worker starts: a fix to the decoding
+    reaches the server by a deploy, which restarts the worker.
     """
 
     def __init__(self, root: Path, days: int, tz: ZoneInfo) -> None:
@@ -115,6 +120,7 @@ class CaptureWatcher:
             return None
         stamps = {path: stamp(path) for _, path in found}  # before reading: a later change shows
         imported = await self._imported(session_factory)
+        retry_failed = not self.caught_up
         if not self.caught_up:
             self.caught_up = True
             if await _behind(session_factory):
@@ -124,8 +130,13 @@ class CaptureWatcher:
                 assert since is not None
                 older = {path: stamps[path] for taken, path in found if taken < since}
                 await self._record(session_factory, older)
-                imported = {self._key(path): value for path, value in older.items()}
-        new = [taken for taken, path in found if imported.get(self._key(path)) != stamps[path]]
+                imported = {self._key(path): (value, False) for path, value in older.items()}
+
+        def is_new(path: Path) -> bool:
+            row = imported.get(self._key(path))
+            return row is None or row[0] != stamps[path] or (retry_failed and row[1])
+
+        new = [taken for taken, path in found if is_new(path)]
         if not new:
             return None
         margin = timedelta(days=self.days)
@@ -140,24 +151,29 @@ class CaptureWatcher:
         self, session_factory: SessionFactory, files: list[Path], stamps: dict[Path, Stamp]
     ) -> ImportSummary:
         summary = await import_captures(session_factory, files, self.tz)
-        # Unreadable captures are recorded too: they are tried again only once they change.
-        await self._record(session_factory, {path: stamps[path] for path in files})
+        stamped = {path: stamps[path] for path in files}
+        await self._record(session_factory, stamped, failed=set(summary.skipped))
         return summary
 
-    async def _imported(self, session_factory: SessionFactory) -> dict[str, Stamp]:
+    async def _imported(self, session_factory: SessionFactory) -> dict[str, tuple[Stamp, bool]]:
+        """Each recorded capture: its size and mtime when imported, and whether it failed."""
+        table = BleImportedCapture
         async with session_factory() as session:
             rows = await session.execute(
-                select(
-                    BleImportedCapture.path, BleImportedCapture.size, BleImportedCapture.mtime_ns
-                )
+                select(table.path, table.size, table.mtime_ns, table.failed)
             )
-            return {path: (size, mtime_ns) for path, size, mtime_ns in rows}
+            return {path: ((size, mtime_ns), failed) for path, size, mtime_ns, failed in rows}
 
-    async def _record(self, session_factory: SessionFactory, stamps: dict[Path, Stamp]) -> None:
+    async def _record(
+        self,
+        session_factory: SessionFactory,
+        stamps: dict[Path, Stamp],
+        failed: Collection[Path] = (),
+    ) -> None:
         if not stamps:
             return
         rows = [
-            {"path": self._key(path), "size": size, "mtime_ns": mtime_ns}
+            {"path": self._key(path), "size": size, "mtime_ns": mtime_ns, "failed": path in failed}
             for path, (size, mtime_ns) in stamps.items()
         ]
         statement = insert(BleImportedCapture).values(rows)
@@ -166,6 +182,7 @@ class CaptureWatcher:
             set_={
                 "size": statement.excluded.size,
                 "mtime_ns": statement.excluded.mtime_ns,
+                "failed": statement.excluded.failed,
                 "imported_at": func.now(),
             },
         )
