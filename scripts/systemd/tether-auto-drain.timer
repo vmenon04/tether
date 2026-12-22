@@ -1,0 +1,10 @@
+# Every 67 minutes, and 5 minutes after boot. Most runs exit at once: not due yet.
+[Unit]
+Description=Run the automatic WHOOP band drain about hourly
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=67min
+
+[Install]
+WantedBy=timers.target

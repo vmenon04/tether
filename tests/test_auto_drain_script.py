@@ -69,3 +69,24 @@ async def test_a_command_that_finishes_reports_its_code_and_output(
         [sys.executable, "-c", "print('done'); raise SystemExit(3)"], tmp_path, {}
     )
     assert (code, output.strip()) == (3, "done")
+
+
+def test_folders_follow_each_platform(script: ModuleType) -> None:
+    home = Path("/home/u")
+    mac = script.folders("darwin", home, {})
+    assert mac == (
+        home / "Library/Application Support/tether/auto-drain-config.json",
+        home / "Library/Application Support/tether/auto-drain-state.json",
+        home / "Library/Logs/tether/auto-drain.log",
+    )
+    assert script.folders("linux", home, {}) == (
+        home / ".config/tether/auto-drain-config.json",
+        home / ".local/state/tether/auto-drain-state.json",
+        home / ".local/state/tether/auto-drain.log",
+    )
+    xdg = {"XDG_CONFIG_HOME": "/c", "XDG_STATE_HOME": "/s"}
+    assert script.folders("linux", home, xdg) == (
+        Path("/c/tether/auto-drain-config.json"),
+        Path("/s/tether/auto-drain-state.json"),
+        Path("/s/tether/auto-drain.log"),
+    )

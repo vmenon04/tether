@@ -24,10 +24,12 @@ Bluetooth did not answer. macOS is probably waiting for permission, or refused i
 
 
 PAIRING_HELP = """\
-The band did not let this Mac read its data channels. It holds one bond at a time.
+The band did not let this computer read its data channels. It holds one bond at a time.
   1. On the phone: force-quit the WHOOP app and turn Bluetooth off.
-  2. On the Mac: System Settings, Bluetooth, and forget any WHOOP entry.
-  3. Tap the band until it flashes blue, run this again, and accept the pairing prompt."""
+  2. On a Mac: System Settings, Bluetooth, and forget any WHOOP entry. Then tap the band
+     until it flashes blue, run this again, and accept the pairing prompt.
+  3. On Linux nothing pairs on its own: tap the band until it flashes blue, pair it with
+     bluetoothctl (docs/band.md, Automatic drains), then run this again."""
 
 
 STALE_BOND_HELP = """\

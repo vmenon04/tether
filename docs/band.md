@@ -2,7 +2,7 @@
 
 WHOOP's API serves scores computed on WHOOP's servers, and only while you have a membership. The band itself stores a record every second: heart rate, R-R intervals, movement, steps, skin temperature, blood oxygen during sleep, and whether you are awake or asleep. This part of the project copies those records over Bluetooth and computes its own nightly and per-minute metrics, using published methods rather than WHOOP's.
 
-It works with a **WHOOP 5.0** band, from a Mac. The protocol was reverse-engineered by other projects, not documented by WHOOP; the decoder comes from [LeonardSEO/wearable5.0](https://github.com/LeonardSEO/wearable5.0). Expect rough edges. It has been tested on one band, on firmware 50.43.2.0, 50.44.1.0 and 50.41.1.0.
+It works with a **WHOOP 5.0** band, from a Mac or from Linux (tested on a Raspberry Pi 3B+ with BlueZ 5.55). The protocol was reverse-engineered by other projects, not documented by WHOOP; the decoder comes from [LeonardSEO/wearable5.0](https://github.com/LeonardSEO/wearable5.0). Expect rough edges. It has been tested on one band, on firmware 50.43.2.0, 50.44.1.0 and 50.41.1.0.
 
 ## Safety
 
@@ -57,7 +57,7 @@ uv run --group ble python scripts/band.py clock --check    # only read it
 
 ## Automatic drains
 
-A launchd agent on the Mac can do the above for you, about once a day: it drains when the last good drain was at least 20 hours ago and the band is in range, copies the captures to the server, and tells you through ntfy when something needs you. Most hourly runs do nothing. It sends the band exactly what a manual `drain --restore` sends.
+An agent on the computer near the band can do the above for you, about once a day: launchd on a Mac, a systemd timer on Linux ([On a Raspberry Pi](#on-a-raspberry-pi-or-other-linux)). It drains when the last good drain was at least 20 hours ago and the band is in range, copies the captures to the server, and tells you through ntfy when something needs you. Most hourly runs do nothing. It sends the band exactly what a manual `drain --restore` sends.
 
 **Switch it on only once you no longer use the WHOOP app.** Every drain takes the band's one bond from the phone, so with the app still in use you would re-pair it every day.
 
@@ -65,7 +65,7 @@ It notifies you when:
 
 - a drain fails, or the captures can't be copied (the copy is retried every hour);
 - the band accepts the history request but sends nothing, as 50.44.1.0 did in December (nothing is acknowledged, so nothing is lost yet; the drain is tried again every hour);
-- this Mac holds a bond the band has dropped (with the fix: forget the band in System Settings, Bluetooth, then one supervised drain);
+- this Mac holds a bond the band has dropped (with the fix: forget the band in System Settings, Bluetooth, then one supervised drain). On Linux this case is not told apart and most likely shows up as "busy or unpaired";
 - Bluetooth permission is missing;
 - the band's sync position was not put back (sent every time, with the restore command);
 - the band hasn't been drained for two days because it was out of range, busy, or every drain stopped part-way.
@@ -105,6 +105,59 @@ rm ~/Library/LaunchAgents/local.tether.auto-drain.plist
 ```
 
 The state (`auto-drain-state.json`) and configuration stay in `~/Library/Application Support/tether/`; delete them too to start over.
+
+### On a Raspberry Pi, or other Linux
+
+A Pi left next to where the band spends its nights drains it without a Mac being awake. Tested on a Raspberry Pi 3B+ (Raspberry Pi OS Bullseye, BlueZ 5.55, which is bleak's minimum, and its built-in Bluetooth). The bond moves to the Pi, so switch the Mac's agent off first.
+
+1. **A lean environment.** numpy, scipy and pandas have no wheels for 32-bit ARM, and the drain needs none of them: give it only bleak and httpx.
+
+   ```sh
+   git clone https://github.com/vmenon04/tether.git ~/tether && cd ~/tether
+   uv venv --python 3.12 .venv
+   uv pip install --python .venv/bin/python "bleak>=1.0" httpx
+   uv pip install --python .venv/bin/python --no-deps -e .
+   ```
+
+   Then run everything with `.venv/bin/python scripts/band.py ...` rather than `uv run`, which would try to install the whole project.
+
+2. **Pair once.** BlueZ does not pair on its own when a data channel is first used, as macOS does. Tap the band until it flashes blue, then, with `bluetoothctl` (the band's address is printed by `bluetoothctl devices` after `scan on`):
+
+   ```text
+   agent NoInputNoOutput
+   default-agent
+   scan on
+   trust <address>
+   connect <address>
+   pair <address>
+   disconnect <address>
+   ```
+
+   **Keep the Pi's Wi-Fi off 2.4 GHz.** On a Pi 3B+, Wi-Fi and Bluetooth share one radio, and 2.4 GHz Wi-Fi traffic made most connections to the band fail with "Software caused connection abort" (`btmon` shows the controller's "Connection Failed to be Established", 0x3E). On 5 GHz, every attempt connected. Use Ethernet or a 5 GHz network. The Pi's Wi-Fi driver picks the access point in firmware and ignores `freq_list`, so pin the 5 GHz access point with `bssid=` in `wpa_supplicant.conf`, and keep a second entry for the same network without it as a fallback (`priority=2` and `priority=1`).
+
+   To pair again later, for instance after repeated "busy or unpaired" alerts, start with `bluetoothctl remove <address>`.
+
+3. **The configuration**, in `~/.config/tether/auto-drain-config.json`, as above plus `"python": ".venv/bin/python"` (relative to `repo`):
+
+   ```json
+   {"repo": "/home/pi/tether", "python": ".venv/bin/python", "host": "myserver",
+    "captures": "tether/captures", "ntfy_url": "https://ntfy.example/your-topic",
+    "ntfy_token": null, "restore": false}
+   ```
+
+   The Pi needs ssh access to the server for `push_ble.sh`. A key that can only write captures is enough: on the server, prefix its `authorized_keys` line with `command="rrsync -wo /path/to/captures",restrict`, and set `"captures": "."`: rrsync takes paths relative to the folder it allows.
+
+4. **The timer**, as a user unit that runs without a login:
+
+   ```sh
+   mkdir -p ~/.config/systemd/user
+   cp scripts/systemd/tether-auto-drain.{service,timer} ~/.config/systemd/user/
+   systemctl --user daemon-reload
+   systemctl --user enable --now tether-auto-drain.timer
+   sudo loginctl enable-linger "$USER"
+   ```
+
+   The log is `~/.local/state/tether/auto-drain.log`, next to the state; `.venv/bin/python scripts/auto_drain.py --status` prints the state. To switch it off: `systemctl --user disable --now tether-auto-drain.timer`.
 
 ## What it computes
 

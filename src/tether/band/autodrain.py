@@ -1,8 +1,9 @@
-"""Automatic band drains from the owner's Mac (issue #12): when to drain, what happened,
-and whom to tell. No Bluetooth here: the drain itself is `scripts/band.py`, run as a
-separate process, so the commands sent to the band stay exactly the allowlisted ones it
-already uses. `scripts/auto_drain.py` wires this module to that script, `push_ble.sh`,
-ntfy and a log file; a launchd agent runs it every hour or so.
+"""Automatic band drains from the computer near the band, a Mac or a Raspberry Pi (issue
+#12): when to drain, what happened, and whom to tell. No Bluetooth here: the drain itself
+is `scripts/band.py`, run as a separate process, so the commands sent to the band stay
+exactly the allowlisted ones it already uses. `scripts/auto_drain.py` wires this module
+to that script, `push_ble.sh`, ntfy and a log file; a launchd agent or a systemd timer
+runs it every hour or so.
 
 One run:
 1. Stop unless the last complete drain was at least `interval_hours` ago.
@@ -33,7 +34,7 @@ class Outcome(Enum):
     # In range but would not connect or let us read: usually the WHOOP app on the phone
     # holds the connection (until the membership ends). Not alarming by itself.
     UNREACHABLE = "band in range but busy or unpaired"
-    STALE_BOND = "this Mac holds a bond the band has dropped"
+    STALE_BOND = "this computer holds a bond the band has dropped"
     NO_PERMISSION = "Bluetooth permission missing"
     NO_HISTORY = "the band reported no history range"
     # It accepted the history request and sent nothing: the firmware withholding history
@@ -55,12 +56,16 @@ RESTORE_FAILED_MARK = "could NOT be put back"
 
 @dataclass(frozen=True)
 class Config:
-    repo: Path  # this repository on the Mac
+    repo: Path  # this repository on the computer that drains
     host: str  # ssh name of the server, as for push_ble.sh
     captures: str = "tether/captures"  # the server folder the worker reads
     ntfy_url: str | None = None
     ntfy_token: str | None = None
     restore: bool = True  # put the sync position back after each drain
+    # An interpreter that has bleak, run instead of `uv run --group ble python`: for a
+    # machine that can't install the whole project (a Raspberry Pi has no wheels for
+    # numpy or scipy). Relative to `repo` unless absolute.
+    python: str | None = None
     interval_hours: float = 20.0  # about once a day
     missing_alert_hours: float = 48.0
     alert_repeat_hours: float = 20.0  # the same alert at most this often
@@ -73,6 +78,8 @@ class Config:
     def load(cls, path: Path) -> Config:
         data = json.loads(path.read_text(encoding="utf-8"))
         data["repo"] = Path(data["repo"]).expanduser()
+        if data.get("python"):
+            data["python"] = str(data["repo"] / Path(data["python"]).expanduser())
         return cls(**data)
 
 
@@ -161,8 +168,9 @@ def classify_drain(code: int, output: str) -> Outcome | None:
 
 
 FIXES = {
-    Outcome.STALE_BOND: "On the Mac: System Settings, Bluetooth, WHOOP, Forget This Device. "
-    "Then tap the band until it flashes blue and run a supervised drain once.",
+    Outcome.STALE_BOND: "Forget the band on this computer (Mac: System Settings, Bluetooth, "
+    "WHOOP, Forget This Device; Linux: `bluetoothctl remove <address>`). Then tap the band "
+    "until it flashes blue and pair it again (docs/band.md, Automatic drains).",
     Outcome.NO_PERMISSION: "System Settings, Privacy & Security, Bluetooth: allow the program "
     "the drain agent runs (see docs/band.md, Automatic drains).",
     Outcome.NO_TRANSFER: "Nothing was acknowledged, so nothing is lost yet, but the band "
@@ -196,7 +204,7 @@ def alerts_for(outcome: Outcome, state: State, now: datetime, config: Config) ->
         Outcome.PUSH_FAILED,
         Outcome.ERROR,
     ):
-        fix = FIXES.get(outcome, "See ~/Library/Logs/tether/auto-drain.log.")
+        fix = FIXES.get(outcome, "See auto-drain.log (docs/band.md, Automatic drains).")
         alerts.append(Alert(outcome.name.lower(), f"tether: {outcome.value}", fix))
 
     missing = state.last_success is None or now - state.last_success >= timedelta(
@@ -208,7 +216,7 @@ def alerts_for(outcome: Outcome, state: State, now: datetime, config: Config) ->
             Alert(
                 "missing",
                 "tether: band not drained " + since,
-                f"Last try: {outcome.value}. Bring the band near the Mac with the Mac awake"
+                f"Last try: {outcome.value}. Bring the band near the computer that drains it"
                 + (" and the WHOOP app closed." if outcome == Outcome.UNREACHABLE else "."),
             )
         )
@@ -225,25 +233,17 @@ Runner = Callable[[list[str], Path, dict[str, str]], Awaitable[tuple[int, str]]]
 Notifier = Callable[[Alert], Awaitable[bool]]
 
 
-def scan_command() -> list[str]:
-    return [
-        "uv",
-        "run",
-        "--group",
-        "ble",
-        "python",
-        "scripts/band.py",
-        "scan",
-        "--timeout",
-        "20",
-    ]
+def band_command(config: Config, *args: str) -> list[str]:
+    python = [config.python] if config.python else ["uv", "run", "--group", "ble", "python"]
+    return [*python, "scripts/band.py", *args]
+
+
+def scan_command(config: Config) -> list[str]:
+    return band_command(config, "scan", "--timeout", "20")
 
 
 def drain_command(config: Config) -> list[str]:
-    command = [
-        "uv", "run", "--group", "ble", "python", "scripts/band.py", "drain",
-        "--yes", "--no-prompt", "--attempts", "2",
-    ]  # fmt: skip
+    command = band_command(config, "drain", "--yes", "--no-prompt", "--attempts", "2")
     if config.restore:
         command.append("--restore")
     return command
@@ -263,7 +263,7 @@ async def run_once(
     if not is_due(state, now, config):
         return Outcome.NOT_DUE
     state.last_attempt = now
-    outcome = classify_scan((await run(scan_command(), config.repo, {}))[0])
+    outcome = classify_scan((await run(scan_command(config), config.repo, {}))[0])
     if outcome is None:
         code, output = await run(drain_command(config), config.repo, {})
         outcome = classify_drain(code, output)
