@@ -64,10 +64,13 @@ A launchd agent on the Mac can do the above for you, about once a day: it drains
 It notifies you when:
 
 - a drain fails, or the captures can't be copied (the copy is retried every hour);
+- the band accepts the history request but sends nothing, as 50.44.1.0 did in December (nothing is acknowledged, so nothing is lost yet; the drain is tried again every hour);
 - this Mac holds a bond the band has dropped (with the fix: forget the band in System Settings, Bluetooth, then one supervised drain);
 - Bluetooth permission is missing;
 - the band's sync position was not put back (sent every time, with the restore command);
-- the band hasn't been drained for two days because it was out of range or busy.
+- the band hasn't been drained for two days because it was out of range, busy, or every drain stopped part-way.
+
+A drain counts as good only when the band reports it has sent everything. One that stops part-way (a disconnect, silence, a failed write) is copied to the server and tried again an hour later.
 
 The same alert is repeated at most every 20 hours.
 

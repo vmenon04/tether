@@ -136,6 +136,31 @@ async def test_failed_copy_is_retried_each_run_without_draining_again() -> None:
     assert not state.pending_push
 
 
+async def test_a_band_that_sends_nothing_is_not_a_success_and_alerts() -> None:
+    fake, state = Fake(drain=(6, "")), State(last_success=NOW - timedelta(hours=21))
+    assert await go(fake, state) == Outcome.NO_TRANSFER
+    assert fake.calls == ["scan", "drain"]
+    assert state.last_success == NOW - timedelta(hours=21)  # tried again next run
+    assert [a.kind for a in fake.alerts] == ["no_transfer"]
+    await go(fake, state, NOW + timedelta(hours=1))
+    assert len(fake.alerts) == 1  # rate-limited like the other failures
+
+
+async def test_an_incomplete_drain_is_copied_and_retried() -> None:
+    fake, state = Fake(drain=(7, "")), State(last_success=NOW - timedelta(hours=21))
+    assert await go(fake, state) == Outcome.INCOMPLETE
+    assert fake.calls == ["scan", "drain", "push"]
+    assert state.last_success == NOW - timedelta(hours=21)
+    assert fake.alerts == []  # a dropped connection now and then is normal
+    assert await go(fake, state, NOW + timedelta(hours=1)) == Outcome.INCOMPLETE
+
+
+async def test_incomplete_drains_alert_once_overdue() -> None:
+    fake, state = Fake(drain=(7, "")), State(last_success=NOW - timedelta(days=2))
+    assert await go(fake, state) == Outcome.INCOMPLETE
+    assert [a.kind for a in fake.alerts] == ["missing"]
+
+
 @pytest.mark.parametrize(
     ("code", "expected"),
     [(0, None), (2, Outcome.OUT_OF_RANGE), (5, Outcome.NO_PERMISSION), (1, Outcome.ERROR)],
@@ -151,6 +176,9 @@ def test_classify_scan(code: int, expected: Outcome | None) -> None:
         (3, "", Outcome.UNREACHABLE),
         (4, "", Outcome.NO_HISTORY),
         (5, "", Outcome.NO_PERMISSION),
+        (6, "", Outcome.NO_TRANSFER),
+        (7, "", Outcome.INCOMPLETE),
+        (7, RESTORE_FAILED_MARK, Outcome.RESTORE_FAILED),
         (130, "", Outcome.ERROR),
         (124, "", Outcome.ERROR),  # timed out
     ],

@@ -302,7 +302,9 @@ def test_drain_stops_at_the_chunk_limit(run: Runner, band: FakeBand) -> None:
 
 def test_silence_ends_a_drain_with_an_abort(run: Runner, band: FakeBand) -> None:
     band.completes = False
-    assert run("drain", "--yes", "--no-prompt").code == 0
+    result = run("drain", "--yes", "--no-prompt")
+    assert result.code == 7
+    assert classify_drain(result.code, result.output) == Outcome.INCOMPLETE
     assert sent(band) == [HELLO, RANGE, REQUEST, ack(0), ack(1), ack(2), ABORT, RANGE]
     assert diagnostics("drain")["drain"]["timed_out"] is True
 
@@ -311,7 +313,8 @@ def test_a_band_that_withholds_history_is_asked_once_and_nothing_is_acknowledged
     run: Runner, band: FakeBand
 ) -> None:
     band.serves = False
-    assert run("drain", "--yes", "--no-prompt").code == 0
+    result = run("drain", "--yes", "--no-prompt")
+    assert classify_drain(result.code, result.output) == Outcome.NO_TRANSFER
     assert sent(band) == [HELLO, RANGE, REQUEST, ABORT, RANGE]
     assert diagnostics("drain")["outcome"] == "accepted_but_no_transfer_started"
 
@@ -320,7 +323,8 @@ def test_a_chunk_cut_off_by_a_disconnect_is_kept_but_not_acknowledged(
     run: Runner, band: FakeBand
 ) -> None:
     band.drop_after_acks = 1
-    assert run("drain", "--yes", "--no-prompt").code == 0
+    result = run("drain", "--yes", "--no-prompt")
+    assert classify_drain(result.code, result.output) == Outcome.INCOMPLETE
     assert sent(band) == [HELLO, RANGE, REQUEST, ack(0)]
     received = {line["hex"] for line in capture_lines() if line["dir"] == "rx"}
     assert set(band.served[1].sent) <= received
@@ -332,10 +336,28 @@ def test_a_failed_acknowledgement_is_not_retried_and_the_chunk_is_on_disk(
 ) -> None:
     band.ack_error_after = 1
     result = run("drain", "--yes", "--no-prompt")
-    assert result.code == 1
+    assert classify_drain(result.code, result.output) == Outcome.INCOMPLETE
     assert sent(band) == [HELLO, RANGE, REQUEST, ack(0), ack(1)]
     assert_stored_before_acknowledged(band)
     assert "link lost" in (capture("drain") / "output.log").read_text()
+    assert "an error after 1 chunks" in diagnostics("drain")["drain"]["end_reason"]
+
+
+def test_a_failed_acknowledgement_still_puts_the_position_back(run: Runner, band: FakeBand) -> None:
+    band.ack_error_after = 1
+    result = run("drain", "--yes", "--no-prompt", "--restore")
+    assert result.code == 7
+    assert band.trim == 4990
+    assert "Trim is back at page 4990" in result.output
+
+
+def test_a_failed_acknowledgement_warns_when_the_restore_fails_too(
+    run: Runner, band: FakeBand
+) -> None:
+    band.ack_error_after = 1
+    band.restores = False
+    result = run("drain", "--yes", "--no-prompt", "--restore")
+    assert classify_drain(result.code, result.output) == Outcome.RESTORE_FAILED
 
 
 def test_drain_needs_the_typed_word(run: Runner, band: FakeBand) -> None:
