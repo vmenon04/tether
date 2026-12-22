@@ -5,7 +5,19 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import Date, Float, Index, Integer, SmallInteger, Text, func, text
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    Date,
+    Float,
+    Index,
+    Integer,
+    SmallInteger,
+    Text,
+    false,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from tether.models.base import Base
@@ -97,4 +109,20 @@ class BleEvent(Base):
     payload: Mapped[dict[str, Any] | None]
     payload_hex: Mapped[str] = mapped_column(Text)
     decoder_version: Mapped[str] = mapped_column(Text)
+    imported_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class BleImportedCapture(Base):
+    """A capture file the worker has imported, by its path under the captures folder and
+    its size and modification time then. A file with no row, or a different size or time,
+    is imported at the next check, however old it is. `failed`: it could not be read; it
+    is tried again when it changes or the worker restarts. Written only by
+    `pipeline.importer.CaptureWatcher`."""
+
+    __tablename__ = "ble_imported_captures"
+
+    path: Mapped[str] = mapped_column(Text, primary_key=True)
+    size: Mapped[int] = mapped_column(BigInteger)
+    mtime_ns: Mapped[int] = mapped_column(BigInteger)
+    failed: Mapped[bool] = mapped_column(Boolean, server_default=false())
     imported_at: Mapped[datetime] = mapped_column(server_default=func.now())

@@ -7,17 +7,19 @@ copied to the server change.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Collection
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import exists, select
+from sqlalchemy import exists, func, select
+from sqlalchemy.dialects.postgresql import insert
 
-from tether.capture.files import recent_captures, since_days
+from tether.capture.files import captures_by_time, since_days
 from tether.capture.records import load_capture
 from tether.db import SessionFactory
-from tether.models import BleNight
+from tether.models import BleImportedCapture, BleNight
 from tether.pipeline.metrics import METRICS_VERSION, NightMetrics, nightly
 from tether.pipeline.minutes import Minute, minutes
 from tether.pipeline.store import (
@@ -28,8 +30,8 @@ from tether.pipeline.store import (
 )
 from tether.protocol.decode import DECODER_VERSION, BandEvent
 
-# What identifies the captures' contents without reading them: path, size, mtime.
-Fingerprint = tuple[tuple[str, int, int], ...]
+# What identifies a capture's contents without reading it: size and mtime in nanoseconds.
+Stamp = tuple[int, int]
 
 
 @dataclass(frozen=True)
@@ -45,9 +47,9 @@ class ImportSummary:
     skipped: list[Path]  # captures that could not be read; the rest were imported
 
 
-def fingerprint(files: list[Path]) -> Fingerprint:
-    stats = [(path, path.stat()) for path in files]
-    return tuple((str(path), stat.st_size, stat.st_mtime_ns) for path, stat in stats)
+def stamp(path: Path) -> Stamp:
+    stat = path.stat()
+    return stat.st_size, stat.st_mtime_ns
 
 
 def _compute(
@@ -85,40 +87,107 @@ async def import_captures(
 
 
 class CaptureWatcher:
-    """Imports recent captures when they differ from what it last imported.
+    """Imports captures that `ble_imported_captures` does not list with their current size
+    and modification time, however old they are: one copied to the server days late,
+    or copied again, is imported like a new one. Captures taken up to `days` before or
+    after a new one are read with it, so a night split between two drains is whole.
 
-    The first check after start imports once; rows are upserted, so that is harmless.
-    If the current `METRICS_VERSION` lacks a night that an older version has (a new
-    version), or has no night at all (a new install), that first import reads every
-    capture, so past nights are recomputed without anyone running `ble-import --all`.
+    The first check after start may read more. If the current `METRICS_VERSION` lacks
+    a night that an older version has (a new version), or has no night at all (a new
+    install), it reads every capture, so past nights are recomputed without anyone
+    running `ble-import --all`. If the table is still empty (an upgrade), captures
+    taken before the last `days` days are recorded without being read: the watcher
+    that kept no record had imported them.
+
+    A capture that could not be read is recorded as failed, and tried again only when
+    it changes or on the first check after the worker starts: a fix to the decoding
+    reaches the server by a deploy, which restarts the worker.
     """
 
     def __init__(self, root: Path, days: int, tz: ZoneInfo) -> None:
         self.root = root
         self.days = days
         self.tz = tz
-        self.seen: Fingerprint | None = None
         self.caught_up = False
-
-    def recent(self, now: datetime | None = None) -> list[Path]:
-        if not self.root.is_dir():
-            return []
-        return recent_captures(self.root, since_days(self.days, now), self.tz)
 
     async def check(
         self, session_factory: SessionFactory, now: datetime | None = None
     ) -> ImportSummary | None:
-        files = self.recent(now)
-        if files and not self.caught_up:
+        if not self.root.is_dir():
+            return None
+        found = captures_by_time(self.root, self.tz)
+        if not found:
+            return None
+        stamps = {path: stamp(path) for _, path in found}  # before reading: a later change shows
+        imported = await self._imported(session_factory)
+        retry_failed = not self.caught_up
+        if not self.caught_up:
             self.caught_up = True
             if await _behind(session_factory):
-                files = recent_captures(self.root, None, self.tz)
-        current = fingerprint(files)
-        if not files or current == self.seen:
+                return await self._import(session_factory, [path for _, path in found], stamps)
+            if not imported:
+                since = since_days(self.days, now)
+                assert since is not None
+                older = {path: stamps[path] for taken, path in found if taken < since}
+                await self._record(session_factory, older)
+                imported = {self._key(path): (value, False) for path, value in older.items()}
+
+        def is_new(path: Path) -> bool:
+            row = imported.get(self._key(path))
+            return row is None or row[0] != stamps[path] or (retry_failed and row[1])
+
+        new = [taken for taken, path in found if is_new(path)]
+        if not new:
             return None
+        margin = timedelta(days=self.days)
+        start, end = min(new) - margin, max(new) + margin
+        files = [path for taken, path in found if start <= taken <= end]
+        return await self._import(session_factory, files, stamps)
+
+    def _key(self, path: Path) -> str:
+        return path.relative_to(self.root).as_posix()
+
+    async def _import(
+        self, session_factory: SessionFactory, files: list[Path], stamps: dict[Path, Stamp]
+    ) -> ImportSummary:
         summary = await import_captures(session_factory, files, self.tz)
-        self.seen = current
+        stamped = {path: stamps[path] for path in files}
+        await self._record(session_factory, stamped, failed=set(summary.skipped))
         return summary
+
+    async def _imported(self, session_factory: SessionFactory) -> dict[str, tuple[Stamp, bool]]:
+        """Each recorded capture: its size and mtime when imported, and whether it failed."""
+        table = BleImportedCapture
+        async with session_factory() as session:
+            rows = await session.execute(
+                select(table.path, table.size, table.mtime_ns, table.failed)
+            )
+            return {path: ((size, mtime_ns), failed) for path, size, mtime_ns, failed in rows}
+
+    async def _record(
+        self,
+        session_factory: SessionFactory,
+        stamps: dict[Path, Stamp],
+        failed: Collection[Path] = (),
+    ) -> None:
+        if not stamps:
+            return
+        rows = [
+            {"path": self._key(path), "size": size, "mtime_ns": mtime_ns, "failed": path in failed}
+            for path, (size, mtime_ns) in stamps.items()
+        ]
+        statement = insert(BleImportedCapture).values(rows)
+        statement = statement.on_conflict_do_update(
+            index_elements=[BleImportedCapture.path],
+            set_={
+                "size": statement.excluded.size,
+                "mtime_ns": statement.excluded.mtime_ns,
+                "failed": statement.excluded.failed,
+                "imported_at": func.now(),
+            },
+        )
+        async with session_factory() as session, session.begin():
+            await session.execute(statement)
 
 
 async def _behind(session_factory: SessionFactory) -> bool:
