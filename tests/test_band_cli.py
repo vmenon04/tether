@@ -433,7 +433,7 @@ def test_the_restore_stage_uses_the_range_the_drain_saved(run: Runner, band: Fak
 
 def test_autodrain_sends_arguments_the_script_accepts(run: Runner, band: FakeBand) -> None:
     config = AutodrainConfig(repo=Path(), host="server")
-    for command in (scan_command(), drain_command(config)):
+    for command in (scan_command(config), drain_command(config)):
         argv = command[command.index("scripts/band.py") + 1 :]
         assert run(*argv).code == 0
     assert run.prompts == []

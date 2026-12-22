@@ -1,0 +1,17 @@
+# The automatic drain on Linux, such as a Raspberry Pi next to the band (issue #12): the
+# counterpart of scripts/launchd/local.tether.auto-drain.plist. A user unit; docs/band.md,
+# "Automatic drains", says how to install it. Started by tether-auto-drain.timer. A oneshot
+# unit runs one copy at a time, so an hourly start never overlaps a long drain.
+[Unit]
+Description=Drain the WHOOP band when due and copy the captures to the server
+After=network-online.target
+
+[Service]
+Type=oneshot
+# The repository, cloned in the home folder; the interpreter comes from the configuration's
+# "python" (or `uv run`, if that can install the project here).
+WorkingDirectory=%h/tether
+ExecStart=%h/tether/.venv/bin/python scripts/auto_drain.py
+# The script logs to ~/.local/state/tether/auto-drain.log; only crashes reach the journal.
+StandardOutput=journal
+StandardError=journal

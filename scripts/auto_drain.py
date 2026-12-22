@@ -1,6 +1,7 @@
-"""Drain the band automatically from this Mac, every few hours (issue #12).
+"""Drain the band automatically from this computer, every few hours (issue #12).
 
-A launchd agent runs this every hour or so (see docs/band.md, "Automatic drains"). Most
+A launchd agent (Mac) or a systemd timer (Linux, such as a Raspberry Pi) runs this every
+hour or so (see docs/band.md, "Automatic drains"). Most
 runs do nothing: a drain is due only about a day after the last good one, and only
 when the band is in range. The decisions live in `tether.band.autodrain`; the drain is
 `scripts/band.py drain`, so the band gets only the commands it already sends.
@@ -8,13 +9,15 @@ when the band is in range. The decisions live in `tether.band.autodrain`; the dr
     uv run python scripts/auto_drain.py            # one run, as the agent does
     uv run python scripts/auto_drain.py --status   # print the saved state; no Bluetooth
 
-Configuration: ~/Library/Application Support/tether/auto-drain-config.json, e.g.
+Configuration: auto-drain-config.json in ~/Library/Application Support/tether on a Mac,
+~/.config/tether on Linux, e.g.
 
     {"repo": "~/Desktop/tether", "host": "slimjim", "captures": "tether/captures",
      "ntfy_url": "https://ntfy.example/topic", "ntfy_token": null, "restore": true}
 
-Log: ~/Library/Logs/tether/auto-drain.log (outcomes only: never capture contents, the
-drain's own output, or the ntfy token).
+Log: auto-drain.log in ~/Library/Logs/tether on a Mac, ~/.local/state/tether on Linux
+(outcomes only: never capture contents, the drain's own output, or the ntfy token).
+The state file sits next to the configuration on a Mac and next to the log on Linux.
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ import logging
 import os
 import signal
 import sys
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -33,10 +37,27 @@ import httpx
 
 from tether.band.autodrain import Alert, Config, Notifier, Outcome, Runner, State, run_once
 
-SUPPORT = Path.home() / "Library" / "Application Support" / "tether"
-CONFIG = SUPPORT / "auto-drain-config.json"
-STATE = SUPPORT / "auto-drain-state.json"
-LOG = Path.home() / "Library" / "Logs" / "tether" / "auto-drain.log"
+
+def folders(platform: str, home: Path, env: Mapping[str, str]) -> tuple[Path, Path, Path]:
+    """Where the configuration, state and log live: (config, state, log)."""
+    if platform == "darwin":
+        support = home / "Library" / "Application Support" / "tether"
+        logs = home / "Library" / "Logs" / "tether"
+        return (
+            support / "auto-drain-config.json",
+            support / "auto-drain-state.json",
+            logs / "auto-drain.log",
+        )
+    config = Path(env.get("XDG_CONFIG_HOME") or home / ".config") / "tether"
+    state = Path(env.get("XDG_STATE_HOME") or home / ".local" / "state") / "tether"
+    return (
+        config / "auto-drain-config.json",
+        state / "auto-drain-state.json",
+        state / "auto-drain.log",
+    )
+
+
+CONFIG, STATE, LOG = folders(sys.platform, Path.home(), os.environ)
 
 log = logging.getLogger("tether.auto_drain")
 
@@ -58,6 +79,7 @@ def make_runner(timeout: float) -> Runner:
         name = " ".join(command[-3:]) if "band.py" in " ".join(command) else command[0]
         if command[0] == "uv":
             # launchd's PATH lacks ~/.local/bin; `uv run` puts its own path in UV.
+            # (Not set when a configured interpreter runs this directly.)
             command = [os.environ.get("UV", "uv"), *command[1:]]
         # Its own session, so a time-out reaches the whole group: `uv run` and the
         # Python it starts, which would otherwise keep the band's connection.

@@ -248,7 +248,7 @@ async def open_session(args: argparse.Namespace, stage: str) -> tuple[Any, Sessi
         directory = new_capture_directory(stage)
         writer = CaptureWriter(directory)
         session = Session(client, writer, memfault=getattr(args, "memfault", False))
-        say("Subscribing to the data channels. Accept the pairing prompt if macOS shows one ...")
+        say("Subscribing to the data channels. Accept a pairing prompt if one appears ...")
         try:
             await asyncio.wait_for(session.subscribe(), timeout=args.pair_timeout)
         except Exception as exc:

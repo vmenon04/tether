@@ -18,6 +18,7 @@ from tether.band.autodrain import (
     classify_scan,
     drain_command,
     run_once,
+    scan_command,
 )
 
 NOW = datetime(2026, 12, 12, 9, 0, tzinfo=UTC)
@@ -194,6 +195,27 @@ def test_drain_command_never_prompts_and_restores_while_configured() -> None:
     assert "--reread-hours" not in command  # rewinding stays a supervised, typed choice
     no_restore = Config(repo=Path("/repo"), host="server", restore=False)
     assert "--restore" not in drain_command(no_restore)
+
+
+def test_commands_use_uv_unless_an_interpreter_is_configured() -> None:
+    for command in (scan_command(CONFIG), drain_command(CONFIG)):
+        assert command[: command.index("scripts/band.py")] == [
+            "uv", "run", "--group", "ble", "python",
+        ]  # fmt: skip
+    pi = Config(repo=Path("/repo"), host="server", python="/repo/.venv/bin/python")
+    for command in (scan_command(pi), drain_command(pi)):
+        assert command[:2] == ["/repo/.venv/bin/python", "scripts/band.py"]
+    assert drain_command(pi)[2:] == drain_command(CONFIG)[6:]
+
+
+def test_config_resolves_the_interpreter_from_the_repo(tmp_path: Path) -> None:
+    path = tmp_path / "config.json"
+    path.write_text('{"repo": "/home/pi/tether", "host": "server", "python": ".venv/bin/python"}')
+    assert Config.load(path).python == "/home/pi/tether/.venv/bin/python"
+    path.write_text('{"repo": "/home/pi/tether", "host": "server", "python": "/usr/bin/python3"}')
+    assert Config.load(path).python == "/usr/bin/python3"
+    path.write_text('{"repo": "/home/pi/tether", "host": "server"}')
+    assert Config.load(path).python is None
 
 
 def test_state_round_trips(tmp_path: Path) -> None:
