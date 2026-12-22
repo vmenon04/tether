@@ -20,6 +20,7 @@ Captures contain biometric data and device identifiers. They live under
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import time
@@ -33,6 +34,12 @@ from tether.protocol.gatt import MEMFAULT_CHARACTERISTIC
 
 NOTIFICATIONS_FILE = "notifications.jsonl"
 MEMFAULT_FILE = "memfault.jsonl"
+
+log = logging.getLogger(__name__)
+
+
+class CaptureError(ValueError):
+    """A capture line that is not JSON, other than a half-written last line."""
 
 
 class CaptureWriter:
@@ -86,10 +93,24 @@ class CaptureWriter:
 
 
 def read_capture(path: Path) -> Iterator[dict[str, Any]]:
-    with path.open(encoding="utf-8") as handle:
-        for line in handle:
-            if line.strip():
-                yield json.loads(line)
+    """Each line of a capture. A last line that does not parse is skipped: a capture
+    still being written or copied can end part-way through one. A bad line anywhere
+    else raises `CaptureError`."""
+    bad: int | None = None  # a line that did not parse, held until we know it was the last
+    with path.open(encoding="utf-8", errors="replace") as handle:
+        for number, line in enumerate(handle, 1):
+            if not line.strip():
+                continue
+            if bad is not None:
+                raise CaptureError(f"{path.parent.name}/{path.name}: line {bad} is not JSON")
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                bad = number
+                continue
+            yield row
+    if bad is not None:
+        log.warning("%s/%s: skipped a half-written last line", path.parent.name, path.name)
 
 
 # Capture directories are named by `new_capture_directory` as YYYYMMDD-HHMMSS-<stage>, in the

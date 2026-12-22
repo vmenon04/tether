@@ -27,4 +27,10 @@ async def import_captures_job(ctx: WorkerContext, watcher: CaptureWatcher) -> bo
         summary.minutes_written,
         summary.events_written,
     )
+    if summary.skipped:
+        log.warning(
+            "could not read %d captures: %s",
+            len(summary.skipped),
+            ", ".join(path.parent.name for path in summary.skipped),
+        )
     return True

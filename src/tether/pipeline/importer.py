@@ -42,6 +42,7 @@ class ImportSummary:
     minutes_written: int
     events: int
     events_written: int
+    skipped: list[Path]  # captures that could not be read; the rest were imported
 
 
 def fingerprint(files: list[Path]) -> Fingerprint:
@@ -51,10 +52,10 @@ def fingerprint(files: list[Path]) -> Fingerprint:
 
 def _compute(
     files: list[Path], tz: ZoneInfo
-) -> tuple[int, list[NightMetrics], list[Minute], list[BandEvent]]:
+) -> tuple[int, list[NightMetrics], list[Minute], list[BandEvent], list[Path]]:
     capture = load_capture(files)
     records = capture.biometrics
-    return len(records), nightly(records, tz), minutes(records), capture.events
+    return len(records), nightly(records, tz), minutes(records), capture.events, capture.skipped
 
 
 async def import_captures(
@@ -65,7 +66,7 @@ async def import_captures(
     Decoding runs in a thread: a day of captures takes long enough to stall the worker's
     other jobs if it ran on the event loop.
     """
-    count, nights, summaries, events = await asyncio.to_thread(_compute, files, tz)
+    count, nights, summaries, events, skipped = await asyncio.to_thread(_compute, files, tz)
     nights_written = await store_nights(session_factory, nights, DECODER_VERSION)
     minutes_written = await store_minutes(session_factory, summaries, DECODER_VERSION)
     events_written = await store_events(session_factory, events, DECODER_VERSION)
@@ -79,6 +80,7 @@ async def import_captures(
         minutes_written,
         len(events),
         events_written,
+        skipped,
     )
 
 
