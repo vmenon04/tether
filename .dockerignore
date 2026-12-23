@@ -10,3 +10,9 @@ backups
 .mypy_cache
 .ruff_cache
 .pytest_cache
+# Band captures and firmware files: biometric data and large binaries, never part of an image.
+captures
+*.frames.jsonl
+*.zbin
+*.zip
+lib
