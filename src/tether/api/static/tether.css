@@ -96,3 +96,21 @@ details .more::after { content:" ›"; display:inline-block; transition:transfor
 details[open] .more::after { transform:rotate(90deg); }
 details[open] summary { border-bottom:1px solid var(--hair); }
 details .row:last-child { border-bottom:0; }
+footer nav a.here { color:var(--ink); border-bottom-color:var(--ink); }
+.note a { color:var(--soft); }
+
+/* Trends */
+.ranges { display:flex; border:1px solid var(--hair); border-radius:999px; overflow:hidden; }
+.ranges a { font-size:.72rem; letter-spacing:.1em; padding:7px 12px; color:var(--soft); text-decoration:none; }
+.ranges a.here { background:var(--ink); color:var(--paper); }
+.span { color:var(--soft); font-family:Georgia, Garamond, "Times New Roman", serif; font-style:italic; font-size:.85rem; margin:18px 0 0; }
+.trend { padding:6px 0 10px; border-bottom:1px solid var(--hair); position:relative; }
+.trend .row { border:0; padding:8px 0 4px; }
+.spark { width:100%; height:56px; display:block; overflow:visible; }
+.spark polyline { fill:none; stroke:var(--soft); stroke-width:1.4; vector-effect:non-scaling-stroke; stroke-linejoin:round; stroke-dasharray:1; animation:line 1.2s ease both; }
+.spark polyline.head { stroke:var(--ink); }
+.spark .ref { stroke:var(--soft); stroke-width:1; stroke-dasharray:3 3; vector-effect:non-scaling-stroke; opacity:.6; }
+.spark polyline.pt { stroke-width:4; stroke-linecap:round; stroke-dasharray:none; animation:fade .6s ease .6s both; }
+.trend .sub { color:var(--soft); font-size:.78rem; margin:4px 0 0; font-family:Georgia, Garamond, "Times New Roman", serif; font-style:italic; }
+.spark polyline.faint { stroke:var(--soft); stroke-width:1; opacity:.35; animation:fade .6s ease both; stroke-dasharray:none; }
+.spark polyline.mean { stroke-width:1.8; }

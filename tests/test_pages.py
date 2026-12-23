@@ -36,7 +36,7 @@ async def test_dashboards_follow_a_separate_grafana_address(
         ) as client,
     ):
         response = await client.get("/health", follow_redirects=False)
-        page = await client.get("/")
+        page = await client.get("/trends")
     assert response.headers["location"] == "http://localhost:3001/grafana/"
     assert 'href="/health"' in page.text  # which redirects to the address above
 

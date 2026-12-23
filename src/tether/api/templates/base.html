@@ -16,7 +16,9 @@
 </main>
 <footer>
   <nav>
-    <a href="/health" hx-boost="false">Trends</a>
+    {% set here = request.url.path %}
+    <a href="/" class="{{ 'here' if here == '/' }}">Today</a>
+    <a href="/trends" class="{{ 'here' if here == '/trends' }}">Trends</a>
     <a href="https://github.com/vmenon04/tether" hx-boost="false">Source</a>
   </nav>
   {% block note %}{% endblock %}

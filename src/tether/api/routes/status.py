@@ -1,4 +1,5 @@
-"""The home page (`/`, how am I today) and the redirect to Grafana. Read the database only."""
+"""The home page (`/`, how am I today), the trends page and the redirect to Grafana. Read the
+database only."""
 
 from __future__ import annotations
 
@@ -9,6 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from tether.api.home import build_home, ring_svg
 from tether.api.templating import templates
+from tether.api.trends import DEFAULT_RANGE, RANGES, build_trends
 
 router = APIRouter()
 
@@ -21,7 +23,15 @@ async def home(request: Request, day: date | None = None) -> Response:
     return templates.TemplateResponse(request, "home.html", {"home": view, "ring_svg": ring_svg})
 
 
+@router.get("/trends", response_class=HTMLResponse)
+async def trends(request: Request, days: int = DEFAULT_RANGE) -> Response:
+    """Each everyday metric over the last 7, 30 or 90 days."""
+    async with request.app.state.session_factory() as session:
+        view = await build_trends(session, days)
+    return templates.TemplateResponse(request, "trends.html", {"view": view, "ranges": RANGES})
+
+
 @router.get("/health")
 async def health_dashboards(request: Request) -> Response:
-    """Grafana's dashboards (trends and advanced analytics). 302, never cached."""
+    """Grafana's dashboards (per-minute detail and data health). 302, never cached."""
     return RedirectResponse(request.app.state.settings.grafana_home, status_code=302)
