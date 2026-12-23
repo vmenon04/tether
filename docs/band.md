@@ -167,8 +167,9 @@ A Pi left next to where the band spends its nights drains it without a Mac being
 | `ble_minutes` | Per minute, all day: heart rate, state, activity class, steps, movement, skin temperature. |
 | `ble_events` | Every event the band logged: wrist on and off, charging, battery level, boots and more. |
 | `ble_wear_days` (view) | Per day: hours the band recorded, and hours it was on the wrist (from the wrist events). |
+| `ble_gaps` | Every stretch of two minutes or more with no record, and its cause. |
 
-The Health and All metrics dashboards show them. Data health shows how complete the recordings are, daily wear time and the band's battery level. How they compare with WHOOP's is in [whoop-comparison.md](whoop-comparison.md).
+The Health and All metrics dashboards show them. Data health shows how complete the recordings are, daily wear time, the band's battery level, and every gap in its history with the cause: not worn, charging off the wrist, a pause after the band restarted (entering pairing mode restarts it), the battery ran flat, records missing, or unexplained. The last three mean lost data, and send an ntfy alert when a new one appears. How they compare with WHOOP's is in [whoop-comparison.md](whoop-comparison.md).
 
 On one band over a few nights, resting heart rate agreed with WHOOP's within 1 bpm, blood oxygen within about 1 point and skin temperature within about 0.25 °C. HRV followed WHOOP's direction but read lower on high-HRV nights. Respiratory rate read slightly higher, a known bias of deriving it from R-R intervals. A few nights prove nothing, so treat these figures as a sanity check, not a validation.
 

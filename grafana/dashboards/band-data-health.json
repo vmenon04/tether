@@ -501,6 +501,40 @@
     },
     {
       "type": "table",
+      "title": "Gaps in band history (battery ran flat, records missing or unexplained means lost data; the rest are expected)",
+      "datasource": {
+        "type": "postgres",
+        "uid": "tether-pg"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "tether-pg"
+          },
+          "rawSql": "SELECT started_at AS \"Started\", ended_at AS \"Ended\", round(extract(epoch FROM ended_at - started_at) / 60) AS \"Minutes\", cause AS \"Cause\", missing_records AS \"Records missing\" FROM ble_gaps WHERE $__timeFilter(started_at) ORDER BY started_at DESC",
+          "format": "table",
+          "rawQuery": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "cellHeight": "sm"
+      },
+      "id": 9,
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 20
+      }
+    },
+    {
+      "type": "table",
       "title": "Band nights",
       "datasource": {
         "type": "postgres",
@@ -525,12 +559,12 @@
       "options": {
         "cellHeight": "sm"
       },
-      "id": 9,
+      "id": 10,
       "gridPos": {
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 20
+        "y": 28
       }
     }
   ]

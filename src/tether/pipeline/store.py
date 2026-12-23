@@ -1,5 +1,5 @@
 """Write band nights to `ble_nights` and their measures to `metric_values`, minutes to
-`ble_minutes` and band events to `ble_events`."""
+`ble_minutes`, band events to `ble_events` and gaps to `ble_gaps`."""
 
 from __future__ import annotations
 
@@ -8,11 +8,12 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from typing import Any
 
-from sqlalchemy import delete, func, text, tuple_
+from sqlalchemy import delete, func, select, text, tuple_
 from sqlalchemy.dialects.postgresql import insert
 
 from tether.db import SessionFactory
-from tether.models import BleEvent, BleMinute, BleNight, MetricValue
+from tether.models import BleEvent, BleGap, BleMinute, BleNight, MetricValue
+from tether.pipeline.gaps import Gap
 from tether.pipeline.metrics import NightMetrics
 from tether.pipeline.minutes import Minute
 from tether.pipeline.registry import NIGHTLY
@@ -173,6 +174,47 @@ async def store_events(
             result = await session.execute(statement)
             count += result.rowcount  # type: ignore[attr-defined]
     return count
+
+
+async def store_gaps(
+    session_factory: SessionFactory,
+    gaps: Sequence[Gap],
+    span: tuple[int, int],
+    decoder_version: str,
+) -> list[Gap]:
+    """Replace the gaps inside `span` (the first and last record an import read, unix
+    seconds) with `gaps`, found in that same span. Returns the gaps not stored before.
+
+    Replacing, not upserting: a later drain can fill what looked like a gap, and the
+    gap must then go.
+    """
+    first, last = (datetime.fromtimestamp(s, UTC) for s in span)
+    inside = (BleGap.started_at >= first) & (BleGap.ended_at <= last)
+    rows = [
+        {
+            "started_at": datetime.fromtimestamp(gap.start_unix, UTC),
+            "ended_at": datetime.fromtimestamp(gap.end_unix, UTC),
+            "missing_records": gap.missing_records,
+            "cause": gap.cause.value,
+            "decoder_version": decoder_version,
+        }
+        for gap in gaps
+    ]
+    async with session_factory() as session, session.begin():
+        known = set((await session.execute(select(BleGap.started_at).where(inside))).scalars())
+        await session.execute(delete(BleGap).where(inside))
+        if rows:
+            statement = insert(BleGap).values(rows)
+            changed = ("ended_at", "missing_records", "cause", "decoder_version")
+            await session.execute(
+                statement.on_conflict_do_update(
+                    index_elements=["started_at"],
+                    set_={c: statement.excluded[c] for c in changed},
+                )
+            )
+    return [
+        row_gap for row, row_gap in zip(rows, gaps, strict=True) if row["started_at"] not in known
+    ]
 
 
 async def refresh_derived(session_factory: SessionFactory) -> None:

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 from sqlalchemy import text
@@ -72,9 +73,55 @@ async def check_band_freshness(
         settings,
         f"tether: band not drained for {age / 24:.1f} days",
         f"Newest band data: {newest_at.astimezone(settings.tz):%a %b %-d %H:%M}. "
-        f"{outlook} Drain it near the Mac.",
+        f"{outlook} Drain it near the computer that drains it.",
         priority="high" if left <= 5 else "default",
         tags="warning",
         http=http,
     )
     return freshness
+
+
+@dataclass(frozen=True)
+class LostData:
+    """A gap in band history that lost data, as the worker hands it over from the import."""
+
+    started_at: datetime
+    ended_at: datetime
+    reason: str  # the cause, e.g. "battery ran flat" or "890 records missing"
+
+
+async def alert_lost_data(
+    settings: Settings,
+    lost: Sequence[LostData],
+    *,
+    http: httpx.AsyncClient | None = None,
+    now: datetime | None = None,
+) -> list[LostData]:
+    """Alert on gaps just found that lost data (issue #9): the battery ran flat, records
+    the band numbered but never handed over, or a stretch nothing explains. Gaps that
+    ended before the band's history window are left out, so importing old captures stays
+    quiet. Returns the gaps alerted on."""
+    now = now or datetime.now(UTC)
+    oldest = now - timedelta(days=settings.band_history_days)
+    recent = [gap for gap in lost if gap.ended_at >= oldest]
+    if not recent:
+        return []
+
+    def describe(gap: LostData) -> str:
+        minutes = (gap.ended_at - gap.started_at).total_seconds() / 60
+        start = gap.started_at.astimezone(settings.tz)
+        return f"{start:%a %b %-d %H:%M}, {minutes:.0f} min ({gap.reason})"
+
+    log.warning("health: %d new gaps in band history lost data", len(recent))
+    plural = "s" if len(recent) > 1 else ""
+    more = f"; and {len(recent) - 5} more" if len(recent) > 5 else ""
+    await notify(
+        settings,
+        f"tether: band data lost in {len(recent)} gap{plural}",
+        "; ".join(describe(gap) for gap in recent[:5])
+        + more
+        + ". Details on the Data health dashboard.",
+        tags="warning",
+        http=http,
+    )
+    return recent
