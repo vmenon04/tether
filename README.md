@@ -2,7 +2,7 @@
 
 Read a WHOOP 5.0 band directly over Bluetooth, compute your own metrics from it with published methods, and look at them in Grafana. No subscription needed.
 
-- **Band data.** Drains the band's stored history from a Mac and computes nightly HRV, resting heart rate, respiratory rate, Recovery, Strain and per-minute activity. See [docs/band.md](docs/band.md).
+- **Band data.** Drains the band's stored history from a Mac or a Linux machine such as a Raspberry Pi, and computes nightly HRV, resting heart rate, respiratory rate, Recovery, Strain and per-minute activity. See [docs/band.md](docs/band.md).
 - **Dashboards.** Grafana dashboards for daily health, every metric, and data quality.
 - **WHOOP archive.** Recovery, sleep, cycles and workouts from the WHOOP API, collected while the owner was a member and kept read-only, with the full raw payloads. The band's metrics are compared with them ([docs/whoop-comparison.md](docs/whoop-comparison.md)). The code that collected them was retired on 2026-12-08 and is at the git tag `whoop-api-final`.
 
@@ -12,7 +12,7 @@ Not affiliated with or endorsed by WHOOP. Not medical advice.
 
 ## Quick start (on your own computer)
 
-You need Docker with Compose, and a Mac with Bluetooth to drain the band.
+You need Docker with Compose, and a Mac or a Linux machine with Bluetooth (a Raspberry Pi works) to drain the band.
 
 1. **Get the code and settings.**
    ```sh
@@ -61,7 +61,7 @@ Check it: `curl -sI https://tether.example.com/` should redirect to the Access l
 | Update | `git pull && docker compose up -d --build` (migrations run on start) |
 | Back up | `./scripts/backup.sh` (writes `backups/`, keeps 30) |
 
-- **Notifications** (optional): set `NTFY_URL` to an [ntfy](https://ntfy.sh) topic URL. You get a reminder when the band hasn't been drained for 36 hours (`BAND_STALE_HOURS`), repeated daily with the days left before the band starts overwriting its history (`BAND_HISTORY_DAYS`, 22). The Mac's automatic drain alerts through ntfy too ([docs/band.md](docs/band.md)).
+- **Notifications** (optional): set `NTFY_URL` to an [ntfy](https://ntfy.sh) topic URL. You get a reminder when the band hasn't been drained for 36 hours (`BAND_STALE_HOURS`), repeated daily with the days left before the band starts overwriting its history (`BAND_HISTORY_DAYS`, 22). The automatic drain alerts through ntfy too ([docs/band.md](docs/band.md)).
 - **Uptime monitoring:** `GET /uptime` answers 200 while the database answers, 503 otherwise.
 
 **Backups.** Band metrics and their history exist only here: the band keeps about three weeks. Run `./scripts/backup.sh` from cron and copy `backups/` somewhere else. To restore:

@@ -1,10 +1,10 @@
 """Drain the band automatically from this computer, every few hours (issue #12).
 
-A launchd agent (Mac) or a systemd timer (Linux, such as a Raspberry Pi) runs this every
-hour or so (see docs/band.md, "Automatic drains"). Most
-runs do nothing: a drain is due only about a day after the last good one, and only
-when the band is in range. The decisions live in `tether.band.autodrain`; the drain is
-`scripts/band.py drain`, so the band gets only the commands it already sends.
+A launchd agent (Mac) or a systemd timer (Linux, such as a Raspberry Pi) runs this
+every hour or so (see docs/band.md, "Automatic drains"). Most runs do nothing: a drain
+is due only about a day after the last good one, and only when the band is in range.
+The decisions live in `tether.band.autodrain`; the drain is `scripts/band.py drain`,
+so the band gets only the commands it already sends.
 
     uv run python scripts/auto_drain.py            # one run, as the agent does
     uv run python scripts/auto_drain.py --status   # print the saved state; no Bluetooth
@@ -12,7 +12,7 @@ when the band is in range. The decisions live in `tether.band.autodrain`; the dr
 Configuration: auto-drain-config.json in ~/Library/Application Support/tether on a Mac,
 ~/.config/tether on Linux, e.g.
 
-    {"repo": "~/Desktop/tether", "host": "slimjim", "captures": "tether/captures",
+    {"repo": "~/Desktop/tether", "host": "myserver", "captures": "tether/captures",
      "ntfy_url": "https://ntfy.example/topic", "ntfy_token": null, "restore": true}
 
 Log: auto-drain.log in ~/Library/Logs/tether on a Mac, ~/.local/state/tether on Linux
