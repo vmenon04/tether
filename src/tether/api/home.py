@@ -7,8 +7,8 @@ current metrics version. Rings and colours follow fixed, documented rules:
   2015). Good from 7 h, fair from 6 h.
 - Recovery: the Recovery z-score as a percentile of a normal distribution (a standard
   conversion, no weights). Good in the top third, fair in the middle third.
-- Activity: active minutes over the last 7 full days against WHO's 150 a week (Bull et
-  al. 2020). Good from 150, fair from 75.
+- Activity: active minutes over the last 7 days, today so far included, against WHO's
+  150 a week (Bull et al. 2020). Good from 150, fair from 75.
 
 Vitals compare last night with your previous 30 nights (an arrow when the difference is
 more than half their standard deviation, the smallest change worth noticing in HRV
@@ -256,10 +256,12 @@ async def build_home(
     sleep = at("asleep_hours", day)
     z = at("recovery", day)
     recovery = percentile(z) if z is not None else None
-    # Active minutes are keyed by the wake-up that starts the day, so the last full
-    # day before this morning is `day - 1`: the week is the 7 full days before it.
-    active_days = _days(day - timedelta(days=1), 7)
+    # Active minutes are keyed by the wake-up that starts the day; the latest day counts
+    # up to the newest record (migration 0019), so the week is today so far and the 6
+    # full days before it.
+    active_days = _days(day, 7)
     active = [at("active_minutes", d) for d in active_days]
+    active_today = active[-1]
     active_total = sum(v for v in active if v is not None)
     known_active = sum(1 for v in active if v is not None)
     moderate = sum(v for d in active_days if (v := at("moderate_minutes", d)) is not None)
@@ -285,7 +287,8 @@ async def build_home(
         Ring(
             "Activity",
             f"{active_total:.0f}" if known_active else "—",
-            f"of {WEEKLY_ACTIVE_MINUTES} min this week"
+            f"of {WEEKLY_ACTIVE_MINUTES} a week"
+            + (f" · {active_today:.0f} today" if active_today is not None else "")
             + (f" ({known_active} of 7 days recorded)" if 0 < known_active < 7 else ""),
             min(active_total / WEEKLY_ACTIVE_MINUTES, 1.0),
             tone(active_total if known_active else None, WEEKLY_ACTIVE_MINUTES, 75),

@@ -1,4 +1,4 @@
-"""Recovery, Strain and the other derived metrics (migrations 0011, 0013, 0014), and the
+"""Recovery, Strain and the other derived metrics (migrations 0011, 0013, 0014, 0019), and the
 maximum heart rate. Synthetic data only."""
 
 from __future__ import annotations
@@ -103,6 +103,38 @@ async def test_strain_scores_minutes_by_zone_between_wake_ups(
     assert await derived(session_factory, "moderate_minutes") == {date(2026, 6, 10): 30}
     assert await derived(session_factory, "vigorous_minutes") == {date(2026, 6, 10): 10}
     assert await derived(session_factory, "active_minutes") == {date(2026, 6, 10): 30 + 2 * 10}
+
+
+async def test_the_latest_day_counts_activity_so_far(session_factory: SessionFactory) -> None:
+    # Migration 0019: with no next night yet, active minutes run to the newest record,
+    # so the Today page can show today. Strain still waits for the full day.
+    async with session_factory() as session, session.begin():
+        await session.merge(AppConfig(id=1, local_timezone="America/New_York", hr_max_estimate=200))
+        session.add(night(date(2026, 6, 10), WAKE))
+        for i in range(3 * 60):  # three hours after waking: 20 moderate, 5 vigorous minutes
+            hr = 160.0 if i < 5 else 130.0 if i < 25 else 70.0
+            session.add(minute(WAKE + timedelta(minutes=i), hr))
+        session.add(minute(WAKE + timedelta(hours=25), 160.0))  # past 24 h: not this day
+    assert await derived(session_factory, "active_minutes") == {date(2026, 6, 10): 20 + 2 * 5}
+    assert await derived(session_factory, "moderate_minutes") == {date(2026, 6, 10): 20}
+    assert await derived(session_factory, "vigorous_minutes") == {date(2026, 6, 10): 5}
+    assert await derived(session_factory, "strain") == {}
+
+    # The next wake-up arrives: the day closes at it.
+    async with session_factory() as session, session.begin():
+        session.add(night(date(2026, 6, 11), WAKE + timedelta(hours=2)))
+    # The new latest day runs from its wake-up: here only the minute 25 h after the first.
+    assert await derived(session_factory, "active_minutes") == {
+        date(2026, 6, 10): 20 + 2 * 5,
+        date(2026, 6, 11): 2,
+    }
+    async with session_factory() as session, session.begin():
+        await session.execute(text("DELETE FROM ble_nights WHERE wake_date = '2026-06-11'"))
+        session.add(night(date(2026, 6, 11), WAKE + timedelta(minutes=3)))
+    assert await derived(session_factory, "active_minutes") == {
+        date(2026, 6, 10): 2 * 3,
+        date(2026, 6, 11): 20 + 2 * 2,
+    }
 
 
 async def test_the_maximum_rises_only_with_a_clean_full_minute(

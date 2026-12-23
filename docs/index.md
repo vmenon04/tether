@@ -100,7 +100,7 @@ The app's home page answers "how am I today?" with three rings and a health chec
 
 - **Sleep** fills against the recommended 7 hours or more for adults[^watson] and is green from 7 hours, amber from 6.
 - **Recovery** shows the Recovery z-score as a percentile (a standard statistical conversion): green in the top third of your usual, amber in the middle third, red in the bottom third.
-- **Activity** fills against WHO's guideline of 150 minutes a week,[^bull] counting the last 7 full days of active minutes: minutes at 64–76% of maximum heart rate once and minutes at 77% or more twice, ACSM's moderate and vigorous bands[^garber] counted as WHO counts them.
+- **Activity** fills against WHO's guideline of 150 minutes a week,[^bull] counting active minutes over the last 7 days, today so far included: minutes at 64–76% of maximum heart rate once and minutes at 77% or more twice, ACSM's moderate and vigorous bands[^garber] counted as WHO counts them.
 - **Workouts** lists yesterday's, when there were any.
 - **Vitals** show last night's values beside your 30-night average, with an arrow when the difference is more than half a standard deviation, and a dot against a published reference for adults at rest: resting heart rate 100 bpm or less (lower is common in fit people), breathing 12 to 20 a minute, blood oxygen 95% or more, sleep efficiency 85% or more,[^ohayon] sleep regularity under 30 minutes (the standard deviation of the sleep midpoint over the last 7 nights),[^chung] skin temperature within two standard deviations of your previous 30 nights, and 8,000 to 10,000 steps a day.[^paluch] These are population references, not diagnoses.
 

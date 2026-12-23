@@ -105,7 +105,10 @@ async def test_the_latest_day_with_rings_and_checks(session_factory: SessionFact
     sleep, recovery, activity = home.rings
     assert (sleep.value, sleep.tone) == ("6 h 30", "fair")
     assert recovery.tone == "low"  # 45 ms after a week around 61
-    assert activity.value == "—"  # no heart-rate days recorded
+    # The day so far counts (migration 0019): its one minute is the highest recorded, so
+    # vigorous, and counts twice.
+    assert activity.value == "2"
+    assert activity.detail == "of 150 a week · 2 today (1 of 7 days recorded)"
     vitals = {v.label: v for v in home.vitals}
     assert {label: v.in_range for label, v in vitals.items()} == {
         "HRV": None,  # no population range applies to this measurement
