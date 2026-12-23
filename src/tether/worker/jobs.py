@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 
-from tether.health import BandFreshness, check_band_freshness
+from tether.health import BandFreshness, LostData, alert_lost_data, check_band_freshness
+from tether.pipeline.gaps import Cause, Gap
 from tether.pipeline.importer import CaptureWatcher
 from tether.worker.context import WorkerContext
 
@@ -33,4 +35,20 @@ async def import_captures_job(ctx: WorkerContext, watcher: CaptureWatcher) -> bo
             len(summary.skipped),
             ", ".join(path.parent.name for path in summary.skipped),
         )
+    if summary.new_gaps:
+        log.info("found %d new gaps in band history", len(summary.new_gaps))
+        lost = [lost_data(gap) for gap in summary.new_gaps if gap.cause.is_loss]
+        if lost:
+            await alert_lost_data(ctx.settings, lost, http=ctx.http)
     return True
+
+
+def lost_data(gap: Gap) -> LostData:
+    reason = (
+        f"{gap.missing_records} records missing" if gap.cause == Cause.MISSING else gap.cause.value
+    )
+    return LostData(
+        datetime.fromtimestamp(gap.start_unix, UTC),
+        datetime.fromtimestamp(gap.end_unix, UTC),
+        reason,
+    )

@@ -106,6 +106,11 @@ def table(title: str, sql: str) -> Panel:
     }
 
 
+def about(panel: Panel, text: str) -> Panel:
+    """The panel with `text` in its info tooltip: titles stay short, detail is a hover away."""
+    return {**panel, "description": text}
+
+
 def state_timeline(title: str, sql: str, colors: dict[str, str]) -> Panel:
     return {
         "type": "state-timeline",
@@ -264,16 +269,22 @@ HOME_PANELS = layout(
                     unit="ms",
                     steps=TEXT,
                 ),
-                stat(
-                    "Recovery this morning (z vs your 7-night HRV)",
-                    value_on("recovery", TODAY),
-                    steps=[(None, "red"), (-1, "orange"), (0, "green")],
-                    decimals=1,
+                about(
+                    stat(
+                        "Recovery this morning",
+                        value_on("recovery", TODAY),
+                        steps=[(None, "red"), (-1, "orange"), (0, "green")],
+                        decimals=1,
+                    ),
+                    "z-score of last night's HRV against your 7-night baseline.",
                 ),
-                stat(
-                    "Strain, last full day (TRIMP)",
-                    value_on("strain", f"{TODAY} - 1"),
-                    steps=TEXT,
+                about(
+                    stat(
+                        "Strain yesterday",
+                        value_on("strain", f"{TODAY} - 1"),
+                        steps=TEXT,
+                    ),
+                    "TRIMP, over the last full day.",
                 ),
                 stat(
                     "Sleep last night (h)",
@@ -282,14 +293,17 @@ HOME_PANELS = layout(
                     steps=TEXT,
                     decimals=1,
                 ),
-                stat(
-                    "Steps today, to the last band sync",
-                    f"SELECT coalesce(sum(steps), 0) FROM {MINUTES} "
-                    f"AND (minute AT TIME ZONE (SELECT local_timezone FROM app_config))::date = {TODAY}",
-                    steps=TEXT,
+                about(
+                    stat(
+                        "Steps today",
+                        f"SELECT coalesce(sum(steps), 0) FROM {MINUTES} "
+                        f"AND (minute AT TIME ZONE (SELECT local_timezone FROM app_config))::date = {TODAY}",
+                        steps=TEXT,
+                    ),
+                    "Up to the last band sync.",
                 ),
                 stat(
-                    "Days since the last band sync",
+                    "Days since sync",
                     f"SELECT current_date - max(wake_date) FROM {BAND}",
                     steps=[(None, "green"), (2, "orange"), (4, "red")],
                 ),
@@ -299,16 +313,19 @@ HOME_PANELS = layout(
             4,
             [
                 last_days(
-                    state_timeline(
-                        "Last 48 hours: asleep, still, awake, up",
-                        f"SELECT minute AS time, band_state AS state FROM {MINUTES} "
-                        "AND $__timeFilter(minute) ORDER BY 1",
-                        {
-                            "SLEEP": "dark-blue",
-                            "STILL": "light-blue",
-                            "WAKE": "green",
-                            "UP": "orange",
-                        },
+                    about(
+                        state_timeline(
+                            "Band state, 48 h",
+                            f"SELECT minute AS time, band_state AS state FROM {MINUTES} "
+                            "AND $__timeFilter(minute) ORDER BY 1",
+                            {
+                                "SLEEP": "dark-blue",
+                                "STILL": "light-blue",
+                                "WAKE": "green",
+                                "UP": "orange",
+                            },
+                        ),
+                        "Asleep, still, awake or up, each minute.",
                     )
                 )
             ],
@@ -317,11 +334,14 @@ HOME_PANELS = layout(
             8,
             [
                 last_days(
-                    series(
-                        "Last 48 hours: heart rate per minute (bpm)",
-                        'SELECT minute AS time, hr_mean AS "mean", hr_min AS "min", hr_max AS "max" '
-                        f"FROM {MINUTES} AND $__timeFilter(minute) ORDER BY 1",
-                        **GAPS,
+                    about(
+                        series(
+                            "Heart rate, 48 h (bpm)",
+                            'SELECT minute AS time, hr_mean AS "mean", hr_min AS "min", hr_max AS "max" '
+                            f"FROM {MINUTES} AND $__timeFilter(minute) ORDER BY 1",
+                            **GAPS,
+                        ),
+                        "Mean, lowest and highest each minute.",
                     )
                 )
             ],
@@ -330,18 +350,21 @@ HOME_PANELS = layout(
             7,
             [
                 last_days(
-                    series(
-                        "Last 48 hours: minutes walking and running, per 15 minutes",
-                        "SELECT date_bin('15 minutes', minute, TIMESTAMPTZ '2000-01-01') AS time, "
-                        "sum(seconds_walk) / 60.0 AS walking, sum(seconds_run) / 60.0 AS running "
-                        f"FROM {MINUTES} AND $__timeFilter(minute) GROUP BY 1 ORDER BY 1",
-                        bars=True,
-                        stacking={"mode": "normal"},
+                    about(
+                        series(
+                            "Activity, 48 h",
+                            "SELECT date_bin('15 minutes', minute, TIMESTAMPTZ '2000-01-01') AS time, "
+                            "sum(seconds_walk) / 60.0 AS walking, sum(seconds_run) / 60.0 AS running "
+                            f"FROM {MINUTES} AND $__timeFilter(minute) GROUP BY 1 ORDER BY 1",
+                            bars=True,
+                            stacking={"mode": "normal"},
+                        ),
+                        "Minutes walking and running, per 15 minutes.",
                     )
                 ),
                 last_days(
                     series(
-                        "Last 48 hours: skin temperature (C)",
+                        "Skin temperature, 48 h (C)",
                         f"SELECT minute AS time, skin_temp_c AS skin FROM {MINUTES} "
                         "AND $__timeFilter(minute) ORDER BY 1",
                         **GAPS,
@@ -352,9 +375,12 @@ HOME_PANELS = layout(
         (
             8,
             [
-                series(
-                    "Recovery (z vs 7-night HRV baseline)",
-                    band("recovery"),
+                about(
+                    series(
+                        "Recovery (z)",
+                        band("recovery"),
+                    ),
+                    "z-score of each night's HRV against the 7 nights before.",
                 ),
                 series(
                     "Strain (TRIMP)",
@@ -365,14 +391,40 @@ HOME_PANELS = layout(
         (
             8,
             [
-                series(
-                    "HRV while asleep (ms)",
-                    band("rmssd_sleep_ms"),
-                    unit="ms",
+                about(
+                    series(
+                        "HRV (ms)",
+                        band("rmssd_sleep_ms"),
+                        unit="ms",
+                    ),
+                    "RMSSD while asleep.",
                 ),
-                series(
-                    "Resting heart rate (bpm); band: median while asleep",
-                    band("resting_hr_median"),
+                about(
+                    series(
+                        "Resting heart rate (bpm)",
+                        band("resting_hr_median"),
+                    ),
+                    "Median while asleep.",
+                ),
+            ],
+        ),
+        (
+            8,
+            [
+                about(
+                    series(
+                        "Sleep (h)",
+                        band("asleep_hours"),
+                        unit="h",
+                    ),
+                    "Hours asleep.",
+                ),
+                about(
+                    series(
+                        "Respiratory rate (/min)",
+                        band("respiratory_rate"),
+                    ),
+                    "Breaths per minute while asleep.",
                 ),
             ],
         ),
@@ -380,45 +432,40 @@ HOME_PANELS = layout(
             8,
             [
                 series(
-                    "Sleep (hours asleep)",
-                    band("asleep_hours"),
-                    unit="h",
-                ),
-                series(
-                    "Respiratory rate (breaths per minute)",
-                    band("respiratory_rate"),
-                ),
-            ],
-        ),
-        (
-            8,
-            [
-                series(
-                    "Steps per day",
+                    "Steps",
                     f"SELECT {LOCAL_DAY} AS time, sum(steps) AS steps "
                     f"FROM {MINUTES} AND $__timeFilter(minute) GROUP BY 1 ORDER BY 1",
                     bars=True,
                 ),
-                series(
-                    "Active minutes per day (walking or running)",
-                    f"SELECT {LOCAL_DAY} AS time, sum(seconds_walk) / 60.0 AS walking, "
-                    "sum(seconds_run) / 60.0 AS running "
-                    f"FROM {MINUTES} AND $__timeFilter(minute) GROUP BY 1 ORDER BY 1",
-                    bars=True,
-                    stacking={"mode": "normal"},
+                about(
+                    series(
+                        "Active minutes",
+                        f"SELECT {LOCAL_DAY} AS time, sum(seconds_walk) / 60.0 AS walking, "
+                        "sum(seconds_run) / 60.0 AS running "
+                        f"FROM {MINUTES} AND $__timeFilter(minute) GROUP BY 1 ORDER BY 1",
+                        bars=True,
+                        stacking={"mode": "normal"},
+                    ),
+                    "Walking or running, per day.",
                 ),
             ],
         ),
         (
             8,
             [
-                series(
-                    "Skin temperature overnight (C)",
-                    band("skin_temp_mean_c"),
+                about(
+                    series(
+                        "Skin temperature (C)",
+                        band("skin_temp_mean_c"),
+                    ),
+                    "Overnight mean.",
                 ),
-                series(
-                    "Blood oxygen (%); the band field is disputed between sources",
-                    band("spo2_mean"),
+                about(
+                    series(
+                        "Blood oxygen (%)",
+                        band("spo2_mean"),
+                    ),
+                    "The band field it comes from is disputed between sources.",
                 ),
             ],
         ),
@@ -447,18 +494,21 @@ BAND_QUALITY_ROWS: list[tuple[int, list[Panel]]] = [
         4,
         [
             stat(
-                "Days since the last band night",
+                "Days since last band night",
                 f"SELECT current_date - max(wake_date) FROM {BAND}",
                 steps=[(None, "green"), (2, "orange"), (4, "red")],
             ),
-            stat(
-                "Beats corrected, last band night (over 5% = poor)",
-                last_value("rr_corrected_share"),
-                unit="percentunit",
-                steps=[(None, "green"), (0.05, "red")],
+            about(
+                stat(
+                    "Beats corrected",
+                    last_value("rr_corrected_share"),
+                    unit="percentunit",
+                    steps=[(None, "green"), (0.05, "red")],
+                ),
+                "Last night. Over 5% means poor HRV quality.",
             ),
             stat(
-                "Hours since the newest band record",
+                "Hours since last record",
                 f"SELECT extract(epoch FROM now() - max(minute)) / 3600 FROM {MINUTES}",
                 unit="h",
                 # Orange when the stale-band alert fires; red within a week of the band
@@ -470,7 +520,7 @@ BAND_QUALITY_ROWS: list[tuple[int, list[Panel]]] = [
                 ],
             ),
             stat(
-                "Band battery at the newest reading",
+                "Battery now",
                 f"SELECT {BATTERY} FROM ble_events WHERE event = {BATTERY_EVENT} "
                 "ORDER BY occurred_at DESC LIMIT 1",
                 unit="percent",
@@ -482,7 +532,7 @@ BAND_QUALITY_ROWS: list[tuple[int, list[Panel]]] = [
         8,
         [
             series(
-                "Hours each day the band recorded, and was on the wrist",
+                "Hours recorded and worn",
                 "SELECT local_date::timestamp AS time, minutes_recorded / 60.0 AS recorded, "
                 "minutes_worn / 60.0 AS worn FROM ble_wear_days "
                 "WHERE $__timeFilter(local_date::timestamp) ORDER BY 1",
@@ -501,20 +551,38 @@ BAND_QUALITY_ROWS: list[tuple[int, list[Panel]]] = [
         8,
         [
             series(
-                "Share of each day the band recorded",
+                "Share of day recorded",
                 f"SELECT {LOCAL_DAY} AS time, sum(seconds_recorded) / 86400.0 AS recorded "
                 f"FROM {MINUTES} AND $__timeFilter(minute) GROUP BY 1 ORDER BY 1",
                 bars=True,
                 unit="percentunit",
             ),
-            series(
-                "Beats corrected per night (over 5% = poor HRV quality)",
-                "SELECT day::timestamp AS time, value AS corrected "
-                f"FROM {values_of('rr_corrected_share')} AND $__timeFilter(day::timestamp) "
-                "ORDER BY 1",
-                bars=True,
-                unit="percentunit",
+            about(
+                series(
+                    "Beats corrected per night",
+                    "SELECT day::timestamp AS time, value AS corrected "
+                    f"FROM {values_of('rr_corrected_share')} AND $__timeFilter(day::timestamp) "
+                    "ORDER BY 1",
+                    bars=True,
+                    unit="percentunit",
+                ),
+                "Over 5% means poor HRV quality.",
             ),
+        ],
+    ),
+    (
+        8,
+        [
+            about(
+                table(
+                    "Gaps in band history",
+                    'SELECT started_at AS "Started", ended_at AS "Ended", '
+                    'round(extract(epoch FROM ended_at - started_at) / 60) AS "Minutes", '
+                    'cause AS "Cause", missing_records AS "Records missing" FROM ble_gaps '
+                    "WHERE $__timeFilter(started_at) ORDER BY started_at DESC",
+                ),
+                "Battery ran flat, records missing and unexplained mean lost data; the rest are expected.",
+            )
         ],
     ),
     (
@@ -567,12 +635,18 @@ ORDERED = [m.key for m in ALL]
 HR_MAX_ROW: tuple[int, list[Panel]] = (
     4,
     [
-        stat("Maximum heart rate in use (bpm)", "SELECT used FROM hr_max", steps=TEXT),
+        about(
+            stat("Max heart rate (bpm)", "SELECT used FROM hr_max", steps=TEXT),
+            "The higher of the estimate and the highest clean minute.",
+        ),
         stat("Estimate from age (bpm)", "SELECT estimate FROM hr_max", steps=TEXT),
-        stat(
-            "Highest clean full minute recorded (bpm); raises the maximum if higher",
-            "SELECT observed FROM hr_max",
-            steps=TEXT,
+        about(
+            stat(
+                "Highest clean minute (bpm)",
+                "SELECT observed FROM hr_max",
+                steps=TEXT,
+            ),
+            "Raises the maximum if higher than the estimate.",
         ),
     ],
 )

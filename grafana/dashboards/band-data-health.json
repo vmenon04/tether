@@ -21,7 +21,7 @@
   "panels": [
     {
       "type": "stat",
-      "title": "Days since the last band night",
+      "title": "Days since last band night",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -96,7 +96,7 @@
     },
     {
       "type": "stat",
-      "title": "Beats corrected, last band night (over 5% = poor)",
+      "title": "Beats corrected",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -157,6 +157,7 @@
           "values": false
         }
       },
+      "description": "Last night. Over 5% means poor HRV quality.",
       "id": 2,
       "gridPos": {
         "h": 4,
@@ -167,7 +168,7 @@
     },
     {
       "type": "stat",
-      "title": "Hours since the newest band record",
+      "title": "Hours since last record",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -242,7 +243,7 @@
     },
     {
       "type": "stat",
-      "title": "Band battery at the newest reading",
+      "title": "Battery now",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -317,7 +318,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Hours each day the band recorded, and was on the wrist",
+      "title": "Hours recorded and worn",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -409,7 +410,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Share of each day the band recorded",
+      "title": "Share of day recorded",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -455,7 +456,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Beats corrected per night (over 5% = poor HRV quality)",
+      "title": "Beats corrected per night",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -491,12 +492,48 @@
           "placement": "bottom"
         }
       },
+      "description": "Over 5% means poor HRV quality.",
       "id": 8,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
         "y": 12
+      }
+    },
+    {
+      "type": "table",
+      "title": "Gaps in band history",
+      "datasource": {
+        "type": "postgres",
+        "uid": "tether-pg"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "postgres",
+            "uid": "tether-pg"
+          },
+          "rawSql": "SELECT started_at AS \"Started\", ended_at AS \"Ended\", round(extract(epoch FROM ended_at - started_at) / 60) AS \"Minutes\", cause AS \"Cause\", missing_records AS \"Records missing\" FROM ble_gaps WHERE $__timeFilter(started_at) ORDER BY started_at DESC",
+          "format": "table",
+          "rawQuery": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "cellHeight": "sm"
+      },
+      "description": "Battery ran flat, records missing and unexplained mean lost data; the rest are expected.",
+      "id": 9,
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 20
       }
     },
     {
@@ -525,12 +562,12 @@
       "options": {
         "cellHeight": "sm"
       },
-      "id": 9,
+      "id": 10,
       "gridPos": {
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 20
+        "y": 28
       }
     }
   ]

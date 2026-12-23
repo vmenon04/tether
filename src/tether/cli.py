@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated
@@ -127,6 +128,13 @@ async def _ble_import(captures_dir: Path, days: int | None) -> None:
         f"rows written: {summary.minutes_written}"
     )
     typer.echo(f"band events: {summary.events} found; rows written: {summary.events_written}")
+    causes = Counter(gap.cause.value for gap in summary.gaps)
+    found = ", ".join(f"{n} {cause}" for cause, n in causes.items())
+    typer.echo(
+        f"gaps: {len(summary.gaps)} found ({found}); new: {len(summary.new_gaps)}"
+        if summary.gaps
+        else "gaps: none"
+    )
     if summary.skipped:
         typer.echo(f"could not read, so left out: {describe_files(summary.skipped)}", err=True)
 
