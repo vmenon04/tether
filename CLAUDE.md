@@ -15,7 +15,7 @@ docker compose up -d --build              # db, migrate, api, worker, grafana
 uv run --group ble python scripts/band.py --help   # talk to the band (see the whoop-ble skill)
 uv run tether ble-nights captures/*   # nightly metrics from Bluetooth captures; needs no database
 ./scripts/push_ble.sh                     # copy captures to the server; the worker imports them
-uv run python scripts/auto_drain.py [--status]   # the automatic drain, as its launchd agent runs it (docs/band.md)
+uv run python scripts/auto_drain.py [--status]   # the automatic drain, as its launchd agent or systemd timer runs it (docs/band.md)
 uv run python scripts/gen_dashboards.py   # regenerate grafana/dashboards/*.json
 uv run python scripts/compare_with_whoop.py captures whoop.csv --update-docs docs/index.md --comparison-page docs/whoop-comparison.md  # after any metric change; --print-query for the export
 ```
