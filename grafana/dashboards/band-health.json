@@ -118,7 +118,7 @@
     },
     {
       "type": "stat",
-      "title": "Recovery this morning (z vs your 7-night HRV)",
+      "title": "Recovery this morning",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -183,6 +183,7 @@
           "values": false
         }
       },
+      "description": "z-score of last night's HRV against your 7-night baseline.",
       "id": 2,
       "gridPos": {
         "h": 4,
@@ -193,7 +194,7 @@
     },
     {
       "type": "stat",
-      "title": "Strain, last full day (TRIMP)",
+      "title": "Strain yesterday",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -250,6 +251,7 @@
           "values": false
         }
       },
+      "description": "TRIMP, over the last full day.",
       "id": 3,
       "gridPos": {
         "h": 4,
@@ -327,7 +329,7 @@
     },
     {
       "type": "stat",
-      "title": "Steps today, to the last band sync",
+      "title": "Steps today",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -384,6 +386,7 @@
           "values": false
         }
       },
+      "description": "Up to the last band sync.",
       "id": 5,
       "gridPos": {
         "h": 4,
@@ -394,7 +397,7 @@
     },
     {
       "type": "stat",
-      "title": "Days since the last band sync",
+      "title": "Days since sync",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -469,7 +472,7 @@
     },
     {
       "type": "state-timeline",
-      "title": "Last 48 hours: asleep, still, awake, up",
+      "title": "Band state, 48 h",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -531,6 +534,7 @@
         "showValue": "never",
         "rowHeight": 0.8
       },
+      "description": "Asleep, still, awake or up, each minute.",
       "timeFrom": "2d",
       "id": 7,
       "gridPos": {
@@ -542,7 +546,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Last 48 hours: heart rate per minute (bpm)",
+      "title": "Heart rate, 48 h (bpm)",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -579,6 +583,7 @@
           "placement": "bottom"
         }
       },
+      "description": "Mean, lowest and highest each minute.",
       "timeFrom": "2d",
       "id": 8,
       "gridPos": {
@@ -590,7 +595,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Last 48 hours: minutes walking and running, per 15 minutes",
+      "title": "Activity, 48 h",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -629,6 +634,7 @@
           "placement": "bottom"
         }
       },
+      "description": "Minutes walking and running, per 15 minutes.",
       "timeFrom": "2d",
       "id": 9,
       "gridPos": {
@@ -640,7 +646,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Last 48 hours: skin temperature (C)",
+      "title": "Skin temperature, 48 h (C)",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -688,7 +694,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Recovery (z vs 7-night HRV baseline)",
+      "title": "Recovery (z)",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -724,6 +730,7 @@
           "placement": "bottom"
         }
       },
+      "description": "z-score of each night's HRV against the 7 nights before.",
       "id": 11,
       "gridPos": {
         "h": 8,
@@ -780,7 +787,7 @@
     },
     {
       "type": "timeseries",
-      "title": "HRV while asleep (ms)",
+      "title": "HRV (ms)",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -816,6 +823,7 @@
           "placement": "bottom"
         }
       },
+      "description": "RMSSD while asleep.",
       "id": 13,
       "gridPos": {
         "h": 8,
@@ -826,7 +834,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Resting heart rate (bpm); band: median while asleep",
+      "title": "Resting heart rate (bpm)",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -862,6 +870,7 @@
           "placement": "bottom"
         }
       },
+      "description": "Median while asleep.",
       "id": 14,
       "gridPos": {
         "h": 8,
@@ -872,7 +881,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Sleep (hours asleep)",
+      "title": "Sleep (h)",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -908,6 +917,7 @@
           "placement": "bottom"
         }
       },
+      "description": "Hours asleep.",
       "id": 15,
       "gridPos": {
         "h": 8,
@@ -918,7 +928,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Respiratory rate (breaths per minute)",
+      "title": "Respiratory rate (/min)",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -954,6 +964,7 @@
           "placement": "bottom"
         }
       },
+      "description": "Breaths per minute while asleep.",
       "id": 16,
       "gridPos": {
         "h": 8,
@@ -964,7 +975,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Steps per day",
+      "title": "Steps",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -1010,7 +1021,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Active minutes per day (walking or running)",
+      "title": "Active minutes",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -1049,6 +1060,7 @@
           "placement": "bottom"
         }
       },
+      "description": "Walking or running, per day.",
       "id": 18,
       "gridPos": {
         "h": 8,
@@ -1059,7 +1071,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Skin temperature overnight (C)",
+      "title": "Skin temperature (C)",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -1095,6 +1107,7 @@
           "placement": "bottom"
         }
       },
+      "description": "Overnight mean.",
       "id": 19,
       "gridPos": {
         "h": 8,
@@ -1105,7 +1118,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Blood oxygen (%); the band field is disputed between sources",
+      "title": "Blood oxygen (%)",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -1141,6 +1154,7 @@
           "placement": "bottom"
         }
       },
+      "description": "The band field it comes from is disputed between sources.",
       "id": 20,
       "gridPos": {
         "h": 8,

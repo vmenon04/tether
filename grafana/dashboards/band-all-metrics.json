@@ -21,7 +21,7 @@
   "panels": [
     {
       "type": "stat",
-      "title": "Maximum heart rate in use (bpm)",
+      "title": "Max heart rate (bpm)",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -78,6 +78,7 @@
           "values": false
         }
       },
+      "description": "The higher of the estimate and the highest clean minute.",
       "id": 1,
       "gridPos": {
         "h": 4,
@@ -155,7 +156,7 @@
     },
     {
       "type": "stat",
-      "title": "Highest clean full minute recorded (bpm); raises the maximum if higher",
+      "title": "Highest clean minute (bpm)",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -212,6 +213,7 @@
           "values": false
         }
       },
+      "description": "Raises the maximum if higher than the estimate.",
       "id": 3,
       "gridPos": {
         "h": 4,

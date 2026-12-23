@@ -21,7 +21,7 @@
   "panels": [
     {
       "type": "stat",
-      "title": "Days since the last band night",
+      "title": "Days since last band night",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -96,7 +96,7 @@
     },
     {
       "type": "stat",
-      "title": "Beats corrected, last band night (over 5% = poor)",
+      "title": "Beats corrected",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -157,6 +157,7 @@
           "values": false
         }
       },
+      "description": "Last night. Over 5% means poor HRV quality.",
       "id": 2,
       "gridPos": {
         "h": 4,
@@ -167,7 +168,7 @@
     },
     {
       "type": "stat",
-      "title": "Hours since the newest band record",
+      "title": "Hours since last record",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -242,7 +243,7 @@
     },
     {
       "type": "stat",
-      "title": "Band battery at the newest reading",
+      "title": "Battery now",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -317,7 +318,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Hours each day the band recorded, and was on the wrist",
+      "title": "Hours recorded and worn",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -409,7 +410,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Share of each day the band recorded",
+      "title": "Share of day recorded",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -455,7 +456,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Beats corrected per night (over 5% = poor HRV quality)",
+      "title": "Beats corrected per night",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -491,6 +492,7 @@
           "placement": "bottom"
         }
       },
+      "description": "Over 5% means poor HRV quality.",
       "id": 8,
       "gridPos": {
         "h": 8,
@@ -501,7 +503,7 @@
     },
     {
       "type": "table",
-      "title": "Gaps in band history (battery ran flat, records missing or unexplained means lost data; the rest are expected)",
+      "title": "Gaps in band history",
       "datasource": {
         "type": "postgres",
         "uid": "tether-pg"
@@ -525,6 +527,7 @@
       "options": {
         "cellHeight": "sm"
       },
+      "description": "Battery ran flat, records missing and unexplained mean lost data; the rest are expected.",
       "id": 9,
       "gridPos": {
         "h": 8,

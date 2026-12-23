@@ -91,7 +91,7 @@ async def test_workout_markers_are_only_on_the_48_hour_charts() -> None:
     (workouts,) = home["annotations"]["list"]
     marked = [p["title"] for p in home["panels"] if p["id"] in workouts["filter"]["ids"]]
     assert len(marked) == 4
-    assert all(title.startswith("Last 48 hours") for title in marked)
+    assert all(", 48 h" in title for title in marked)
     assert workouts["filter"]["exclude"] is False
 
 
@@ -99,7 +99,7 @@ async def test_current_day_tiles_never_show_an_older_day(
     session_factory: SessionFactory, settings: Settings
 ) -> None:
     await setup_database(session_factory, settings)
-    tiles = ("HRV last night", "Recovery this morning", "Strain, last full day", "Sleep last night")
+    tiles = ("HRV last night", "Recovery this morning", "Strain yesterday", "Sleep last night")
     found = [(t, q) for t, q in queries(DASHBOARDS["band-health.json"]) if t.startswith(tiles)]
     assert len(found) == len(tiles)
     async with session_factory() as session, session.begin():
