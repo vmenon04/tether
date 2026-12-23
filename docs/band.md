@@ -6,11 +6,11 @@ It works with a **WHOOP 5.0** band, from a Mac or from Linux (tested on a Raspbe
 
 ## Safety
 
-The band only receives a short, fixed list of read and transfer commands (`src/tether/band/commands.py`), plus one write: setting its clock to the Mac's current time. Configuration, alarms and anything undocumented are refused in code, and a test checks that. The one exception is firmware: an experimental, owner-gated procedure can stage an image and, with a second confirmation, install it. [firmware.md](firmware.md) describes it; nothing else ever sends a firmware command.
+The band only receives a short, fixed list of read and transfer commands (`src/tether/band/commands.py`), plus one write: setting its clock to the computer's current time. Configuration, alarms and anything undocumented are refused in code, and a test checks that. The one exception is firmware: an experimental, owner-gated procedure can stage an image and, with a second confirmation, install it. [firmware.md](firmware.md) describes it; nothing else ever sends a firmware command.
 
 ## How syncing works, and why it matters
 
-- **Only one device can be connected.** The band keeps a single Bluetooth bond. Pairing the Mac removes the phone's bond, so you re-pair in the WHOOP app afterwards.
+- **Only one device can be connected.** The band keeps a single Bluetooth bond. Pairing a computer removes the phone's bond, so you re-pair in the WHOOP app afterwards.
 - **A read can hide data from WHOOP.** The band hands each stored record to whichever device acknowledges it first. A plain drain therefore takes those hours away from the WHOOP app, unless you put the band's sync position back afterwards. That is what `--restore` does, and you should use it while you still use the WHOOP app.
 
 ## Daily use
@@ -38,7 +38,7 @@ Each run's folder holds the raw capture (`notifications.jsonl`: every command se
 
 The diagnosis tells apart a band that **accepted** the history request from one that actually **started a transfer**. A band can answer the request with SUCCESS and then send nothing. `band.py report captures/<run>` prints the same diagnosis for any capture, including ones made before this existed.
 
-When a transfer doesn't start, `transfer_stall` in `diagnostics.json` says what was observed: how long the Mac waited after the band accepted, how many pages were pending, whether the history channel stayed silent, and whether the band kept answering other commands. It names no cause. `console_evidence` counts console lines about the certificate, locks, the clock and transfers. Console logs arrive inside history, so they describe earlier sessions, and none arrive when no transfer starts.
+When a transfer doesn't start, `transfer_stall` in `diagnostics.json` says what was observed: how long the computer waited after the band accepted, how many pages were pending, whether the history channel stayed silent, and whether the band kept answering other commands. It names no cause. `console_evidence` counts console lines about the certificate, locks, the clock and transfers. Console logs arrive inside history, so they describe earlier sessions, and none arrive when no transfer starts.
 
 `--memfault` also records the band's Memfault diagnostics channel (`fd4b0007`). It only subscribes and sends no command. Each notification is saved twice: in `notifications.jsonl` with everything else, and in `memfault.jsonl` on its own, with its time and length. The bytes are never decoded or read as WHOOP frames. The `memfault` section of `diagnostics.json` groups them into messages by a rule seen on this band, not a published format, so the rule is stated with every result.
 
@@ -46,7 +46,7 @@ If drains report `accepted_but_no_transfer_started`, the band is withholding his
 
 ## If the battery runs flat
 
-When the band's battery runs out, it restarts with its clock at 1 January 2000 and **stores nothing at all** until something sets the clock. Drains still succeed, but bring back no heart rate. The WHOOP app used to set the clock on every connect; without it, set it from the Mac:
+When the band's battery runs out, it restarts with its clock at 1 January 2000 and **stores nothing at all** until something sets the clock. Drains still succeed, but bring back no heart rate. The WHOOP app used to set the clock on every connect; without it, set it from the computer:
 
 ```sh
 uv run --group ble python scripts/band.py clock            # sets it only if it is more than a minute off
@@ -171,7 +171,7 @@ A Pi left next to where the band spends its nights drains it without a Mac being
 
 The Health and All metrics dashboards show them. Data health shows how complete the recordings are, daily wear time, the band's battery level, and every gap in its history with the cause: not worn, charging off the wrist, a pause after the band restarted (entering pairing mode restarts it), the battery ran flat, records missing, or unexplained. The last three mean lost data, and send an ntfy alert when a new one appears. How they compare with WHOOP's is in [whoop-comparison.md](whoop-comparison.md).
 
-On one band over a few nights, resting heart rate agreed with WHOOP's within 1 bpm, blood oxygen within about 1 point and skin temperature within about 0.25 °C. HRV followed WHOOP's direction but read lower on high-HRV nights. Respiratory rate read slightly higher, a known bias of deriving it from R-R intervals. A few nights prove nothing, so treat these figures as a sanity check, not a validation.
+The comparison covers one band over a few weeks, so treat it as a sanity check, not a validation.
 
 After a change to the metrics (a new metrics version), the worker recomputes every night from all the captures by itself the first time it starts. To force a full recompute, run `docker compose exec worker tether ble-import --all`.
 

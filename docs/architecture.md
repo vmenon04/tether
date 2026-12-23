@@ -20,7 +20,7 @@ One Python package, `src/tether`, split by what each part may touch:
 | --- | --- | --- |
 | `protocol/` | The band's frames, packets, Bluetooth IDs and record decoders, and the vendored decoder. Turns bytes into facts; reads no file and sends nothing. | Nothing from `tether` |
 | `capture/` | The capture file format, folder names, and the offline analysis: `report`, `authorization`, diagnostics. | `protocol` |
-| `band/` | Everything that talks to the band from the Mac: the command allowlist and builders, connection, session, stages, drain, autodrain, firmware staging, and the `scripts/band.py` command line. | `protocol`, `capture` |
+| `band/` | Everything that talks to the band from a Mac or Linux machine: the command allowlist and builders, connection, session, stages, drain, autodrain, firmware staging, and the `scripts/band.py` command line. | `protocol`, `capture` |
 | `pipeline/` | Captures to stored data: nightly metrics, minutes, events, the metric registry and the import job. | `protocol`, `capture`, `models`, `db` |
 | `firmware.py` | Offline inspection of firmware image files. | Nothing from `tether` |
 | `api/`, `worker/`, `setup_db.py` | The server. | `pipeline` and the shared modules (`config`, `db`, `models`, `log`, `health`, `notify`); never `band` |
@@ -30,7 +30,7 @@ One Python package, `src/tether`, split by what each part may touch:
 
 ## Data flow
 
-1. A Mac drains the band over Bluetooth into a capture directory (`scripts/band.py drain`, or the automatic drain), and `scripts/push_ble.sh` copies it to the server.
+1. A Mac or Linux machine drains the band over Bluetooth into a capture directory (`scripts/band.py drain`, or the automatic drain), and `scripts/push_ble.sh` copies it to the server.
 2. The worker imports new captures into nights, minutes, events and metric values, then refreshes the derived metrics.
 3. The WHOOP archive is read-only. The code that filled it (OAuth, webhooks, reconciliation) was retired on 2026-12-08 and is at the git tag `whoop-api-final`.
 
@@ -51,7 +51,7 @@ Recovery, sleep, cycles and workouts from the WHOOP API, collected while the own
 | --- | --- |
 | Config | `app_config` |
 | WHOOP archive | `cycles`, `sleeps`, `recoveries` (keyed on the sleep), `workouts`; column names are WHOOP's field names |
-| Band | `ble_nights` (each night's sleep period), `metric_values` (one row per day, metric and version; the metrics are declared in `pipeline/registry.py`), `derived_metric_values` (Recovery, Strain and the other derived metrics, a materialized view refreshed after each import), `all_metric_values` (both together), `ble_minutes`, `ble_events`; views `ble_wear_periods`, `ble_wear_days` (see [band.md](band.md)) |
+| Band | `ble_nights` (each night's sleep period), `metric_values` (one row per day, metric and version; the metrics are declared in `pipeline/registry.py`), `derived_metric_values` (Recovery, Strain and the other derived metrics, a materialized view refreshed after each import), `all_metric_values` (both together), `ble_minutes`, `ble_events`, `ble_gaps` (gaps in band history and their cause), `ble_imported_captures` (which capture files the worker has imported); views `ble_wear_periods`, `ble_wear_days`, `ble_workouts` (detected workouts, materialized), `hr_max` (see [band.md](band.md)) |
 | Views | `daily_outcomes` |
 
 ## Documents
