@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.17.0](https://github.com/vmenon04/tether/compare/v0.16.0...v0.17.0) (2026-12-23)
+
+
+### Features
+
+* **today-page:** count today so far in the Activity ring ([#95](https://github.com/vmenon04/tether/issues/95)) ([f7f9ab8](https://github.com/vmenon04/tether/commit/f7f9ab8ba445c9ae6866eac86134cdfffb371848))
+
+
+### Documentation
+
+* match the docs to the code after the Linux drain, gaps and the end of the membership ([#97](https://github.com/vmenon04/tether/issues/97)) ([d560b01](https://github.com/vmenon04/tether/commit/d560b0140e2f0a68ce4f6da235a04ce1557df35b))
+* point the README's documentation section at the docs site ([#100](https://github.com/vmenon04/tether/issues/100)) ([541e01f](https://github.com/vmenon04/tether/commit/541e01fbaff74b00ce65bd478955d1474c828cc7))
+* rewrite the README for new readers and move setup, operations and development into their own pages ([#92](https://github.com/vmenon04/tether/issues/92)) ([ab2db91](https://github.com/vmenon04/tether/commit/ab2db91e0ece5495ffe6913e0cc28c70eb1467de))
+* use an anonymized dashboard screenshot in the README ([#99](https://github.com/vmenon04/tether/issues/99)) ([0a84826](https://github.com/vmenon04/tether/commit/0a848262c6f6dc3152a07225e32873504d21825d))
+
 ## [0.16.0](https://github.com/vmenon04/tether/compare/v0.15.0...v0.16.0) (2026-12-23)
 
 
