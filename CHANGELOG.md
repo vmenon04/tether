@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.16.0](https://github.com/vmenon04/tether/compare/v0.15.0...v0.16.0) (2026-12-23)
+
+
+### Features
+
+* **band:** find gaps in band history, with their cause, and alert on lost data ([#91](https://github.com/vmenon04/tether/issues/91)) ([4533b74](https://github.com/vmenon04/tether/commit/4533b74bb3d17f599eda64c824ff6baeb6716400))
+
+
+### Documentation
+
+* say the band can be drained from Linux too, and use a placeholder server name ([#89](https://github.com/vmenon04/tether/issues/89)) ([d1c3aea](https://github.com/vmenon04/tether/commit/d1c3aea38f69278c6a55ed95acd4e04f06a6b3f3))
+
 ## [0.15.0](https://github.com/vmenon04/tether/compare/v0.14.1...v0.15.0) (2026-12-22)
 
 
