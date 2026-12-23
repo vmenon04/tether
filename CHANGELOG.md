@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.15.0](https://github.com/vmenon04/tether/compare/v0.14.1...v0.15.0) (2026-12-22)
+
+
+### Features
+
+* **band:** run the automatic drain from a Raspberry Pi or other Linux ([#88](https://github.com/vmenon04/tether/issues/88)) ([b365cff](https://github.com/vmenon04/tether/commit/b365cfffdd0572c9b409f87f1c7eb885262c7182))
+
+
+### Fixes
+
+* **band:** count drains that send nothing or stop part-way as failures ([#83](https://github.com/vmenon04/tether/issues/83)) ([b2d80eb](https://github.com/vmenon04/tether/commit/b2d80eba713f55acd0ae944aa01e758849937aed))
+* **band:** stop the whole drain process group when it times out ([#84](https://github.com/vmenon04/tether/issues/84)) ([2e04dcf](https://github.com/vmenon04/tether/commit/2e04dcf4030560998bc8c135fbe23b1f71846acd))
+* **pipeline:** import captures that reach the server late ([#87](https://github.com/vmenon04/tether/issues/87)) ([c3375d0](https://github.com/vmenon04/tether/commit/c3375d04ac03429429f090daa3525658324ed902))
+* **pipeline:** skip a half-written last line and isolate unreadable captures ([#85](https://github.com/vmenon04/tether/issues/85)) ([0e7f316](https://github.com/vmenon04/tether/commit/0e7f316484fe23a09f15aa883ee02b80fd6dc1d6))
+
 ## [0.14.1](https://github.com/vmenon04/tether/compare/v0.14.0...v0.14.1) (2026-12-17)
 
 
