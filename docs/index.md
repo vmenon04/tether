@@ -2,7 +2,7 @@
 
 Tether is a personal, self-hosted archive of one person's wearable data: WHOOP's records while the membership lasts, and the band's own measurements, read over Bluetooth and turned into nightly and daily metrics with published methods. This page explains the technology and the exact methods, with their sources. It shows no data.
 
-How closely each metric agrees with WHOOP's is on [compared with WHOOP](whoop-comparison.md). The rest of the documentation covers running it yourself: [getting started](../README.md), [band data](band.md) and [architecture](architecture.md).
+How closely each metric agrees with WHOOP's is on [compared with WHOOP](whoop-comparison.md). The rest of the documentation covers running it yourself: [getting started](../README.md), [band data](band.md), [deployment](deployment.md), [operations](operations.md) and [architecture](architecture.md).
 
 > Independent project, not affiliated with or endorsed by WHOOP. Not medical advice.
 
