@@ -28,6 +28,9 @@ RANGES = (7, 30, 90)
 DEFAULT_RANGE = 30
 REFERENCE_NIGHTS = 30
 SMOOTH_NIGHTS, SMOOTH_MINIMUM = 7, 4
+# Day totals whose newest day is still running (today so far, migration 0019): their
+# charts end yesterday, as the Today page shows yesterday's Strain and steps.
+DAY_SO_FAR = frozenset({"strain", "steps", "active_minutes"})
 # The everyday metrics, in page order: the headline scores, then body and activity.
 TRENDS = (
     "recovery",
@@ -73,6 +76,7 @@ class Trend:
     reference_y: float | None
     known: int  # days in the range with a value
     days: int
+    to_yesterday: bool = False  # a day total that ends at yesterday, not last night
 
 
 @dataclass(frozen=True)
@@ -99,15 +103,30 @@ def formatted(key: str, value: float) -> str:
 
 
 def build_trend(key: str, values: dict[date, float], last: date, days: int) -> Trend:
-    """One metric's chart over `days` days ending at `last`; `values` may hold earlier
-    days too, for the reference."""
+    """One metric's chart over `days` days ending at `last` (the day before for a day
+    total still running); `values` may hold earlier days too, for the reference and the
+    7-night mean."""
     metric = METRICS[key]
+    if key in DAY_SO_FAR:
+        last -= timedelta(days=1)
     window = [last - timedelta(days=days - 1 - i) for i in range(days)]
     shown = {d: display(key, values[d]) for d in window if d in values}
     earlier = sorted((d for d in values if d <= last), reverse=True)[:REFERENCE_NIGHTS]
     reference = statistics.fmean(display(key, values[d]) for d in earlier) if earlier else None
 
-    scale = [*shown.values(), *([reference] if reference is not None else [])]
+    smoothed: dict[date, float] = {}
+    if days > SMOOTH_NIGHTS:
+        for day in window:
+            week = [
+                display(key, values[d])
+                for n in range(SMOOTH_NIGHTS)
+                if (d := day - timedelta(days=n)) in values
+            ]
+            if len(week) >= SMOOTH_MINIMUM:
+                smoothed[day] = statistics.fmean(week)
+
+    # Every line drawn sets the scale, so none leaves the box.
+    scale = [*shown.values(), *smoothed.values(), *([reference] if reference is not None else [])]
     low, high = (min(scale), max(scale)) if scale else (0.0, 1.0)
     if high - low < 1e-9:
         low, high = low - 1, high + 1
@@ -130,16 +149,6 @@ def build_trend(key: str, values: dict[date, float], last: date, days: int) -> T
             previous = day in series
         return found
 
-    smoothed: dict[date, float] = {}
-    if days > SMOOTH_NIGHTS:
-        for day in window:
-            week = [
-                display(key, values[d])
-                for n in range(SMOOTH_NIGHTS)
-                if (d := day - timedelta(days=n)) in values
-            ]
-            if len(week) >= SMOOTH_MINIMUM:
-                smoothed[day] = statistics.fmean(week)
     nightly = runs(shown)
 
     newest = max(shown) if shown else None
@@ -156,6 +165,7 @@ def build_trend(key: str, values: dict[date, float], last: date, days: int) -> T
         reference_y=xy(0, reference)[1] if reference is not None else None,
         known=len(shown),
         days=days,
+        to_yesterday=key in DAY_SO_FAR,
     )
 
 
@@ -171,8 +181,9 @@ async def build_trends(session: AsyncSession, days: int) -> Trends:
     )
     if last is None:
         return Trends(None, days, [])
-    # Enough history for the range and for a full reference.
-    first = last - timedelta(days=max(days, REFERENCE_NIGHTS * 2))
+    # Enough history for the range (a day earlier for day totals), the 7-night mean of its
+    # first day and a full reference.
+    first = last - timedelta(days=max(days + SMOOTH_NIGHTS, REFERENCE_NIGHTS * 2))
     rows = await session.execute(
         text(
             "SELECT metric, day, value FROM all_metric_values "

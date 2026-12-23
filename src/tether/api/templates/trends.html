@@ -21,7 +21,7 @@
     {% for x, y in t.dots %}<polyline class="pt {{ faint }}" points="{{ x }},{{ y }} {{ x }},{{ y }}"/>{% endfor %}
     {% for points in t.smooth %}<polyline class="mean {{ 'head' if t.headline }}" pathLength="1" points="{{ points }}"/>{% endfor %}
   </svg>
-  <p class="sub">{% if t.average %}average {{ t.average }}{% if t.days != 30 and t.reference %} · usual {{ t.reference }}{% endif %}{% else %}no data in this range{% endif %}{% if 0 < t.known < t.days %} · {{ t.known }} of {{ t.days }} days{% endif %}</p>
+  <p class="sub">{% if t.average %}average {{ t.average }}{% if t.days != 30 and t.reference %} · usual {{ t.reference }}{% endif %}{% else %}no data in this range{% endif %}{% if 0 < t.known < t.days %} · {{ t.known }} of {{ t.days }} days{% endif %}{% if t.to_yesterday %} · to yesterday{% endif %}</p>
 </section>
 {% endfor %}
 {% else %}

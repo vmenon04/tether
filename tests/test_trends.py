@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from tests.test_home import LAST, NOW, seed
-from tether.api.trends import DEFAULT_RANGE, TRENDS, build_trend, build_trends
+from tether.api.trends import BOTTOM, DEFAULT_RANGE, TOP, TRENDS, build_trend, build_trends
 from tether.db import SessionFactory
 from tether.pipeline.registry import METRICS
 
@@ -46,7 +46,8 @@ def test_the_reference_is_the_last_30_nights_even_on_a_short_range() -> None:
 def test_recovery_is_shown_as_a_percentile_and_sleep_in_hours() -> None:
     assert build_trend("recovery", {END: 0.0}, END, 7).latest == "50"
     assert build_trend("asleep_hours", {END: 7.5}, END, 7).latest == "7 h 30"
-    assert build_trend("steps", {END: 8123.0}, END, 7).latest == "8,123"
+    yesterday = END - timedelta(days=1)
+    assert build_trend("steps", {yesterday: 8123.0}, END, 7).latest == "8,123"
 
 
 def test_longer_ranges_add_a_7_night_mean_where_4_nights_exist() -> None:
@@ -56,6 +57,29 @@ def test_longer_ranges_add_a_7_night_mean_where_4_nights_exist() -> None:
     # The 5 missing nights leave windows with fewer than 4 nights: two runs of the mean.
     assert len(trend.smooth) == 2
     assert len(trend.lines) == 2
+
+
+def test_the_mean_of_the_first_day_uses_the_nights_before_the_range() -> None:
+    values = {END - timedelta(days=n): 50.0 for n in range(120)}
+    trend = build_trend("rmssd_sleep_ms", values, END, 90)
+    assert len(trend.smooth) == 1
+    assert len(trend.smooth[0].split()) == 90  # from the very first day
+
+
+def test_every_line_stays_inside_the_box() -> None:
+    # Nights before a 30-day range far higher than any inside it.
+    values = {END - timedelta(days=n): 200.0 if n >= 30 else 50.0 + n % 3 for n in range(40)}
+    trend = build_trend("rmssd_sleep_ms", values, END, 30)
+    ys = [float(p.split(",")[1]) for line in trend.smooth + trend.lines for p in line.split()]
+    assert all(TOP <= y <= BOTTOM for y in ys)
+
+
+def test_day_totals_end_yesterday_not_on_the_day_so_far() -> None:
+    values = {END: 412.0, END - timedelta(days=1): 9800.0}
+    steps = build_trend("steps", values, END, 7)
+    assert (steps.latest, steps.to_yesterday, steps.known) == ("9,800", True, 1)
+    hrv = build_trend("rmssd_sleep_ms", {END: 50.0}, END, 7)
+    assert (hrv.latest, hrv.to_yesterday) == ("50 ms", False)
 
 
 def test_a_metric_with_no_values_says_so() -> None:

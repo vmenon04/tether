@@ -106,7 +106,7 @@ The app's home page answers "how am I today?" with three rings and a health chec
 
 ### The Trends page
 
-Trends shows Recovery, Strain, Sleep and HRV, then resting heart rate, breathing, skin temperature, blood oxygen, steps and active minutes, over the last 7, 30 or 90 days. Each chart has a dashed line at your usual, the mean of your last 30 nights. On 30 and 90 days the main line is a 7-night trailing mean, drawn where at least 4 of the 7 nights have a value, with each night faint behind it. Nights with no data are left as gaps. Grafana's dashboards keep the per-minute detail and data health.
+Trends shows Recovery, Strain, Sleep and HRV, then resting heart rate, breathing, skin temperature, blood oxygen, steps and active minutes, over the last 7, 30 or 90 days. Each chart has a dashed line at your usual, the mean of your last 30 nights. On 30 and 90 days the main line is a 7-night trailing mean, drawn where at least 4 of the 7 nights have a value, with each night faint behind it. Nights with no data are left as gaps. Strain, steps and active minutes end at yesterday, since today's are still counting. Grafana's dashboards keep the per-minute detail and data health.
 
 ### All-day data and wear time
 
