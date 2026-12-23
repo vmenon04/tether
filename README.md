@@ -55,7 +55,16 @@ The worker imports the capture from `captures/` within five minutes. Open <http:
 
 ## Documentation
 
-[Band](docs/band.md), [operations](docs/operations.md), [deployment](docs/deployment.md), [architecture](docs/architecture.md), [contributing](CONTRIBUTING.md).
+Everything is on the docs site, **[docs.vasumenon.com/tether](https://docs.vasumenon.com/tether)**, built from [`docs/`](docs/):
+
+- [Methods](https://docs.vasumenon.com/tether/): how each metric is computed, with citations
+- [Getting started](https://docs.vasumenon.com/tether/getting-started/)
+- [Band](https://docs.vasumenon.com/tether/band/): draining over Bluetooth, from a Mac or a Raspberry Pi
+- [Deployment](https://docs.vasumenon.com/tether/deployment/) and [operations](https://docs.vasumenon.com/tether/operations/)
+- [Architecture](https://docs.vasumenon.com/tether/architecture/)
+- [WHOOP comparison](https://docs.vasumenon.com/tether/whoop-comparison/), [firmware](https://docs.vasumenon.com/tether/firmware/) and [history authorization](https://docs.vasumenon.com/tether/history-authorization/)
+
+To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
