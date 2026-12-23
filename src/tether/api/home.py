@@ -52,19 +52,11 @@ class Ring:
     detail: str
     fraction: float  # 0 to 1: how much of the ring is filled
     tone: Tone
-    trend: str = ""  # SVG polyline points for the last 7 days, empty if too few
-    extra: str = ""  # an optional second line under the detail
+    # A key under the ring, one entry per segment: (text, shade), e.g. "64 moderate".
+    keys: tuple[tuple[str, str], ...] = ()
     # Ring segments as (share of the whole ring, shade), drawn one after another; empty
     # means a single segment of `fraction`. Shades: "light" or "full".
     segments: tuple[tuple[float, str], ...] = ()
-
-
-@dataclass(frozen=True)
-class Check:
-    label: str
-    value: str
-    reference: str
-    ok: bool | None  # None when there is no value
 
 
 @dataclass(frozen=True)
@@ -102,7 +94,6 @@ class Home:
     rings: list[Ring] = field(default_factory=list)
     strain: str = "no data"
     strain_note: str = ""
-    checks: list[Check] = field(default_factory=list)
     vitals: list[Vital] = field(default_factory=list)
     week: list[WeekDay] = field(default_factory=list)
     workouts: list[Workout] = field(default_factory=list)
@@ -118,9 +109,18 @@ class Home:
     def checks_known(self) -> int:
         return sum(1 for v in self.vitals if v.in_range is not None)
 
+    @property
+    def vitals_flagged(self) -> list[Vital]:
+        """Vitals worth a look: outside their range, or moved the wrong way."""
+        return [v for v in self.vitals if v.in_range is False or v.good is False]
+
+    @property
+    def vitals_rest(self) -> list[Vital]:
+        return [v for v in self.vitals if v not in self.vitals_flagged]
+
     def chart(self) -> dict[str, Any]:
-        """The 7-day chart in a 300 x 110 box: Recovery (0-100) and Strain (scaled to
-        the week's highest) as points and polylines, oldest left."""
+        """The 7-day chart in a 300 x 118 box, oldest left: Recovery (0-100) as a line of
+        points, Strain (scaled to the week's highest) as bars from the baseline at y 96."""
         top = max((d.strain for d in self.week if d.strain is not None), default=1.0) or 1.0
         xs = [20 + i * 260 / max(len(self.week) - 1, 1) for i in range(len(self.week))]
 
@@ -138,7 +138,6 @@ class Home:
             "recovery": recovery,
             "strain": strain,
             "recovery_line": " ".join(f"{x:.1f},{y:.1f}" for x, y, _ in recovery),
-            "strain_line": " ".join(f"{x:.1f},{y:.1f}" for x, y, _ in strain),
         }
 
 
@@ -151,17 +150,6 @@ def tone(value: float | None, good: float, fair: float) -> Tone:
     if value is None:
         return "none"
     return "good" if value >= good else "fair" if value >= fair else "low"
-
-
-def trend(values: Sequence[float | None]) -> str:
-    """SVG polyline points in a 70 x 20 box, oldest left; gaps are skipped."""
-    known = [(i, v) for i, v in enumerate(values) if v is not None]
-    if len(known) < 2:
-        return ""
-    low = min(v for _, v in known)
-    span = (max(v for _, v in known) - low) or 1.0
-    step = 70 / max(len(values) - 1, 1)
-    return " ".join(f"{i * step:.1f},{18 - (v - low) / span * 16:.1f}" for i, v in known)
 
 
 def hours(value: float) -> str:
@@ -261,7 +249,6 @@ async def build_home(
     # full days before it.
     active_days = _days(day, 7)
     active = [at("active_minutes", d) for d in active_days]
-    active_today = active[-1]
     active_total = sum(v for v in active if v is not None)
     known_active = sum(1 for v in active if v is not None)
     moderate = sum(v for d in active_days if (v := at("moderate_minutes", d)) is not None)
@@ -271,29 +258,27 @@ async def build_home(
         Ring(
             "Sleep",
             hours(sleep) if sleep is not None else "—",
-            f"of {SLEEP_HOURS:.0f} h recommended",
+            f"of {SLEEP_HOURS:.0f} h",
             min((sleep or 0) / SLEEP_HOURS, 1.0),
             tone(sleep, SLEEP_HOURS, 6.0),
-            trend([at("asleep_hours", d) for d in week]),
         ),
         Ring(
             "Recovery",
             f"{recovery:.0f}" if recovery is not None else "—",
-            "vs your last 7 nights" if recovery is not None else "needs 5 nights of HRV",
+            "vs last 7 nights" if recovery is not None else "needs 5 nights of HRV",
             (recovery or 0) / 100,
             tone(recovery, 200 / 3, 100 / 3),
-            trend([percentile(v) if (v := at("recovery", d)) is not None else None for d in week]),
         ),
         Ring(
             "Activity",
             f"{active_total:.0f}" if known_active else "—",
             f"of {WEEKLY_ACTIVE_MINUTES} a week"
-            + (f" · {active_today:.0f} today" if active_today is not None else "")
-            + (f" ({known_active} of 7 days recorded)" if 0 < known_active < 7 else ""),
+            + (f", {known_active} of 7 days recorded" if 0 < known_active < 7 else ""),
             min(active_total / WEEKLY_ACTIVE_MINUTES, 1.0),
             tone(active_total if known_active else None, WEEKLY_ACTIVE_MINUTES, 75),
-            trend(active),
-            f"{moderate:.0f} moderate · {vigorous:.0f} vigorous" if known_active else "",
+            ((f"{moderate:.0f} moderate", "light"), (f"{vigorous:.0f} vigorous", "full"))
+            if known_active
+            else (),
             activity_segments(moderate, vigorous) if known_active else (),
         ),
     ]

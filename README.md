@@ -54,7 +54,7 @@ hello: SUCCESS, reply body 107 bytes
 Drain ended with the band reporting HISTORY_COMPLETE: 300 chunks acknowledged in 130 s
 ```
 
-The worker imports the capture from `captures/` within five minutes. Open <http://localhost:8000> for today's summary and <http://localhost:8000/health> for Grafana.
+The worker imports the capture from `captures/` within five minutes. Open <http://localhost:8000> for today's summary, <http://localhost:8000/trends> for trends, and <http://localhost:8000/health> for Grafana's detailed dashboards.
 
 ## Limitations
 

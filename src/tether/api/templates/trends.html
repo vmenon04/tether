@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Trends · Tether{% endblock %}
+{% block content %}
+<header>
+  <div class="day"><a href="/" aria-label="Back to Today">‹</a><h1>Trends</h1></div>
+  <nav class="ranges" aria-label="Range">
+    {% for n in ranges %}<a href="/trends?days={{ n }}" class="{{ 'here' if n == view.days }}">{{ n }}d</a>{% endfor %}
+  </nav>
+</header>
+
+{% if view.last %}
+<p class="span">{{ view.first.strftime("%b %-d") }} – {{ view.last.strftime("%b %-d") }} · {% if view.days > 7 %}line: 7-night average · {% endif %}dashed: your usual, the last 30 nights</p>
+{% for t in view.trends %}
+{% if loop.first %}<h2>Scores</h2>{% elif t.headline is false and loop.previtem.headline %}<h2>Body and activity</h2>{% endif %}
+<section class="trend">
+  <div class="row"><span class="k">{{ t.label }}</span><span class="num">{{ t.latest }}</span></div>
+  <svg class="spark" viewBox="0 0 300 70" preserveAspectRatio="none" role="img" aria-label="{{ t.label }} over {{ t.days }} days">
+    {% if t.reference_y is not none %}<line class="ref" x1="0" x2="300" y1="{{ t.reference_y }}" y2="{{ t.reference_y }}"/>{% endif %}
+    {% set faint = 'faint' if t.smooth else ('head' if t.headline else '') %}
+    {% for points in t.lines %}<polyline class="{{ faint }}" pathLength="1" points="{{ points }}"/>{% endfor %}
+    {% for x, y in t.dots %}<polyline class="pt {{ faint }}" points="{{ x }},{{ y }} {{ x }},{{ y }}"/>{% endfor %}
+    {% for points in t.smooth %}<polyline class="mean {{ 'head' if t.headline }}" pathLength="1" points="{{ points }}"/>{% endfor %}
+  </svg>
+  <p class="sub">{% if t.average %}average {{ t.average }}{% if t.days != 30 and t.reference %} · usual {{ t.reference }}{% endif %}{% else %}no data in this range{% endif %}{% if 0 < t.known < t.days %} · {{ t.known }} of {{ t.days }} days{% endif %}{% if t.to_yesterday %} · to yesterday{% endif %}</p>
+</section>
+{% endfor %}
+{% else %}
+<p class="note">No band nights yet. Drain the band and copy the captures to the server.</p>
+{% endif %}
+{% endblock %}
+{% block note %}<p class="note"><a href="/health" hx-boost="false">Advanced dashboards</a> for per-minute detail and data health.</p>{% endblock %}
