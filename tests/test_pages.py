@@ -41,9 +41,14 @@ async def test_dashboards_follow_a_separate_grafana_address(
     assert 'href="/health"' in page.text  # which redirects to the address above
 
 
-async def test_pages_link_the_icons_and_they_are_served(api: httpx.AsyncClient) -> None:
+async def test_pages_link_their_static_files_and_they_are_served(api: httpx.AsyncClient) -> None:
     page = (await api.get("/")).text
-    for path in ("/static/favicon.svg", "/static/favicon.ico", "/static/apple-touch-icon.png"):
+    for path in (
+        "/static/favicon.svg",
+        "/static/favicon.ico",
+        "/static/apple-touch-icon.png",
+        "/static/tether.css",
+    ):
         assert f'href="{path}"' in page
         response = await api.get(path)
         assert response.status_code == 200
