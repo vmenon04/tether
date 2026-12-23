@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # Dump the database to ./backups (custom format). Run from cron on the server.
-# The dump contains the WHOOP tokens: keep it as private as .env.
+# The dump contains health data: keep it as private as .env.
 set -eu
 cd "$(dirname "$0")/.."
 mkdir -p backups

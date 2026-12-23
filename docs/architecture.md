@@ -34,6 +34,10 @@ One Python package, `src/tether`, split by what each part may touch:
 2. The worker imports new captures into nights, minutes, events and metric values, then refreshes the derived metrics.
 3. The WHOOP archive is read-only. The code that filled it (OAuth, webhooks, reconciliation) was retired on 2026-12-08 and is at the git tag `whoop-api-final`.
 
+## The WHOOP archive
+
+Recovery, sleep, cycles and workouts from the WHOOP API, collected while the owner was a member and kept read-only, with the full raw payloads. The band's metrics are compared with them ([whoop-comparison.md](whoop-comparison.md)).
+
 ## Decisions that matter
 
 - **Raw first.** Every WHOOP record is stored as `raw jsonb` plus typed columns, so the typed tables can always be rebuilt. Band captures are kept as files.
@@ -54,7 +58,10 @@ One Python package, `src/tether`, split by what each part may touch:
 
 | Document | For |
 | --- | --- |
-| [README](../README.md) | Setting up and running Tether |
+| [README](../README.md) | What Tether is, and the quick start |
+| [deployment.md](deployment.md) | Putting it online behind a login |
+| [operations.md](operations.md) | Logs, updates, backups and restore, notifications, uptime |
+| [CONTRIBUTING](../CONTRIBUTING.md) | Development, CI and releases |
 | [band.md](band.md) | Reading the band over Bluetooth: drains, captures, the clock, automatic drains |
 | [firmware.md](firmware.md) | Inspecting firmware images, and the owner-gated staging and install procedure |
 | [history-authorization.md](history-authorization.md) | The record of when the band withheld history, December 2026 |

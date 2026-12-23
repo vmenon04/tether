@@ -1,98 +1,64 @@
 # Tether
 
-Read a WHOOP 5.0 band directly over Bluetooth, compute your own metrics from it with published methods, and look at them in Grafana. No subscription needed.
+[![ci](https://img.shields.io/github/actions/workflow/status/vmenon04/tether/ci.yml?branch=main&label=ci)](https://github.com/vmenon04/tether/actions/workflows/ci.yml) [![release](https://img.shields.io/github/v/release/vmenon04/tether?label=release)](https://github.com/vmenon04/tether/releases/latest)
 
-- **Band data.** Drains the band's stored history from a Mac or a Linux machine such as a Raspberry Pi, and computes nightly HRV, resting heart rate, respiratory rate, Recovery, Strain and per-minute activity. See [docs/band.md](docs/band.md).
-- **Dashboards.** Grafana dashboards for daily health, every metric, and data quality.
-- **WHOOP archive.** Recovery, sleep, cycles and workouts from the WHOOP API, collected while the owner was a member and kept read-only, with the full raw payloads. The band's metrics are compared with them ([docs/whoop-comparison.md](docs/whoop-comparison.md)). The code that collected them was retired on 2026-12-08 and is at the git tag `whoop-api-final`.
+Tether reads a WHOOP 5.0 band's stored history over Bluetooth, computes nightly and daily metrics from it with published methods, and shows them in Grafana. It needs no WHOOP subscription.
 
-It is a single-user app with no login of its own: run it on your own computer, or put it online behind a login such as Cloudflare Access.
+![Band trends in Grafana](docs/images/dashboard.png)
 
-Not affiliated with or endorsed by WHOOP. Not medical advice.
+## What it computes
 
-## Quick start (on your own computer)
+Sleep (GGIR's HDCZA and sustained inactivity), HRV (RMSSD), resting heart rate, respiratory rate (Count-adv), skin temperature, blood oxygen, a Recovery analogue (HRV against a 7-night baseline), Strain as Edwards's TRIMP, active minutes, steps and detected workouts. Methods and sources: [overview](docs/index.md).
 
-You need Docker with Compose, and a Mac or a Linux machine with Bluetooth (a Raspberry Pi works) to drain the band.
+Against WHOOP's own figures, for one person:
 
-1. **Get the code and settings.**
-   ```sh
-   git clone https://github.com/vmenon04/tether.git && cd tether
-   cp .env.example .env
-   ```
-   In `.env`, set the three passwords to long random strings (`openssl rand -hex 24`).
+- HRV: correlation 0.96 over 21 nights, average difference -3.9 ms.
+- Resting heart rate: correlation 0.95 over 21 nights, average difference +0.2 bpm.
+- Strain: correlation 0.95 over 19 days.
 
-2. **Start it.**
-   ```sh
-   docker compose up -d --build
-   ```
+[Full comparison](docs/whoop-comparison.md).
 
-3. **Drain the band** into `captures/` ([docs/band.md](docs/band.md)). The worker imports new captures within a few minutes.
+## Quick start
 
-4. **Look at it.** <http://localhost:8000> shows today's rings; `/health` opens Grafana.
-
-## Putting it online
-
-The app has no login, so put one in front of it. These steps use a Cloudflare Tunnel with Cloudflare Access, which needs no open router ports.
-
-1. **Tunnel.** Route a hostname, say `tether.example.com`, to this machine, with `/grafana` going to Grafana and everything else to the app:
-   ```yaml
-   ingress:
-     - hostname: tether.example.com
-       path: ^/grafana(/.*)?$
-       service: http://localhost:3001
-     - hostname: tether.example.com
-       service: http://localhost:8000
-     - service: http_status:404
-   ```
-   To run the connector inside this stack instead, set `CLOUDFLARE_TUNNEL_TOKEN` and start with `--profile cloudflared`. The services are then `http://api:8000` and `http://grafana:3000`.
-
-2. **Access.** In Cloudflare Zero Trust, create one self-hosted application for `tether.example.com` that allows your email address only. Nothing in the app needs to be public.
-
-3. **Settings.** In `.env`, set `PUBLIC_BASE_URL=https://tether.example.com` (Grafana builds its links from it) and delete the `GRAFANA_URL` line. Then run `docker compose up -d`.
-
-Check it: `curl -sI https://tether.example.com/` should redirect to the Access login.
-
-## Everyday use
-
-| Task | Command |
-| --- | --- |
-| Logs | `docker compose logs -f worker api` |
-| Copy captures to a server | `./scripts/push_ble.sh` |
-| Update | `git pull && docker compose up -d --build` (migrations run on start) |
-| Back up | `./scripts/backup.sh` (writes `backups/`, keeps 30) |
-
-- **Notifications** (optional): set `NTFY_URL` to an [ntfy](https://ntfy.sh) topic URL. You get a reminder when the band hasn't been drained for 36 hours (`BAND_STALE_HOURS`), repeated daily with the days left before the band starts overwriting its history (`BAND_HISTORY_DAYS`, 22). The automatic drain alerts through ntfy too ([docs/band.md](docs/band.md)).
-- **Uptime monitoring:** `GET /uptime` answers 200 while the database answers, 503 otherwise.
-
-**Backups.** Band metrics and their history exist only here: the band keeps about three weeks. Run `./scripts/backup.sh` from cron and copy `backups/` somewhere else. To restore:
-```sh
-docker compose up -d db
-docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner' < backups/<file>.dump
-docker compose up -d
-```
-
-## How it works
-
-Five containers from one Compose file:
-- **`db`:** Postgres 16. It holds all state.
-- **`migrate`:** applies migrations on every start, then exits.
-- **`api`:** the pages. It reads the database only.
-- **`worker`:** imports band captures and sends the data-health reminders.
-- **`grafana`:** reads the database through a read-only role.
-
-[docs/architecture.md](docs/architecture.md) has the details.
-
-## Development
+Needs Docker Compose, [uv](https://docs.astral.sh/uv/), and a Mac or Linux machine with Bluetooth.
 
 ```sh
-uv sync
-uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest
+git clone https://github.com/vmenon04/tether.git && cd tether
+cp .env.example .env        # set the three passwords: openssl rand -hex 24
+docker compose up -d --build
+uv run --group ble python scripts/band.py drain --restore
 ```
 
-Tests need Docker: they start a throwaway Postgres, and they mock every outbound call, so no test touches the network. Dashboards are generated by `scripts/gen_dashboards.py`: edit the script, not the JSON. `CLAUDE.md` lists the architecture rules and conventions.
+The drain asks you to type `drain`, then prints, in part:
 
-CI runs on every push. A version tag (`v0.2.0`, matching `pyproject.toml`) publishes `ghcr.io/vmenon04/tether` and `ghcr.io/vmenon04/tether-grafana`, with the dashboards built in, for running from images instead of a checkout.
+```text
+Found WHOOP <serial>
+Connected
+hello: SUCCESS, reply body 107 bytes
+  battery 56.1%, band clock 2026-12-21 20:24:12
+  firmware 50.41.1.0
+  100 chunks, 0.7 MB, 47 s
+  200 chunks, 1.5 MB, 88 s
+  300 chunks, 2.2 MB, 130 s
+Drain ended with the band reporting HISTORY_COMPLETE: 300 chunks acknowledged in 130 s
+```
+
+The worker imports the capture from `captures/` within five minutes. Open <http://localhost:8000> for today's summary and <http://localhost:8000/health> for Grafana.
+
+## Limitations
+
+- WHOOP 5.0 only. Tested on one band, on firmware 50.43.2.0, 50.44.1.0 and 50.41.1.0. The protocol is reverse-engineered.
+- The band keeps one Bluetooth bond, so draining unpairs your phone. Without `--restore`, the WHOOP app never receives the drained hours.
+- Recovery and Strain are published analogues on different scales from WHOOP's, not its formulas.
+- No login. Keep it on localhost or put it behind one ([deployment](docs/deployment.md)).
+- The optional firmware install is irreversible and can leave the band unusable ([firmware](docs/firmware.md)).
+
+## Documentation
+
+[Band](docs/band.md), [operations](docs/operations.md), [deployment](docs/deployment.md), [architecture](docs/architecture.md), [contributing](CONTRIBUTING.md).
 
 ## License
 
-MIT. The Bluetooth decoder under `src/tether/protocol/vendor/whoop5` comes from [LeonardSEO/wearable5.0](https://github.com/LeonardSEO/wearable5.0) (MIT). WHOOP is a trademark of WHOOP, Inc.
+MIT. The Bluetooth decoder in `src/tether/protocol/vendor/whoop5` is vendored from [LeonardSEO/wearable5.0](https://github.com/LeonardSEO/wearable5.0) under MIT ([details](src/tether/protocol/vendor/whoop5/VENDORED.md)).
+
+Not affiliated with or endorsed by WHOOP, Inc. WHOOP is a trademark of WHOOP, Inc. Not a medical device or medical advice.
