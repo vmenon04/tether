@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.18.0](https://github.com/vmenon04/tether/compare/v0.17.0...v0.18.0) (2026-12-23)
+
+
+### Features
+
+* **today-page:** streamline the Today page and add a Trends page ([#103](https://github.com/vmenon04/tether/issues/103)) ([a4c9c5b](https://github.com/vmenon04/tether/commit/a4c9c5b6852b13692e017db6597f73f59a0123bd))
+
+
+### Documentation
+
+* plainer README metrics, shorter documentation links and a cropped screenshot ([#101](https://github.com/vmenon04/tether/issues/101)) ([a53eaca](https://github.com/vmenon04/tether/commit/a53eaca46f2cbbb216342371e4ee6a7e2167b4bf))
+
 ## [0.17.0](https://github.com/vmenon04/tether/compare/v0.16.0...v0.17.0) (2026-12-23)
 
 
