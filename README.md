@@ -8,7 +8,18 @@ Tether reads a WHOOP 5.0 band's stored history over Bluetooth, computes nightly 
 
 ## What it computes
 
-Sleep (GGIR's HDCZA and sustained inactivity), HRV (RMSSD), resting heart rate, respiratory rate (Count-adv), skin temperature, blood oxygen, a Recovery analogue (HRV against a 7-night baseline), Strain as Edwards's TRIMP, active minutes, steps and detected workouts. Methods and sources: [overview](docs/index.md).
+- **Sleep:** when you fell asleep and woke up, and hours asleep
+- **HRV:** heart rate variability while asleep
+- **Resting heart rate**
+- **Breathing rate**
+- **Skin temperature**
+- **Blood oxygen**
+- **Recovery:** last night's HRV compared with your past week
+- **Strain:** how hard your heart worked over the day
+- **Active minutes and steps**
+- **Workouts**, found automatically
+
+How each one is computed, with sources: [Methods](https://docs.vasumenon.com/tether/).
 
 Against WHOOP's own figures, for one person:
 
@@ -55,14 +66,7 @@ The worker imports the capture from `captures/` within five minutes. Open <http:
 
 ## Documentation
 
-Everything is on the docs site, **[docs.vasumenon.com/tether](https://docs.vasumenon.com/tether)**, built from [`docs/`](docs/):
-
-- [Methods](https://docs.vasumenon.com/tether/): how each metric is computed, with citations
-- [Getting started](https://docs.vasumenon.com/tether/getting-started/)
-- [Band](https://docs.vasumenon.com/tether/band/): draining over Bluetooth, from a Mac or a Raspberry Pi
-- [Deployment](https://docs.vasumenon.com/tether/deployment/) and [operations](https://docs.vasumenon.com/tether/operations/)
-- [Architecture](https://docs.vasumenon.com/tether/architecture/)
-- [WHOOP comparison](https://docs.vasumenon.com/tether/whoop-comparison/), [firmware](https://docs.vasumenon.com/tether/firmware/) and [history authorization](https://docs.vasumenon.com/tether/history-authorization/)
+Everything is on **[docs.vasumenon.com/tether](https://docs.vasumenon.com/tether)**. Start with [Getting started](https://docs.vasumenon.com/tether/getting-started/), [Band](https://docs.vasumenon.com/tether/band/) and [Methods](https://docs.vasumenon.com/tether/).
 
 To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
