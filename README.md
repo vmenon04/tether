@@ -4,7 +4,7 @@
 
 Tether reads a WHOOP 5.0 band's stored history over Bluetooth, computes nightly and daily metrics from it with published methods, and shows them in Grafana. It needs no WHOOP subscription.
 
-![Band trends in Grafana](docs/images/dashboard.png)
+![The Grafana Health dashboard, with sample data](docs/images/dashboard.png)
 
 ## What it computes
 
