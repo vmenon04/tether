@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import re
+
 import httpx
 
 from tether.api.app import create_app
+from tether.api.templating import asset
 from tether.config import Settings
 from tether.db import SessionFactory
 
@@ -47,12 +50,17 @@ async def test_pages_link_their_static_files_and_they_are_served(api: httpx.Asyn
         "/static/favicon.svg",
         "/static/favicon.ico",
         "/static/apple-touch-icon.png",
-        "/static/tether.css",
+        asset("tether.css"),
+        asset("htmx.min.js"),
     ):
-        assert f'href="{path}"' in page
+        assert f'="{path}"' in page
         response = await api.get(path)
         assert response.status_code == 200
         assert response.content
+
+
+def test_static_urls_carry_a_hash_of_their_contents() -> None:
+    assert re.fullmatch(r"/static/tether\.css\?v=[0-9a-f]{10}", asset("tether.css"))
 
 
 async def test_pages_link_the_source(api: httpx.AsyncClient) -> None:
