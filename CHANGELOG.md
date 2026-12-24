@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.1](https://github.com/vmenon04/tether/compare/v0.18.0...v0.18.1) (2026-12-24)
+
+
+### Fixes
+
+* **today-page:** make the vitals toggle read as a control ([#104](https://github.com/vmenon04/tether/issues/104)) ([57cdf60](https://github.com/vmenon04/tether/commit/57cdf60904ae963feca42225b731db2cdc6bdab0))
+
 ## [0.18.0](https://github.com/vmenon04/tether/compare/v0.17.0...v0.18.0) (2026-12-23)
 
 
