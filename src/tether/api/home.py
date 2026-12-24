@@ -102,14 +102,6 @@ class Home:
     battery: int | None = None
 
     @property
-    def checks_ok(self) -> int:
-        return sum(1 for v in self.vitals if v.in_range)
-
-    @property
-    def checks_known(self) -> int:
-        return sum(1 for v in self.vitals if v.in_range is not None)
-
-    @property
     def vitals_flagged(self) -> list[Vital]:
         """Vitals worth a look: outside their range, or moved the wrong way."""
         return [v for v in self.vitals if v.in_range is False or v.good is False]

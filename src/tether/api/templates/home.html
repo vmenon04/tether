@@ -71,10 +71,10 @@
 <h2>Vitals · vs 30-night average</h2>
 <section class="rows">
   {% for v in home.vitals_flagged %}{{ vital_row(v) }}{% endfor %}
-  <details>
-    <summary class="toggle"><span>{% if home.checks_known %}{{ home.checks_ok }} of {{ home.checks_known }} within range{% else %}No ranges to check yet{% endif %}</span><span class="more"><span class="shut">Show {{ home.vitals_rest|length }} more</span><span class="shown">Show less</span></span></summary>
+  {% if home.vitals_rest %}<details>
+    <summary class="toggle"><span>{{ home.vitals_rest|length }} {% if home.vitals_flagged %}more{% else %}vitals{% endif %}, nothing to flag</span><span class="more"><span class="shut">Show</span><span class="shown">Hide</span></span></summary>
     {% for v in home.vitals_rest %}{{ vital_row(v) }}{% endfor %}
-  </details>
+  </details>{% endif %}
 </section>
 {% else %}
 <p class="note">No band nights yet. Drain the band and copy the captures to the server.</p>
