@@ -91,10 +91,12 @@ header { display:flex; justify-content:space-between; align-items:center; gap:12
 /* Vitals: what needs a look, then the rest folded */
 details summary { list-style:none; cursor:pointer; }
 details summary::-webkit-details-marker { display:none; }
-details .more { color:var(--soft); font-size:.8rem; }
-details .more::after { content:" ›"; display:inline-block; transition:transform .2s; }
-details[open] .more::after { transform:rotate(90deg); }
-details[open] summary { border-bottom:1px solid var(--hair); }
+.toggle { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:13px 0; border-bottom:1px solid var(--hair); color:var(--soft); font-size:.82rem; }
+.toggle .more { display:inline-flex; align-items:center; gap:9px; color:var(--ink); }
+.toggle .more::after { content:""; width:5px; height:5px; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor; transform:translateY(-2px) rotate(45deg); transition:transform .2s; margin-right:2px; }
+details[open] .toggle .more::after { transform:translateY(1px) rotate(-135deg); }
+.toggle .shown, details[open] .toggle .shut { display:none; }
+details[open] .toggle .shown { display:inline; }
 details .row:last-child { border-bottom:0; }
 footer nav a.here { color:var(--ink); border-bottom-color:var(--ink); }
 .note a { color:var(--soft); }
