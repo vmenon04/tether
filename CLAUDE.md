@@ -1,6 +1,6 @@
 # Tether
 
-Single-user, self-hosted: a WHOOP 5.0 band's own metrics, read over Bluetooth, plus a read-only archive of the owner's WHOOP API data. Experiments were retired on 2026-12-02 (git tag `experiments-final`); the WHOOP API integration (OAuth, webhooks, sync) on 2026-12-08 (git tag `whoop-api-final`). Docker Compose, locally or behind a tunnel. How it works: `docs/architecture.md`; user docs: `README.md`, `docs/deployment.md`, `docs/operations.md`, `CONTRIBUTING.md`, `docs/band.md`, `docs/firmware.md`, `docs/history-authorization.md`, `docs/whoop-comparison.md`. `docs/index.md` is the public overview of the methods, with citations, published with the other docs at docs.vasumenon.com/tether; keep every claim in it matched to the code and its source.
+Single-user, self-hosted: a WHOOP 5.0 band's own metrics, read over Bluetooth, plus a read-only archive of the owner's WHOOP API data. Experiments were retired on 2026-12-02 (git tag `experiments-final`); the WHOOP API integration (OAuth, webhooks, sync) on 2026-12-08 (git tag `whoop-api-final`). Docker Compose, locally or behind a tunnel. How it works: `docs/architecture.md`; user docs: `README.md`, `docs/deployment.md`, `docs/operations.md`, `CONTRIBUTING.md`, `docs/band.md`, `docs/firmware.md`, `docs/history-authorization.md`, `docs/whoop-comparison.md`, `docs/apple-health.md`. `docs/index.md` is the public overview of the methods, with citations, published with the other docs at docs.vasumenon.com/tether; keep every claim in it matched to the code and its source.
 
 ## Commands
 
