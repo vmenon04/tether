@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.19.0](https://github.com/vmenon04/tether/compare/v0.18.1...v0.19.0) (2026-12-24)
+
+
+### Features
+
+* **integrations:** export last night's sleep and vitals for Apple Health ([#107](https://github.com/vmenon04/tether/issues/107)) ([200b25d](https://github.com/vmenon04/tether/commit/200b25de97ac2c7550c3a808e0a4cbba5833e030))
+
+
+### Fixes
+
+* **today-page:** fingerprint static URLs so a release's stylesheet is never served stale ([#106](https://github.com/vmenon04/tether/issues/106)) ([18132c3](https://github.com/vmenon04/tether/commit/18132c3a4e1b8a6c1e4882f05d1f03b7dab086a2))
+
 ## [0.18.1](https://github.com/vmenon04/tether/compare/v0.18.0...v0.18.1) (2026-12-24)
 
 
