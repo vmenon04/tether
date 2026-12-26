@@ -1,23 +1,25 @@
-"""Last night's sleep and vitals as JSON, for an Apple Shortcut that writes them into Apple
-Health (HealthKit has no server API: only the phone can write to it).
+"""Finished nights as JSON, for an Apple Shortcut that writes them into Apple Health
+(HealthKit has no server API: only the phone can write to it).
+
+The phone keeps the last night it wrote and asks for the ones after it, so a night drained
+late is still written and a repeated run writes nothing twice.
 
 Only values with a matching Health type are given. HRV is left out: Health's type is SDNN,
 ours is RMSSD. Recovery, Strain and activity have no Health type. Steps are left out: the
 phone counts its own.
-
-A night is given only on its wake date, so a Shortcut run once a day writes each night once.
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from collections import defaultdict
+from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tether.pipeline.metrics import METRICS_VERSION
+from tether.pipeline.metrics import DEFAULT_PARAMS, METRICS_VERSION
 
 VALUES = {
     "resting_heart_rate": "resting_hr_median",
@@ -25,38 +27,59 @@ VALUES = {
     "blood_oxygen": "spo2_mean",
 }
 
+# A drain during the night stores the night so far, and a later one replaces it. A night is
+# finished once the band has recorded, on the wake date, longer past the end of sleep than
+# the longest gap the sleep detection bridges.
+FINISHED = text(
+    "SELECT n.wake_date, n.sleep_start, n.sleep_end, c.local_timezone "
+    "FROM ble_nights n CROSS JOIN app_config c "
+    "CROSS JOIN (SELECT max(minute) AS newest FROM ble_minutes) m "
+    "WHERE n.metrics_version = :version AND m.newest >= n.sleep_end + :settled "
+    "AND (m.newest AT TIME ZONE c.local_timezone)::date >= n.wake_date "
+    "AND (CAST(:after AS date) IS NULL OR n.wake_date > :after) "
+    "ORDER BY n.wake_date DESC LIMIT :limit"
+)
 
-async def build_export(session: AsyncSession, now: datetime | None = None) -> dict[str, Any]:
-    now = now or datetime.now(UTC)
-    zone = ZoneInfo(await session.scalar(text("SELECT local_timezone FROM app_config")))
-    today = now.astimezone(zone).date()
-    night = (
+
+async def build_export(session: AsyncSession, after: date | None = None) -> dict[str, Any]:
+    """Every finished night after `after`, oldest first; only the latest without it."""
+    nights = (
         await session.execute(
-            text(
-                "SELECT sleep_start, sleep_end FROM ble_nights "
-                "WHERE wake_date = :day AND metrics_version = :version"
-            ),
-            {"day": today, "version": METRICS_VERSION},
+            FINISHED,
+            {
+                "version": METRICS_VERSION,
+                "settled": timedelta(seconds=DEFAULT_PARAMS.spt_max_gap_s),
+                "after": after,
+                "limit": 1 if after is None else None,
+            },
         )
-    ).one_or_none()
-    if night is None:
-        return {"night": None}
+    ).all()[::-1]
     rows = await session.execute(
         text(
-            "SELECT metric, value FROM all_metric_values "
-            "WHERE day = :day AND version = :version AND metric = ANY(:metrics)"
+            "SELECT day, metric, value FROM all_metric_values "
+            "WHERE day = ANY(:days) AND version = :version AND metric = ANY(:metrics)"
         ),
-        {"day": today, "version": METRICS_VERSION, "metrics": [*VALUES.values(), "asleep_hours"]},
+        {
+            "days": [night.wake_date for night in nights],
+            "version": METRICS_VERSION,
+            "metrics": list(VALUES.values()),
+        },
     )
-    found = {row.metric: row.value for row in rows}
+    found: dict[date, dict[str, float]] = defaultdict(dict)
+    for row in rows:
+        found[row.day][row.metric] = round(row.value, 1)
     return {
-        "night": today.isoformat(),
-        "sleep_start": night.sleep_start.astimezone(zone).isoformat(timespec="minutes"),
-        "sleep_end": night.sleep_end.astimezone(zone).isoformat(timespec="minutes"),
-        "asleep_hours": _round(found.get("asleep_hours"), 2),
-        **{name: _round(found.get(metric), 1) for name, metric in VALUES.items()},
+        "nights": [
+            {
+                "night": night.wake_date.isoformat(),
+                "sleep_start": _local(night.sleep_start, night.local_timezone),
+                "sleep_end": _local(night.sleep_end, night.local_timezone),
+                **{name: found[night.wake_date].get(metric) for name, metric in VALUES.items()},
+            }
+            for night in nights
+        ]
     }
 
 
-def _round(value: float | None, digits: int) -> float | None:
-    return None if value is None else round(value, digits)
+def _local(when: datetime, zone: str) -> str:
+    return when.astimezone(ZoneInfo(zone)).isoformat(timespec="seconds")

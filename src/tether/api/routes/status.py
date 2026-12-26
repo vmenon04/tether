@@ -4,6 +4,7 @@ redirect to Grafana. Read the database only."""
 from __future__ import annotations
 
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -33,10 +34,13 @@ async def trends(request: Request, days: int = DEFAULT_RANGE) -> Response:
 
 
 @router.get("/api/health-export")
-async def health_export(request: Request) -> dict[str, object]:
-    """Last night's sleep and vitals for the Apple Health Shortcut (docs/apple-health.md)."""
+async def health_export(
+    request: Request, after: date | Literal[""] | None = None
+) -> dict[str, object]:
+    """Finished nights after a date, for the Apple Health Shortcut (docs/apple-health.md).
+    An empty `after` is the Shortcut's first run, before it has saved a date."""
     async with request.app.state.session_factory() as session:
-        return await build_export(session)
+        return await build_export(session, after or None)
 
 
 @router.get("/health")
