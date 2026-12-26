@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/vmenon04/tether/compare/v0.19.0...v0.20.0) (2026-12-26)
+
+
+### Features
+
+* **integrations:** export every night the phone has not written yet ([#109](https://github.com/vmenon04/tether/issues/109)) ([c69f91d](https://github.com/vmenon04/tether/commit/c69f91db08a239ebca06d0067ccd39e64a283664))
+
 ## [0.19.0](https://github.com/vmenon04/tether/compare/v0.18.1...v0.19.0) (2026-12-24)
 
 
