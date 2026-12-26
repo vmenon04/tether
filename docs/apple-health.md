@@ -4,19 +4,24 @@ Apple Health has no server API: only an app on the phone can write to it. A Shor
 
 ## What is written
 
-`GET /api/health-export` returns last night, on its wake date only, so a Shortcut run once a day writes each night once. The day after, it returns `{"night": null}`.
+`GET /api/health-export?after=2026-12-22` returns every finished night after that date, oldest first. The Shortcut keeps the date of the last night it wrote, so a night drained late is still written, and running it again writes nothing twice. Without a date it returns only the latest night.
 
 ```json
 {
-  "night": "2026-12-23",
-  "sleep_start": "2026-12-22T23:40-05:00",
-  "sleep_end": "2026-12-23T07:05-05:00",
-  "asleep_hours": 7.13,
-  "resting_heart_rate": 50.0,
-  "respiratory_rate": 13.9,
-  "blood_oxygen": 96.1
+  "nights": [
+    {
+      "night": "2026-12-23",
+      "sleep_start": "2026-12-22T23:40:00-05:00",
+      "sleep_end": "2026-12-23T07:05:29-05:00",
+      "resting_heart_rate": 50.0,
+      "respiratory_rate": 13.9,
+      "blood_oxygen": 96.1
+    }
+  ]
 }
 ```
+
+A night is finished once the band has recorded for an hour after the end of sleep. A drain before that leaves it for the next one.
 
 A value is `null` when the night has none. Left out on purpose:
 
@@ -35,11 +40,15 @@ To stop the export, revoke the token.
 
 ## The Shortcut
 
-Shortcuts → Automation → New → Time of Day, daily, after the morning drain (for example 10:00), **Run Immediately**:
+Make a shortcut named **Tether to Health**. It keeps its date in `tether-last-night.txt`, in the Shortcuts folder of iCloud Drive.
 
-1. **Get Contents of URL** `https://tether.vasumenon.com/api/health-export`, with headers `CF-Access-Client-Id` and `CF-Access-Client-Secret` set to the token's values.
-2. **If** `night` has any value:
-   - **Log Health Sample** Sleep Analysis, Asleep, from `sleep_start` to `sleep_end`.
-   - **Log Health Sample** Resting Heart Rate, Respiratory Rate and Blood Oxygen, each dated `sleep_end`.
+1. **Get File** `tether-last-night.txt` from the Shortcuts folder, with **Error If Not Found** off.
+2. **Get Contents of URL** `https://tether.vasumenon.com/api/health-export?after=` followed by the file's text, with headers `CF-Access-Client-Id` and `CF-Access-Client-Secret` set to the token's values.
+3. **Get Dictionary Value** `nights`, then **Repeat with Each** item:
+   1. **Log Health Sample** Sleep, Asleep, from `sleep_start` to `sleep_end`.
+   2. **Log Health Sample** Resting Heart Rate, Respiratory Rate and Blood Oxygen, each dated `sleep_end` and inside an **If** the value has any value.
+   3. **Save File** the item's `night` to `tether-last-night.txt`, with **Ask Where to Save** off and **Overwrite If File Exists** on.
 
-Check that **Log Health Sample** offers Sleep Analysis on your phone; if it doesn't, the other three still work.
+Then Shortcuts → Automation → Time of Day, daily, **Run Immediately**, running that shortcut. The time doesn't matter much: a night not ready yet is written by the next run.
+
+If a run stops partway through a night, the next one writes that night again; delete the extra samples in Health. To write a night again on purpose, put the date before it in the file.
