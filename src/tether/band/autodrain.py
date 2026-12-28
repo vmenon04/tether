@@ -9,8 +9,9 @@ One run:
 1. Stop unless the last complete drain was at least `interval_hours` ago.
 2. Scan for the band. Not in range: stop (and alert if no drain has worked for
    `missing_alert_hours`).
-3. Drain, restoring the band's sync position afterwards while `restore` is on (the
-   WHOOP app still syncs from it until the membership ends).
+3. Drain, with Wi-Fi paused while it connects if `pause_wifi` is set, restoring the
+   band's sync position afterwards while `restore` is on (the WHOOP app still syncs from
+   it until the membership ends).
 4. Copy the captures to the server; the worker imports them. A drain that stopped
    part-way is copied too, but is not a success: the next run tries again.
 
@@ -20,6 +21,7 @@ output (which summarises the capture): only outcomes.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field
@@ -66,6 +68,9 @@ class Config:
     # machine that can't install the whole project (a Raspberry Pi has no wheels for
     # numpy or scipy). Relative to `repo` unless absolute.
     python: str | None = None
+    # A Wi-Fi interface to pause while the drain connects to the band. On a Raspberry Pi,
+    # Wi-Fi on 2.4 GHz shares the radio with Bluetooth and makes most connections fail.
+    pause_wifi: str | None = None
     interval_hours: float = 20.0  # about once a day
     missing_alert_hours: float = 48.0
     alert_repeat_hours: float = 20.0  # the same alert at most this often
@@ -249,6 +254,45 @@ def drain_command(config: Config) -> list[str]:
     return command
 
 
+WIFI_PAUSE_SECONDS = 75  # two attempts to connect; the drain itself survives Wi-Fi's return
+WIFI_SETTLE_SECONDS = 20.0  # from asking Wi-Fi back to reaching the server
+PUSH_ATTEMPTS_AFTER_PAUSE = 3
+
+
+def wifi_command(interface: str, action: str) -> list[str]:
+    return ["/sbin/wpa_cli", "-i", interface, action]
+
+
+async def pause_wifi(interface: str, config: Config, run: Runner) -> bool:
+    """Take Wi-Fi down, only once systemd has been told to bring it back: that timer
+    outlives this process, so a crash can't leave the computer off the network."""
+    timer = ["systemd-run", "--user", f"--on-active={WIFI_PAUSE_SECONDS}"]
+    timer += ["--timer-property=AccuracySec=1s", *wifi_command(interface, "reconnect")]
+    if (await run(timer, config.repo, {}))[0] != 0:
+        return False
+    await run(wifi_command(interface, "disconnect"), config.repo, {})
+    return True
+
+
+async def drain(config: Config, run: Runner) -> tuple[int, str, bool]:
+    """(exit code, output, whether Wi-Fi was paused)."""
+    paused = config.pause_wifi is not None and await pause_wifi(config.pause_wifi, config, run)
+    code, output = await run(drain_command(config), config.repo, {})
+    if config.pause_wifi is not None and paused:
+        await run(wifi_command(config.pause_wifi, "reconnect"), config.repo, {})
+    return code, output, paused
+
+
+async def push(config: Config, run: Runner, env: dict[str, str], *, wifi_returning: bool) -> bool:
+    """Copy the captures to the server, giving Wi-Fi time to come back first."""
+    for _ in range(PUSH_ATTEMPTS_AFTER_PAUSE if wifi_returning else 1):
+        if wifi_returning:
+            await asyncio.sleep(WIFI_SETTLE_SECONDS)
+        if (await run(["./scripts/push_ble.sh"], config.repo, env))[0] == 0:
+            return True
+    return False
+
+
 async def run_once(
     config: Config,
     state: State,
@@ -258,21 +302,22 @@ async def run_once(
 ) -> Outcome:
     """One scheduled run. Updates `state` in place; the caller saves it."""
     env = {"TETHER_HOST": config.host, "TETHER_CAPTURES": config.captures}
-    if state.pending_push and (await run(["./scripts/push_ble.sh"], config.repo, env))[0] == 0:
+    if state.pending_push and await push(config, run, env, wifi_returning=False):
         state.pending_push = False  # an earlier drain's captures made it this time
     if not is_due(state, now, config):
         return Outcome.NOT_DUE
     state.last_attempt = now
     outcome = classify_scan((await run(scan_command(config), config.repo, {}))[0])
+    paused = False
     if outcome is None:
-        code, output = await run(drain_command(config), config.repo, {})
+        code, output, paused = await drain(config, run)
         outcome = classify_drain(code, output)
     if outcome in (None, Outcome.RESTORE_FAILED, Outcome.INCOMPLETE):
         # The captures are safe on disk either way; get them to the server.
-        pushed, _ = await run(["./scripts/push_ble.sh"], config.repo, env)
-        state.pending_push = pushed != 0
+        pushed = await push(config, run, env, wifi_returning=paused)
+        state.pending_push = not pushed
         if outcome is None:
-            outcome = Outcome.DRAINED if pushed == 0 else Outcome.PUSH_FAILED
+            outcome = Outcome.DRAINED if pushed else Outcome.PUSH_FAILED
     if outcome in (Outcome.DRAINED, Outcome.PUSH_FAILED, Outcome.RESTORE_FAILED):
         state.last_success = now  # the band was drained; a failed copy is retried each hour
     for alert in alerts_for(outcome, state, now, config):
