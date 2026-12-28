@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
+from tether.band import autodrain
 from tether.band.autodrain import (
     RESTORE_FAILED_MARK,
     STALE_BOND_MARK,
@@ -33,6 +35,7 @@ class Fake:
     ) -> None:
         self.scan, self.drain = scan, drain
         self.push = push if isinstance(push, list) else [push]
+        self.timer = 0
         self.calls: list[str] = []
         self.alerts: list[Alert] = []
 
@@ -43,6 +46,9 @@ class Fake:
         if "drain" in command:
             self.calls.append("drain")
             return self.drain
+        if "wpa_cli" in " ".join(command):
+            self.calls.append("timer" if command[0] == "systemd-run" else command[-1])
+            return self.timer if command[0] == "systemd-run" else 0, ""
         self.calls.append("push")
         assert env == {"TETHER_HOST": "server", "TETHER_CAPTURES": "tether/captures"}
         return self.push.pop(0) if len(self.push) > 1 else self.push[0], ""
@@ -134,6 +140,44 @@ async def test_failed_copy_is_retried_each_run_without_draining_again() -> None:
     assert [a.kind for a in fake.alerts] == ["push_failed"]
     assert await go(fake, state, NOW + timedelta(hours=1)) == Outcome.NOT_DUE
     assert fake.calls == ["scan", "drain", "push", "push"]
+    assert not state.pending_push
+
+
+@pytest.fixture
+def wifi(monkeypatch: pytest.MonkeyPatch) -> Config:
+    monkeypatch.setattr(autodrain, "WIFI_SETTLE_SECONDS", 0.0)
+    return replace(CONFIG, pause_wifi="wlan0")
+
+
+async def test_wifi_goes_down_only_after_its_return_is_scheduled(wifi: Config) -> None:
+    fake = Fake()
+    assert await go(fake, State(), config=wifi) == Outcome.DRAINED
+    assert fake.calls == ["scan", "timer", "disconnect", "drain", "reconnect", "push"]
+
+
+async def test_wifi_stays_up_when_its_return_cannot_be_scheduled(wifi: Config) -> None:
+    fake = Fake()
+    fake.timer = 1
+    assert await go(fake, State(), config=wifi) == Outcome.DRAINED
+    assert fake.calls == ["scan", "timer", "drain", "push"]
+
+
+async def test_wifi_stays_up_when_the_band_is_away(wifi: Config) -> None:
+    fake = Fake(scan=2)
+    assert await go(fake, State(), config=wifi) == Outcome.OUT_OF_RANGE
+    assert fake.calls == ["scan"]
+
+
+async def test_wifi_returns_after_a_failed_drain(wifi: Config) -> None:
+    fake = Fake(drain=(3, ""))
+    assert await go(fake, State(), config=wifi) == Outcome.UNREACHABLE
+    assert fake.calls[-1] == "reconnect"
+
+
+async def test_the_copy_waits_for_wifi_to_come_back(wifi: Config) -> None:
+    fake, state = Fake(push=[1, 1, 0]), State()
+    assert await go(fake, state, config=wifi) == Outcome.DRAINED
+    assert fake.calls.count("push") == 3
     assert not state.pending_push
 
 

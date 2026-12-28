@@ -135,6 +135,8 @@ A Pi left next to where the band spends its nights drains it without a Mac being
 
    **Keep the Pi's Wi-Fi off 2.4 GHz.** On a Pi 3B+, Wi-Fi and Bluetooth share one radio, and 2.4 GHz Wi-Fi traffic made most connections to the band fail with "Software caused connection abort" (`btmon` shows the controller's "Connection Failed to be Established", 0x3E). On 5 GHz, every attempt connected. Use Ethernet or a 5 GHz network. The Pi's Wi-Fi driver picks the access point in firmware and ignores `freq_list`, so pin the 5 GHz access point with `bssid=` in `wpa_supplicant.conf`, and keep a second entry for the same network without it as a fallback (`priority=2` and `priority=1`).
 
+   If the Pi can't hold a 5 GHz connection, set `"pause_wifi": "wlan0"` in the configuration below. Each drain then takes Wi-Fi down for up to 75 seconds while it connects to the band; systemd brings it back even if the drain dies. Your user must be allowed to run `wpa_cli` (the `netdev` group).
+
    To pair again later, for instance after repeated "busy or unpaired" alerts, start with `bluetoothctl remove <address>`.
 
 3. **The configuration**, in `~/.config/tether/auto-drain-config.json`, as above plus `"python": ".venv/bin/python"` (relative to `repo`):
