@@ -1,0 +1,209 @@
+"""The last part of an install, once scripts/install_mac.sh has the packages and the program
+in place; and removing it again."""
+
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import shlex
+import shutil
+import socket
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass
+from importlib.metadata import version
+from pathlib import Path
+
+from tether.mac.layout import Layout, read_settings
+from tether.mac.services import AGENTS, label
+from tether.mac.setup import Launchctl, domain, launchctl, prepare, start, stop
+
+OLD_DRAIN = "local.tether.auto-drain"  # the agent docs/band.md describes, for a server
+START_SECONDS = 180.0
+
+type Ask = Callable[[str], str]
+
+
+@dataclass(frozen=True)
+class Answers:
+    """What the installer asked. None: not asked, so an earlier answer stays."""
+
+    timezone: str | None = None
+    age: int | None = None
+    whoop_app: bool = False
+    replace_drain: bool = False
+
+
+def max_heart_rate(age: int) -> int:
+    """208 - 0.7 x age (Tanaka et al. 2001)."""
+    return round(208 - 0.7 * age)
+
+
+def install(
+    layout: Layout, program: Path, answers: Answers, ctl: Launchctl = launchctl
+) -> dict[str, object]:
+    """Set up `program`, a folder in `releases/`, and start it. Also repairs an install."""
+    replace_old_drain(layout, answers.replace_drain, ctl)
+    stop(ctl)
+    layout.make_folders()
+    link(layout.program, Path("releases") / program.name)
+
+    existing = read_settings(layout.settings) if layout.settings.exists() else {}
+    chosen = {}
+    if answers.timezone:
+        chosen["LOCAL_TIMEZONE"] = answers.timezone
+    if answers.age:
+        chosen["HR_MAX_ESTIMATE"] = str(max_heart_rate(answers.age))
+    for name, first in (("API_PORT", 8000), ("GRAFANA_PORT", 3001)):
+        if name not in existing:
+            chosen[name] = str(free_port(first))
+    prepare(layout, chosen)
+    write_drain_config(layout, answers.whoop_app)
+    write_command(layout)
+    settings = read_settings(layout.settings)
+    record: dict[str, object] = {
+        "schema": 1,
+        "version": version("tether"),
+        "api_url": f"http://localhost:{settings['API_PORT']}",
+        "grafana_url": f"http://localhost:{settings['GRAFANA_PORT']}/grafana/",
+    }
+    write(layout.record, json.dumps(record, indent=2) + "\n")
+    start(layout, ctl)
+    return record
+
+
+def link(path: Path, target: Path) -> None:
+    """Point a link somewhere, replacing it in one step."""
+    new = path.with_name(path.name + ".new")
+    new.unlink(missing_ok=True)
+    new.symlink_to(target)
+    new.replace(path)
+
+
+def write(path: Path, text: str, mode: int = 0o600) -> None:
+    new = path.with_name(path.name + ".new")
+    new.write_text(text, encoding="utf-8")
+    new.chmod(mode)
+    new.replace(path)
+
+
+def free_port(first: int) -> int:
+    """The first port from `first` that nothing on this Mac uses."""
+    for port in range(first, first + 100):
+        with socket.socket() as probe:
+            if probe.connect_ex(("127.0.0.1", port)) == 0:
+                continue  # answers, whichever address it listens on
+        with socket.socket() as probe:
+            try:
+                probe.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+        return port
+    raise SystemExit(f"No free port from {first} to {first + 99}.")
+
+
+def replace_old_drain(layout: Layout, allowed: bool, ctl: Launchctl) -> None:
+    """An earlier automatic drain copies to a server. Two set-ups would compete for the band."""
+    agent = layout.agents / f"{OLD_DRAIN}.plist"
+    config = layout.drain_config
+    to_server = config.exists() and json.loads(config.read_text(encoding="utf-8")).get("host")
+    if not (agent.exists() or to_server):
+        return
+    if not allowed:
+        raise SystemExit("This Mac drains to a server. Use --replace-drain to replace that.")
+    ctl(["bootout", f"{domain()}/{OLD_DRAIN}"])
+    agent.unlink(missing_ok=True)
+    if config.exists():
+        old = config.with_name("auto-drain-config.server.json")
+        config.replace(old)
+        print(f"The configuration of the old automatic drain is kept in {old}")
+
+
+def write_drain_config(layout: Layout, whoop_app: bool) -> None:
+    """For scripts/auto_drain.py. Restore puts the band's sync position back after a drain, so
+    the WHOOP app still gets the same history; without the app it has no use."""
+    if layout.drain_config.exists():
+        return
+    config = {
+        "repo": str(layout.program),
+        "python": ".venv/bin/python",
+        "captures_dir": str(layout.captures),
+        "restore": whoop_app,
+    }
+    write(layout.drain_config, json.dumps(config, indent=2) + "\n")
+
+
+def write_command(layout: Layout) -> None:
+    layout.command.parent.mkdir(parents=True, exist_ok=True)
+    python = shlex.quote(str(layout.python))
+    write(layout.command, f'#!/bin/sh\nexec {python} -m tether.mac "$@"\n', 0o755)
+
+
+def wait_until_up(url: str, seconds: float = START_SECONDS) -> bool:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        try:
+            with urllib.request.urlopen(f"{url}/api/today", timeout=5):  # noqa: S310
+                return True
+        except (urllib.error.URLError, OSError):
+            time.sleep(1)
+    return False
+
+
+def uninstall(
+    layout: Layout, ask: Ask, *, delete_data: bool | None = None, ctl: Launchctl = launchctl
+) -> bool:
+    """Remove Tether. `delete_data` None: ask. Deleting also needs the word typed. False if
+    the answer was not to go on; nothing is changed then."""
+    if draining(layout):
+        raise SystemExit("A drain is running. Wait for it to finish, then run this again.")
+    if delete_data is None:
+        delete_data = ask("Keep your data for a later install? [Y/n] ").strip().lower() in (
+            "n",
+            "no",
+        )
+    if delete_data:
+        print(
+            f"This deletes everything in {layout.root}: the recordings from the band, the\n"
+            "database and the settings. The band itself holds only about three weeks."
+        )
+        if ask("Type delete to go on: ").strip() != "delete":
+            print("Nothing was changed.")
+            return False
+    stop(ctl)
+    for name in AGENTS:
+        (layout.agents / f"{label(name)}.plist").unlink(missing_ok=True)
+    layout.command.unlink(missing_ok=True)
+    if delete_data:
+        shutil.rmtree(layout.root)
+        shutil.rmtree(layout.logs, ignore_errors=True)
+    else:
+        layout.program.unlink(missing_ok=True)
+        layout.record.unlink(missing_ok=True)
+        shutil.rmtree(layout.root / "releases", ignore_errors=True)
+        print(f"Your data is still in {layout.root}")
+    print(
+        "Homebrew's packages were left. If nothing else uses them:\n"
+        "  brew uninstall postgresql@16 grafana uv"
+    )
+    return True
+
+
+def draining(layout: Layout) -> bool:
+    """Whether scripts/auto_drain.py holds its lock."""
+    lock = layout.root / "drain.lock"
+    if not lock.exists():
+        return False
+    with lock.open("a") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
+
+
+def on_path(folder: Path) -> bool:
+    return str(folder) in os.environ.get("PATH", "").split(os.pathsep)

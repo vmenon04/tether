@@ -52,7 +52,7 @@ jobs:
           git /repo --no-banner --redact --verbose
 
   mac:
-    # The services on a Mac without Docker, under the real launchd. macOS 15 is the oldest
+    # The install on a Mac without Docker, with the real Homebrew and launchd. macOS 15 is the oldest
     # supported version. There is no Bluetooth here, so no band.
     runs-on: macos-15
     timeout-minutes: 20
@@ -64,19 +64,15 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
-      - run: brew install postgresql@16 grafana
-      - name: Install this version
+      - name: Install, as a release would be
+        # Piped, as with curl. --from stands in for the download.
         run: |
-          root="$HOME/Library/Application Support/tether"
-          mkdir -p "$root/releases/ci"
-          git archive HEAD | tar x -C "$root/releases/ci"
-          ln -s releases/ci "$root/current"
-          cd "$root/current"
-          uv sync --frozen --no-dev --no-editable
-          .venv/bin/python -m tether.mac prepare
-          .venv/bin/python -m tether.mac start
+          archive="$(scripts/build_mac_release.sh HEAD dist)"
+          bash -s -- --yes --age 40 --from "$archive" < dist/install_mac.sh
       - name: The services work, restart and stop
         run: bash scripts/check_mac_services.sh
+      - name: Repair, uninstall and install again
+        run: bash scripts/check_mac_install.sh dist
       - name: Logs
         if: failure()
         run: tail -n 60 ~/Library/Logs/tether/*.log

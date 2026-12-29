@@ -41,6 +41,23 @@ jobs:
           # and the changelog of commits that passed them.
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
 
+  mac:
+    # What scripts/install_mac.sh downloads, and that script itself.
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.release-please.outputs.version }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v${{ env.VERSION }}
+      - run: scripts/build_mac_release.sh HEAD dist
+      - run: gh release upload "v$VERSION" "dist/tether-$VERSION.tar.gz" dist/install_mac.sh --clobber
+
   publish:
     needs: release-please
     if: >-

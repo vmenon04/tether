@@ -3,23 +3,31 @@ job in ci.yml runs the real ones."""
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
+import json
+import os
 import plistlib
 import re
+import socket
 import stat
 import subprocess
 import sys
+import termios
 import threading
 import time
 from pathlib import Path
 
 import pytest
 
+from tether.band.autodrain import Config
 from tether.config import Settings
 from tether.db import database_url_from_env
 from tether.mac import launcher
+from tether.mac.install import Answers, draining, free_port, install, uninstall
 from tether.mac.layout import Layout, local_timezone, read_settings, write_settings
-from tether.mac.services import SERVICES, agent, app_env, base_env, grafana_env, program
-from tether.mac.setup import create_cluster, prepare, start, state, stop
+from tether.mac.services import AGENTS, SERVICES, agent, app_env, base_env, grafana_env, program
+from tether.mac.setup import create_cluster, prepare, start, state, stop, trim_logs
 
 REPO = Path(__file__).resolve().parent.parent
 SETTINGS = {
@@ -62,7 +70,7 @@ def test_prepare_creates_everything_readable_only_by_its_owner(
     assert (tmp_path / "password").read_text() == settings["POSTGRES_PASSWORD"]
     assert (tmp_path / "sql").read_text() == "CREATE DATABASE tether\n"
     assert {p.name for p in layout.agents.iterdir()} == {
-        f"local.tether.{name}.plist" for name in SERVICES
+        f"local.tether.{name}.plist" for name in AGENTS
     }
 
 
@@ -112,10 +120,11 @@ def test_the_time_zone_comes_from_the_mac(tmp_path: Path) -> None:
     assert local_timezone(link) == "America/Argentina/Ushuaia"
 
 
-@pytest.mark.parametrize("service", SERVICES)
+@pytest.mark.parametrize("service", AGENTS)
 def test_agents_and_command_lines_hold_no_password(layout: Layout, service: str) -> None:
     assert "secret" not in plistlib.dumps(agent(service, layout)).decode()
-    assert "secret" not in " ".join(program(service, layout, SETTINGS).command)
+    if service in SERVICES:
+        assert "secret" not in " ".join(program(service, layout, SETTINGS).command)
 
 
 def test_postgres_has_no_network_port(layout: Layout) -> None:
@@ -159,7 +168,8 @@ def test_nothing_else_is_inherited(layout: Layout, monkeypatch: pytest.MonkeyPat
 class Launchd:
     """Agents leave a little after `bootout` returns, as with the real one."""
 
-    def __init__(self) -> None:
+    def __init__(self, leaving: int = 2) -> None:
+        self.leaving = leaving
         self.loaded: dict[str, int] = {}  # agent -> `print`s left until it is gone; -1: stays
         self.calls: list[str] = []
 
@@ -176,7 +186,7 @@ class Launchd:
                 self.loaded[name] = left - 1
             return 0, "x = {\n\tstate = running\n\tpid = 7\n}"
         self.calls.append(f"{verb} {name}")
-        self.loaded[name] = -1 if verb == "bootstrap" else 2
+        self.loaded[name] = -1 if verb == "bootstrap" else self.leaving
         return 0, ""
 
 
@@ -184,7 +194,7 @@ def test_start_loads_only_what_is_missing(layout: Layout) -> None:
     launchd = Launchd()
     launchd.loaded["api"] = -1
     start(layout, launchd)
-    assert launchd.calls == ["bootstrap postgres", "bootstrap worker", "bootstrap grafana"]
+    assert launchd.calls == [f"bootstrap {name}" for name in AGENTS if name != "api"]
     assert state("api", launchd) == "running"
 
 
@@ -194,7 +204,8 @@ def test_stop_unloads_postgres_last_and_waits(layout: Layout) -> None:
     start(layout, launchd)
     launchd.calls.clear()
     stop(launchd, waits.append)
-    assert launchd.calls == ["bootout api", "bootout worker", "bootout grafana", "bootout postgres"]
+    others = [f"bootout {name}" for name in AGENTS if name != "postgres"]
+    assert launchd.calls == [*others, "bootout postgres"]
     assert waits
     assert launchd.loaded == {}
     assert state("api", launchd) == "not loaded"
@@ -293,3 +304,267 @@ def test_only_a_postgres_left_on_this_data_is_stopped(tmp_path: Path, ours: bool
 
 def test_no_leftover_postgres_is_the_usual_case(tmp_path: Path) -> None:
     launcher.stop_leftover(tmp_path)
+
+
+def test_a_large_log_is_emptied_in_place(layout: Layout) -> None:
+    layout.make_folders()
+    large, small = layout.logs / "api.log", layout.logs / "worker.log"
+    small.write_text("short")
+    with large.open("a") as writer:  # still open, as the api's is
+        writer.write("x" * 200)
+        writer.flush()
+        trim_logs(layout, limit=100)
+        writer.write("after")
+    assert large.read_text() == "after"
+    assert (layout.logs / "api.log.1").read_text() == "x" * 200
+    assert small.read_text() == "short"
+
+
+# --- install and uninstall -------------------------------------------------------------------
+
+
+@pytest.fixture
+def release(layout: Layout) -> Path:
+    folder = layout.root / "releases" / "1.2.3"
+    folder.mkdir(parents=True)
+    return folder
+
+
+def test_install_sets_everything_up_and_starts_it(layout: Layout, release: Path) -> None:
+    launchd = Launchd()
+    record = install(layout, release, Answers("Europe/Paris", 40), launchd)
+    assert layout.program.resolve() == release.resolve()
+    settings = read_settings(layout.settings)
+    assert settings["LOCAL_TIMEZONE"] == "Europe/Paris"
+    assert settings["HR_MAX_ESTIMATE"] == "180"  # 208 - 0.7 x 40
+    assert record["api_url"] == f"http://localhost:{settings['API_PORT']}"
+    assert json.loads(layout.record.read_text()) == record
+    assert layout.command.stat().st_mode & 0o111
+    assert set(launchd.loaded) == set(AGENTS)
+
+
+@pytest.mark.parametrize("whoop_app", [True, False])
+def test_the_drain_configuration_suits_the_drain_script(
+    layout: Layout, release: Path, whoop_app: bool
+) -> None:
+    install(layout, release, Answers("Europe/Paris", whoop_app=whoop_app), Launchd())
+    config = Config.load(layout.drain_config)
+    assert config.host is None
+    assert config.captures_dir == str(layout.captures)
+    assert config.python == str(layout.python)
+    assert config.restore is whoop_app
+
+
+def test_installing_again_keeps_the_answers(layout: Layout, release: Path) -> None:
+    install(layout, release, Answers("Europe/Paris", 40, whoop_app=True), Launchd())
+    before = (layout.settings.read_text(), layout.drain_config.read_text())
+    install(layout, release, Answers(), Launchd())
+    assert (layout.settings.read_text(), layout.drain_config.read_text()) == before
+
+
+def test_a_drain_to_a_server_is_replaced_only_when_told(layout: Layout, release: Path) -> None:
+    layout.drain_config.write_text('{"repo": "/old", "host": "server"}')
+    layout.agents.mkdir(parents=True)
+    old_agent = layout.agents / "local.tether.auto-drain.plist"
+    old_agent.touch()
+    launchd = Launchd()
+    with pytest.raises(SystemExit, match="--replace-drain"):
+        install(layout, release, Answers("Europe/Paris"), launchd)
+    assert launchd.calls == []
+    assert old_agent.exists()
+    install(layout, release, Answers("Europe/Paris", replace_drain=True), launchd)
+    assert not old_agent.exists()
+    assert "bootout auto-drain" in launchd.calls
+    assert "host" not in json.loads(layout.drain_config.read_text())
+    kept = layout.root / "auto-drain-config.server.json"
+    assert json.loads(kept.read_text())["host"] == "server"
+
+
+def test_a_port_in_use_is_passed_over() -> None:
+    with socket.socket() as taken:
+        taken.bind(("127.0.0.1", 0))
+        taken.listen()
+        port = taken.getsockname()[1]
+        assert port < free_port(port) <= port + 99
+
+
+def test_uninstall_can_keep_the_data(layout: Layout, release: Path) -> None:
+    launchd = Launchd(leaving=0)
+    install(layout, release, Answers("Europe/Paris"), launchd)
+    (layout.captures / "recording").touch()
+    launchd.loaded.pop("logs")  # an agent that is already gone is no problem
+    assert uninstall(layout, lambda question: "", ctl=launchd)
+    assert launchd.loaded == {}
+    assert list(layout.agents.iterdir()) == []
+    assert not layout.command.exists()
+    assert not layout.program.is_symlink()
+    assert not release.exists()
+    assert (layout.captures / "recording").exists()
+    assert layout.cluster.exists()
+    assert layout.settings.exists()
+
+
+def test_deleting_the_data_needs_the_word(layout: Layout, release: Path) -> None:
+    launchd = Launchd(leaving=0)
+    install(layout, release, Answers("Europe/Paris"), launchd)
+    replies = iter(["n", "yes", "n", "delete"])
+    assert not uninstall(layout, lambda question: next(replies), ctl=launchd)
+    assert set(launchd.loaded) == set(AGENTS)
+    assert layout.cluster.exists()
+    assert uninstall(layout, lambda question: next(replies), ctl=launchd)
+    assert not layout.root.exists()
+    assert not layout.logs.exists()
+
+
+def test_uninstall_waits_for_a_drain(layout: Layout) -> None:
+    layout.make_folders()
+    assert not draining(layout)
+    with (layout.root / "drain.lock").open("a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        with pytest.raises(SystemExit, match="drain is running"):
+            uninstall(layout, lambda question: "", ctl=Launchd())
+    assert not draining(layout)
+
+
+# --- the installer script --------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def dist(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The installer as a release has it, with a stand-in for the archive."""
+    folder = tmp_path_factory.mktemp("dist")
+    source = (REPO / "scripts" / "install_mac.sh").read_text()
+    assert source.count('\nversion=""\nsha256=""\n') == 1
+    (folder / "install_mac.sh").write_text(
+        source.replace('\nversion=""\nsha256=""\n', '\nversion="1.2.3"\nsha256="abc"\n')
+    )
+    return folder
+
+
+def run_installer(
+    dist: Path, home: Path, *args: str, system: str = "Darwin arm64 15.2", free_gb: int = 50
+) -> subprocess.CompletedProcess[str]:
+    """Runs the script piped, with stand-ins for the programs that describe the Mac."""
+    kernel, machine, release = system.split()
+    fakes = home / "fakes"
+    script(fakes / "uname", f'[ "$1" = -s ] && echo {kernel} || echo {machine}')
+    script(fakes / "sw_vers", f"echo {release}")
+    script(fakes / "df", f"echo header; echo disk 0 0 {free_gb * 1024 * 1024} 0%")
+    script(fakes / "id", "echo 501")
+    script(fakes / "brew", f'echo "$@" >> "{home}/brew.log"; [ "$1" = list ]')
+    script(fakes / "curl", "exit 22")
+    return subprocess.run(  # noqa: S603
+        ["/bin/bash", "-s", "--", *args],
+        input=(dist / "install_mac.sh").read_text(),
+        env={"HOME": str(home), "PATH": f"{fakes}:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+        start_new_session=True,  # no terminal to ask in
+    )
+
+
+@pytest.mark.parametrize(
+    ("system", "free_gb", "message"),
+    [
+        ("Linux x86_64 0", 50, "Elsewhere, use Docker"),
+        ("Darwin x86_64 15.2", 50, "Apple Silicon Mac on macOS 15"),
+        ("Darwin arm64 14.4.1", 50, "Apple Silicon Mac on macOS 15"),
+        ("Darwin arm64 26.1", 3, "this Mac has 3 GB"),
+    ],
+)
+def test_an_unsuitable_mac_is_refused_before_anything_changes(
+    dist: Path, tmp_path: Path, system: str, free_gb: int, message: str
+) -> None:
+    done = run_installer(dist, tmp_path, "--yes", system=system, free_gb=free_gb)
+    assert done.returncode == 1
+    assert message in done.stderr
+    assert {p.name for p in tmp_path.iterdir()} == {"fakes"}
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["--age", "7"], "from 10 to 110"),
+        (["--age", "08x"], "from 10 to 110"),
+        (["--timezone", "../../etc/passwd"], "Unknown time zone"),
+        (["--timezone"], "needs a value"),
+        (["--nope"], "Unknown option"),
+        ([], "no terminal"),
+        (["--yes"], "could not be downloaded"),
+    ],
+)
+def test_the_installer_says_what_is_wrong(
+    dist: Path, tmp_path: Path, args: list[str], message: str
+) -> None:
+    done = run_installer(dist, tmp_path, *args)
+    assert done.returncode == 1
+    assert message in done.stderr
+
+
+def test_the_installer_leaves_a_server_drain_and_other_versions_alone(
+    dist: Path, tmp_path: Path
+) -> None:
+    root = Layout(tmp_path).root
+    root.mkdir(parents=True)
+    (root / "auto-drain-config.json").write_text('{"repo": "/x", "host": "server"}')
+    assert "--replace-drain" in run_installer(dist, tmp_path, "--yes").stderr
+    (root / "current").symlink_to("releases/1.0.0")
+    assert "Tether 1.0.0 is installed" in run_installer(dist, tmp_path, "--yes").stderr
+    assert not (tmp_path / "brew.log").exists()
+
+
+def test_an_installer_that_was_cut_off_does_nothing(dist: Path, tmp_path: Path) -> None:
+    source = (dist / "install_mac.sh").read_text()
+    cut = tmp_path / "cut"
+    cut.mkdir()
+    (cut / "install_mac.sh").write_text(source[: source.rindex('main "$@"')])
+    done = run_installer(cut, tmp_path, "--yes")
+    assert (done.returncode, done.stdout, done.stderr) == (0, "", "")
+
+
+def test_the_questions_and_what_becomes_of_the_answers(dist: Path, tmp_path: Path) -> None:
+    """Piped into bash, with a terminal: the questions must not read the script itself."""
+    assert run_installer(dist, tmp_path, "--nope").returncode == 1  # makes the stand-ins
+    script(tmp_path / "fakes" / "uv", "exit 0")
+    python = tmp_path / "tether-1.2.3" / ".venv" / "bin" / "python"
+    script(python, f'printf "%s\\n" "$@" > "{tmp_path}/given"')
+    archive = tmp_path / "tether-1.2.3.tar.gz"
+    subprocess.run(  # noqa: S603
+        ["/usr/bin/env", "tar", "-czf", str(archive), "-C", str(tmp_path), "tether-1.2.3"],
+        check=True,
+    )
+    source = (dist / "install_mac.sh").read_text().replace('sha256="abc"', 'sha256=""')
+
+    ours, theirs = os.openpty()
+    shown: list[bytes] = []
+
+    def read_screen() -> None:
+        # On a Mac, closing a terminal waits until what it shows has been read.
+        with contextlib.suppress(OSError):
+            while text := os.read(ours, 4096):
+                shown.append(text)
+
+    reader = threading.Thread(target=read_screen, daemon=True)
+    reader.start()
+    # Typed ahead: go on, a wrong zone, a right one, a wrong age, a right one, WHOOP app: yes.
+    os.write(ours, b"y\nMars/Olympus\nEurope/Paris\nold\n40\ny\n")
+    done = subprocess.run(  # noqa: S603
+        ["/bin/bash", "-s", "--", "--from", str(archive)],
+        input=source,
+        env={"HOME": str(tmp_path), "PATH": f"{tmp_path}/fakes:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+        start_new_session=True,
+        preexec_fn=lambda: fcntl.ioctl(theirs, termios.TIOCSCTTY, 0),
+    )
+    os.close(theirs)
+    reader.join(timeout=10)
+    os.close(ours)
+    assert "Not a time zone name" in b"".join(shown).decode()
+    assert done.returncode == 0, done.stderr
+    given = (tmp_path / "given").read_text().split()
+    expected = "-m tether.mac install --timezone Europe/Paris --age 40 --whoop-app"
+    assert given == expected.split()

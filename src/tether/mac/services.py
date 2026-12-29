@@ -11,6 +11,9 @@ from tether.mac.layout import DATABASE, Layout
 
 # In the order they start. Nothing depends on the order: api and worker wait for Postgres.
 SERVICES = ("postgres", "api", "worker", "grafana")
+# launchd also runs `trim-logs` once a day.
+TRIMMER = "logs"
+AGENTS = (*SERVICES, TRIMMER)
 
 
 def label(service: str) -> str:
@@ -99,12 +102,21 @@ def program(service: str, layout: Layout, settings: Mapping[str, str]) -> Progra
     raise ValueError(service)
 
 
-def agent(service: str, layout: Layout) -> dict[str, Any]:
+def agent(name: str, layout: Layout) -> dict[str, Any]:
     """The launchd agent. It names no setting and no password: the launcher reads those."""
-    log = str(layout.logs / f"{service}.log")
+    log = str(layout.logs / f"{name}.log")
+    tether_mac = [str(layout.python), "-m", "tether.mac"]
+    if name == TRIMMER:
+        return {
+            "Label": label(name),
+            "ProgramArguments": [*tether_mac, "trim-logs"],
+            "StartInterval": 24 * 60 * 60,
+            "StandardOutPath": log,
+            "StandardErrorPath": log,
+        }
     return {
-        "Label": label(service),
-        "ProgramArguments": [str(layout.python), "-m", "tether.mac", "run", service],
+        "Label": label(name),
+        "ProgramArguments": [*tether_mac, "run", name],
         "WorkingDirectory": str(layout.program),
         "RunAtLoad": True,
         "KeepAlive": True,

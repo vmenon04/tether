@@ -61,6 +61,20 @@ class Layout:
     def settings(self) -> Path:
         return self.root / "tether.env"
 
+    @property
+    def record(self) -> Path:
+        """Version and addresses, for the menu-bar app."""
+        return self.root / "install.json"
+
+    @property
+    def drain_config(self) -> Path:
+        """As `folders` in scripts/auto_drain.py has it."""
+        return self.root / "auto-drain-config.json"
+
+    @property
+    def command(self) -> Path:
+        return self.home / ".local" / "bin" / "tether-mac"
+
     def postgres_program(self, name: str) -> str:
         return str(self.brew / "opt" / "postgresql@16" / "bin" / name)
 

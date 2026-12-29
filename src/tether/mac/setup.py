@@ -13,8 +13,9 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from tether.mac.layout import DATABASE, Layout, write_settings
-from tether.mac.services import SERVICES, agent, base_env, label
+from tether.mac.services import AGENTS, agent, base_env, label
 
+LOG_LIMIT_BYTES = 10_000_000
 STOP_WAIT_SECONDS = 70.0  # a little over the agents' ExitTimeOut
 
 # Runs a launchctl command; returns its exit code and what it printed.
@@ -33,7 +34,7 @@ def prepare(layout: Layout, chosen: Mapping[str, str]) -> None:
     layout.make_folders()
     settings = write_settings(layout, chosen)
     create_cluster(layout, settings["POSTGRES_PASSWORD"])
-    for service in SERVICES:
+    for service in AGENTS:
         with (layout.agents / f"{label(service)}.plist").open("wb") as file:
             plistlib.dump(agent(service, layout), file)
 
@@ -84,7 +85,7 @@ def loaded(service: str, ctl: Launchctl = launchctl) -> bool:
 
 def start(layout: Layout, ctl: Launchctl = launchctl) -> None:
     """Load every agent that isn't loaded. They then start at every login too."""
-    for service in SERVICES:
+    for service in AGENTS:
         if loaded(service, ctl):
             continue
         path = str(layout.agents / f"{label(service)}.plist")
@@ -96,7 +97,7 @@ def start(layout: Layout, ctl: Launchctl = launchctl) -> None:
 def stop(ctl: Launchctl = launchctl, wait: Callable[[float], None] = time.sleep) -> None:
     """Unload the agents, Postgres last, and wait until each is gone: launchd returns before
     the program has ended, and can't load an agent that is still leaving."""
-    for service in sorted(SERVICES, key=lambda name: name == "postgres"):
+    for service in sorted(AGENTS, key=lambda name: name == "postgres"):
         if not loaded(service, ctl):
             continue
         ctl(["bootout", f"{domain()}/{label(service)}"])
@@ -118,3 +119,12 @@ def state(service: str, ctl: Launchctl = launchctl) -> str:
         if name == "state":
             return value
     return "unknown"
+
+
+def trim_logs(layout: Layout, limit: int = LOG_LIMIT_BYTES) -> None:
+    """Empty each log over the limit, keeping its contents as `<name>.log.1`. The file itself
+    stays: launchd and the programs hold it open, and append to it."""
+    for log in sorted(layout.logs.glob("*.log")):
+        if log.stat().st_size > limit:
+            shutil.copy2(log, log.with_name(log.name + ".1"))
+            os.truncate(log, 0)
