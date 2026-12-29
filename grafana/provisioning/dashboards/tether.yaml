@@ -7,4 +7,4 @@ providers:
     disableDeletion: false
     allowUiUpdates: false
     options:
-      path: /etc/grafana/dashboards
+      path: ${TETHER_DASHBOARDS_PATH}  # set in compose.yaml and grafana/Dockerfile

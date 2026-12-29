@@ -86,6 +86,8 @@ services:
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/band-health.json
       TETHER_DB_NAME: ${POSTGRES_DB}
+      TETHER_DB_ADDRESS: db:5432
+      TETHER_DASHBOARDS_PATH: /etc/grafana/dashboards
       GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-}
     volumes:
       - grafana:/var/lib/grafana

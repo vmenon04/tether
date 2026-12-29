@@ -123,3 +123,26 @@ async def test_dashboard_files_match_the_generator_and_are_named_by_uid() -> Non
     assert all(name == f"{board['uid']}.json" for name, board in files.items())
     home = "/etc/grafana/dashboards/band-health.json"
     assert home in (SCRIPT.parent.parent / "compose.yaml").read_text()
+
+
+def test_every_provisioning_variable_is_set_wherever_grafana_runs() -> None:
+    """Grafana reads an unset variable as empty: no database, or no dashboards. The image
+    also runs in stacks that set only the two required ones."""
+    grafana = SCRIPT.parent.parent / "grafana"
+    used = {
+        name
+        for path in (grafana / "provisioning").rglob("*.yaml")
+        for name in re.findall(r"\$\{(\w+)\}", path.read_text())
+    }
+    defaults = {
+        "TETHER_DB_ADDRESS": "db:5432",
+        "TETHER_DASHBOARDS_PATH": "/etc/grafana/dashboards",
+    }
+    assert used == {"TETHER_DB_NAME", "GRAFANA_DB_PASSWORD", *defaults}
+    image = (grafana / "Dockerfile").read_text()
+    compose = (SCRIPT.parent.parent / "compose.yaml").read_text()
+    for name, value in defaults.items():
+        assert f"{name}={value}" in image
+        assert f"{name}: {value}\n" in compose
+    for name in used:
+        assert f"      {name}: " in compose

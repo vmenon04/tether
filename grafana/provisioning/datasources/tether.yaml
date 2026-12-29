@@ -17,7 +17,9 @@ datasources:
     uid: tether-pg
     type: postgres
     access: proxy
-    url: db:5432
+    # host:port, or the folder of a Unix socket. Grafana reads an unset variable as empty, so
+    # compose.yaml and grafana/Dockerfile both set it.
+    url: ${TETHER_DB_ADDRESS}
     user: grafana_ro
     isDefault: true
     editable: false
