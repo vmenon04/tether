@@ -32,6 +32,8 @@ from datetime import datetime, timedelta
 from enum import Enum
 from pathlib import Path
 
+from tether.band.drain import REREAD_PAGES_PER_HOUR
+
 log = logging.getLogger(__name__)
 
 
@@ -64,6 +66,7 @@ class Outcome(Enum):
 # Text the drain script prints in these cases (scripts/band.py).
 STALE_BOND_MARK = "still holds a bond the band has since deleted"
 RESTORE_FAILED_MARK = "could NOT be put back"
+NOT_CONFIRMED_MARK = "Not re-reading."
 CLOCK_SET_MARK = "The band's clock is set"
 
 
@@ -183,6 +186,8 @@ def classify_drain(code: int, output: str) -> Outcome | None:
     """None: the drain succeeded. A failed restore exits 0, so the output is checked."""
     if RESTORE_FAILED_MARK in output:
         return Outcome.RESTORE_FAILED
+    if NOT_CONFIRMED_MARK in output:
+        return Outcome.STOPPED
     if code == 0:
         return None
     if code == 3:
@@ -272,18 +277,23 @@ class Progress:
     pages_pending: int | None = None  # on the band when the drain began
     chunks: int = 0
     megabytes: float = 0.0
+    pages_reread: int = 0  # older ones asked for on top, already counted in `pages_pending`
 
     def start(self, command: list[str]) -> None:
         """A command of the run is about to start."""
         if "drain" in command:
             self.phase = "connecting"
+            if "--reread-hours" in command:
+                hours = float(command[command.index("--reread-hours") + 1])
+                self.pages_reread = int(hours * REREAD_PAGES_PER_HOUR)
         elif "./scripts/push_ble.sh" in command:
             self.phase = "copying"
 
     def read(self, line: str) -> None:
         if found := BACKLOG_LINE.match(line):
             if self.pages_pending is None:  # it is printed again after the drain
-                self.pages_pending = int(found[1])
+                # A re-read starts that far behind the newest page, so it includes the backlog.
+                self.pages_pending = max(int(found[1]), self.pages_reread)
                 self.phase = "reading"
         elif found := CHUNKS_LINE.match(line):
             self.chunks, self.megabytes = int(found[1]), float(found[2])
@@ -309,10 +319,12 @@ def scan_command(config: Config) -> list[str]:
     return band_command(config, "scan", "--timeout", "20")
 
 
-def drain_command(config: Config) -> list[str]:
+def drain_command(config: Config, reread_hours: float = 0.0) -> list[str]:
     command = band_command(config, "drain", "--yes", "--no-prompt", "--attempts", "2")
     if config.restore:
         command.append("--restore")
+    if reread_hours:
+        command += ["--reread-hours", f"{reread_hours:g}"]
     return command
 
 
@@ -336,10 +348,10 @@ async def pause_wifi(interface: str, config: Config, run: Runner) -> bool:
     return True
 
 
-async def drain(config: Config, run: Runner) -> tuple[int, str, bool]:
+async def drain(config: Config, run: Runner, reread_hours: float) -> tuple[int, str, bool]:
     """(exit code, output, whether Wi-Fi was paused)."""
     paused = config.pause_wifi is not None and await pause_wifi(config.pause_wifi, config, run)
-    code, output = await run(drain_command(config), config.repo, band_env(config))
+    code, output = await run(drain_command(config, reread_hours), config.repo, band_env(config))
     if config.pause_wifi is not None and paused:
         await run(wifi_command(config.pause_wifi, "reconnect"), config.repo, {})
     return code, output, paused
@@ -382,10 +394,13 @@ async def run_once(
     notify: Notifier,
     *,
     force: bool = False,
+    reread_hours: float = 0.0,
 ) -> Outcome:
     """One scheduled run, or one asked for (`force`), which differs only in not waiting
-    until a drain is due. Updates `state` in place; the caller saves it, also when the run
-    is cancelled: `state` then says what had been done."""
+    until a drain is due. `reread_hours` also reads older history again: `band.py` then wants
+    the word typed on its standard input, which is this program's. Updates `state` in place;
+    the caller saves it, also when the run is cancelled: `state` then says what had been
+    done."""
     if state.pending_push and await push(config, run, wifi_returning=False):
         state.pending_push = False  # an earlier drain's captures made it this time
     if not force and not is_due(state, now, config):
@@ -397,7 +412,7 @@ async def run_once(
         outcome = classify_scan((await run(scan_command(config), config.repo, {}))[0])
         if outcome is None:
             draining = True
-            code, output, paused = await drain(config, run)
+            code, output, paused = await drain(config, run, reread_hours)
             draining = False
             outcome = classify_drain(code, output)
         if outcome in (None, Outcome.RESTORE_FAILED, Outcome.INCOMPLETE):

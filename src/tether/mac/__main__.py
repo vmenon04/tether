@@ -8,7 +8,15 @@ import argparse
 import sys
 from pathlib import Path
 
-from tether.mac.install import Answers, install, on_path, open_app, uninstall, wait_until_up
+from tether.mac.install import (
+    Answers,
+    install,
+    on_path,
+    open_app,
+    set_whoop_app,
+    uninstall,
+    wait_until_up,
+)
 from tether.mac.launcher import run_service
 from tether.mac.layout import Layout
 from tether.mac.services import SERVICES
@@ -54,6 +62,10 @@ def main(argv: list[str] | None = None) -> int:
     data = removing.add_mutually_exclusive_group()
     data.add_argument("--keep-data", dest="delete_data", action="store_false", default=None)
     data.add_argument("--delete-data", dest="delete_data", action="store_true", default=None)
+    whoop = commands.add_parser(
+        "whoop-app", help="say if you still use the WHOOP app with the band"
+    )
+    whoop.add_argument("used", choices=("yes", "no"))
     installing = commands.add_parser("install", help="used by the installer")
     installing.add_argument("--timezone", help="the zone that defines a day (default: this Mac's)")
     installing.add_argument("--age", type=int, help="estimates the maximum heart rate, for Strain")
@@ -77,7 +89,9 @@ def main(argv: list[str] | None = None) -> int:
         return check_for_update(layout)
     if args.command == "uninstall":
         return 0 if uninstall(layout, input, delete_data=args.delete_data) else 1
-    if args.command == "trim-logs":
+    if args.command == "whoop-app":
+        set_whoop_app(layout, args.used == "yes")
+    elif args.command == "trim-logs":
         trim_logs(layout)
     elif args.command == "start":
         start(layout)

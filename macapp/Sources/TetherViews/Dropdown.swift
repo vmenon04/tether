@@ -15,16 +15,17 @@ enum Palette {
 }
 
 public struct Actions {
-    let open, dashboards, retry, quit, readBand, stopReading: () -> Void
+    let open, dashboards, retry, quit, readBand, setUp, stopReading: () -> Void
     let fix: (Warning.Fix) -> Void
 
     public init(
         open: @escaping () -> Void = {}, dashboards: @escaping () -> Void = {},
         retry: @escaping () -> Void = {}, quit: @escaping () -> Void = {},
-        readBand: @escaping () -> Void = {}, stopReading: @escaping () -> Void = {},
+        readBand: @escaping () -> Void = {}, setUp: @escaping () -> Void = {},
+        stopReading: @escaping () -> Void = {},
         fix: @escaping (Warning.Fix) -> Void = { _ in }
     ) {
-        (self.readBand, self.stopReading, self.fix) = (readBand, stopReading, fix)
+        (self.readBand, self.setUp, self.stopReading, self.fix) = (readBand, setUp, stopReading, fix)
         (self.open, self.dashboards, self.retry, self.quit) = (open, dashboards, retry, quit)
     }
 }
@@ -37,6 +38,8 @@ public struct Screen: Equatable, Sendable {
     public var reading: String?
     /// How the last request ended, if that needs saying.
     public var note: String?
+    /// Until then the dropdown offers the setup.
+    public var everRead = true
 
     public init() {}
 }
@@ -115,7 +118,15 @@ public struct Dropdown: View {
                 }
                 // Another drain would lose the position that still has to be put back.
                 if !screen.warnings.contains(.restoreFailed) {
-                    link("Read the band now", action: actions.readBand)
+                    if screen.everRead {
+                        HStack {
+                            link("Read the band now", action: actions.readBand)
+                            Spacer()
+                            link("Set up again", action: actions.setUp).foregroundStyle(.secondary)
+                        }
+                    } else {
+                        link("Set up your band", action: actions.setUp)
+                    }
                 }
             }
         }

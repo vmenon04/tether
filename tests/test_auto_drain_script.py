@@ -239,3 +239,35 @@ async def test_what_was_asked_for_is_recorded_apart_from_drains(stand: Stand) ->
     assert state["last_success"] is None
     assert await ends(await stand.start("--restore")) == 0  # no drain to restore yet
     assert json.loads(stand.state_path.read_text())["last_request_code"] == "error"
+
+
+@pytest.mark.parametrize(("typed", "code"), [("reread", "drained"), ("yes", "stopped")])
+async def test_the_word_for_a_reread_reaches_the_band_script(
+    stand: Stand, typed: str, code: str
+) -> None:
+    """As the app does it: what was typed goes in on standard input, and band.py judges it."""
+    (stand.home / "scripts" / "band.py").write_text(
+        "import sys\n"
+        "if sys.argv[1] == 'drain':\n"
+        "    assert sys.argv[-2:] == ['--reread-hours', '168']\n"
+        "    if input().strip() != 'reread':\n"
+        "        print('Not re-reading.')\n"
+    )
+    config = stand.state_path.with_name("auto-drain-config.json")
+    if not config.exists():  # Linux keeps it elsewhere
+        config = stand.home / ".config/tether/auto-drain-config.json"
+    config.write_text(json.dumps({"repo": str(stand.home), "python": sys.executable}))
+    process = await asyncio.create_subprocess_exec(
+        sys.executable,
+        str(SCRIPT),
+        "--now",
+        "--reread-hours",
+        "168",
+        env=stand.env,
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.DEVNULL,
+    )
+    await asyncio.wait_for(process.communicate(f"{typed}\n".encode()), timeout=15)
+    state = json.loads(stand.state_path.read_text())
+    assert state["last_request_code"] == code
+    assert (state["last_success"] is not None) == (code == "drained")

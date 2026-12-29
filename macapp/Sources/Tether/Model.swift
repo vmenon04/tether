@@ -7,6 +7,7 @@ import TetherViews
 @MainActor
 final class Model: ObservableObject {
     @Published private(set) var screen = Screen()
+    @Published private(set) var setup = Setup()
     let folder: Folder
     private var polling: Task<Void, Never>?
     private var watching: Task<Void, Never>?
@@ -17,6 +18,8 @@ final class Model: ObservableObject {
     /// The script itself decides whether a drain is due.
     private static let runEvery: TimeInterval = 10 * 60
     private static let settleAfterWaking: TimeInterval = 20
+    private static let looking = "Looking for the band"
+    private static let busy: Int32 = 75  // the script's exit code while another run has the band
 
     init(folder: Folder) { self.folder = folder }
 
@@ -57,9 +60,12 @@ final class Model: ObservableObject {
         let now = Date()
         var today: Today?
         if case .ready(_, let data) = screen.status { today = data }
+        let drain = folder.drainState()
+        screen.everRead = drain.lastSuccess != nil
         screen.reading = folder.drainProgress()?.text(now: now)
+        if setup.busy != nil, let reading = screen.reading { setup.busy = reading }
         screen.warnings = Warning.all(
-            drain: folder.drainState(), today: today, serverDownSince: downSince,
+            drain: drain, today: today, serverDownSince: downSince,
             appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
             serverVersion: folder.install()?.version, now: now)
         notifications.send(screen.warnings)
@@ -96,25 +102,61 @@ final class Model: ObservableObject {
         process.executableURL = folder.python
         process.arguments = request.arguments
         process.currentDirectoryURL = folder.program
+        let input = Pipe()
+        process.standardInput = input
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
-        process.terminationHandler = { [weak self] _ in
-            Task { @MainActor [weak self] in self?.ended(request) }
+        process.terminationHandler = { [weak self] process in
+            let status = process.terminationStatus
+            Task { @MainActor [weak self] in self?.ended(request, status) }
         }
         do { try process.run() } catch {
-            if request != .scheduled { screen.note = note(on: "error") }
+            if request != .scheduled { finished(request, "error") }
             return
         }
+        try? input.fileHandleForWriting.write(contentsOf: Data(request.input.utf8))
+        try? input.fileHandleForWriting.close()
         guard request != .scheduled else { return }
         screen.note = nil
-        screen.reading = "Looking for the band"
+        screen.reading = Self.looking
+        setup.busy = Self.looking
+        setup.problem = nil
         // By then the script has written how far it is.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.update() }
     }
 
-    private func ended(_ request: DrainRequest) {
-        if request != .scheduled { screen.note = note(on: folder.drainState().lastRequestCode) }
+    private func ended(_ request: DrainRequest, _ status: Int32) {
+        if request != .scheduled {
+            finished(request, status == Self.busy ? "busy" : folder.drainState().lastRequestCode)
+        }
         update()
+    }
+
+    private func finished(_ request: DrainRequest, _ code: String?) {
+        screen.note = note(on: code)
+        setup.ended(request, code: code)
+    }
+
+    // MARK: Setup
+
+    /// From the start, unless something is running.
+    func beginSetup() {
+        guard setup.busy == nil else { return }
+        setup = Setup()
+        setup.whoopApp = folder.whoopAppUsed() ?? false
+    }
+
+    func setWhoopApp(_ used: Bool) {
+        setup.whoopApp = used
+        let process = Process()
+        process.executableURL = folder.python
+        process.arguments = ["-m", "tether.mac", "whoop-app", used ? "yes" : "no"]
+        process.terminationHandler = { [weak self] _ in
+            Task { @MainActor [weak self] in
+                if let self { self.setup.whoopApp = self.folder.whoopAppUsed() ?? used }
+            }
+        }
+        try? process.run()
     }
 
     /// The script then disconnects the band cleanly, which can take a few seconds.

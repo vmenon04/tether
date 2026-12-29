@@ -59,21 +59,38 @@ extension Folder {
     /// button, which is when macOS asks for permission and the band is paired. And not while the
     /// WHOOP app is still used, which is when the position is put back: every drain unpairs it.
     public func drainsAutomatically() -> Bool {
+        whoopAppUsed() == false && drainState().lastSuccess != nil
+    }
+
+    /// Nil without an install. The script restores the position unless told not to.
+    public func whoopAppUsed() -> Bool? {
         struct Config: Decodable { let restore: Bool? }
-        guard let config = read("auto-drain-config.json", as: Config.self) else { return false }
-        return config.restore == false && drainState().lastSuccess != nil
+        return read("auto-drain-config.json", as: Config.self).map { $0.restore ?? true }
     }
 }
 
 /// What the app can start with scripts/auto_drain.py. It has no other way to reach the band.
-public enum DrainRequest: String, Equatable, Sendable {
-    case scheduled = ""
-    case now = "--now"
-    case restore = "--restore"
-    case clock = "--clock"
+public enum DrainRequest: Equatable, Sendable {
+    case scheduled, now, restore, clock
+    /// With older nights that were handed over before. `confirmation` is what the person typed:
+    /// scripts/band.py checks the word, not the app.
+    case reread(weeks: Int, confirmation: String)
 
     public var arguments: [String] {
-        ["scripts/auto_drain.py"] + (self == .scheduled ? [] : [rawValue])
+        let options: [String] =
+            switch self {
+            case .scheduled: []
+            case .now: ["--now"]
+            case .restore: ["--restore"]
+            case .clock: ["--clock"]
+            case .reread(let weeks, _): ["--now", "--reread-hours", "\(weeks * 7 * 24)"]
+            }
+        return ["scripts/auto_drain.py"] + options
+    }
+
+    public var input: String {
+        if case .reread(_, let confirmation) = self { return confirmation + "\n" }
+        return ""
     }
 }
 
@@ -90,7 +107,10 @@ public func note(on code: String?) -> String? {
     case "restored": "Done. You can open the WHOOP app again."
     case "clock_set": "The band's clock was wrong. It is set now, and the band records again."
     case "clock_right": "The band's clock is right."
-    case "error", "no_history": "That didn't work. The log is auto-drain.log, in Library/Logs/tether."
+    case "busy": "The band is being read already."
+    case "no_history":
+        "The band gave no history. If you asked for older nights, try again without them."
+    case "error": "That didn't work. The log is auto-drain.log, in Library/Logs/tether."
     default: nil
     }
 }

@@ -13,6 +13,7 @@ import pytest
 from tether.band import autodrain
 from tether.band.autodrain import (
     CLOCK_SET_MARK,
+    NOT_CONFIRMED_MARK,
     RESTORE_FAILED_MARK,
     STALE_BOND_MARK,
     Alert,
@@ -28,6 +29,7 @@ from tether.band.autodrain import (
     run_once,
     scan_command,
 )
+from tether.band.drain import REREAD_PAGES_PER_HOUR
 
 NOW = datetime(2026, 12, 12, 9, 0, tzinfo=UTC)
 CONFIG = Config(repo=Path("/repo"), host="server", ntfy_url="https://ntfy.invalid/t")
@@ -506,6 +508,7 @@ async def test_checking_the_clock(code: int, output: str, expected: Outcome) -> 
 
 def test_the_marks_are_what_the_band_script_prints() -> None:
     source = Path(autodrain.__file__).parent
+    assert NOT_CONFIRMED_MARK in (source / "drain.py").read_text()
     assert CLOCK_SET_MARK in (source / "stages.py").read_text()
     assert RESTORE_FAILED_MARK in (source / "drain.py").read_text()
     assert STALE_BOND_MARK in (source / "connection.py").read_text()
@@ -516,11 +519,44 @@ def test_the_app_knows_only_outcomes_that_exist() -> None:
     core = Path(__file__).parents[1] / "macapp/Sources/TetherCore"
     cases = [
         line
-        for name in ("Drain.swift", "Warnings.swift")
+        for name in ("Drain.swift", "Warnings.swift", "Setup.swift")
         for line in (core / name).read_text().splitlines()
         if line.strip().startswith('case "')
     ]
     used = set(re.findall(r'"([a-z_]+)"', " ".join(line.split(":")[0] for line in cases)))
     phases = {"reading", "connecting", "restoring"}
     assert phases < used
-    assert used - phases <= {outcome.name.lower() for outcome in Outcome}
+    assert used - phases - {"busy"} <= {outcome.name.lower() for outcome in Outcome}
+
+
+async def test_a_reread_is_only_ever_asked_for() -> None:
+    commands: list[list[str]] = []
+    fake = Fake()
+
+    async def run(command: list[str], cwd: Path, env: dict[str, str]) -> tuple[int, str]:
+        commands.append(command)
+        return await fake.run(command, cwd, env)
+
+    await run_once(CONFIG, State(), NOW, run, fake.notify)
+    assert not any("--reread-hours" in command for command in commands)
+    await run_once(CONFIG, State(), NOW, run, fake.notify, force=True, reread_hours=168.0)
+    assert [c[c.index("--reread-hours") + 1] for c in commands if "--reread-hours" in c] == ["168"]
+
+
+async def test_a_reread_that_was_not_confirmed_is_no_drain() -> None:
+    state = State()
+    fake = Fake(drain=(0, NOT_CONFIRMED_MARK))
+    outcome = await run_once(CONFIG, state, NOW, fake.run, fake.notify, force=True, reread_hours=24)
+    assert outcome == Outcome.STOPPED
+    assert state.last_success is None
+
+
+def test_progress_counts_the_pages_of_a_reread() -> None:
+    progress = Progress()
+    progress.start(drain_command(CONFIG, 168))
+    progress.read("  unsynced backlog 400 pages; newest page written now")
+    assert progress.pages_pending == 168 * REREAD_PAGES_PER_HOUR
+    progress = Progress()
+    progress.start(drain_command(CONFIG))
+    progress.read("  unsynced backlog 400 pages; newest page written now")
+    assert progress.pages_pending == 400

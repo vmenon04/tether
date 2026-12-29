@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let popover = NSPopover()
     private var item: NSStatusItem?
     private var pages: PagesWindow?
+    private var setup: SetupWindow?
 
     init(folder: Folder) { model = Model(folder: folder) }
 
@@ -25,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             retry: { [weak self] in self?.model.refresh() },
             quit: { NSApp.terminate(nil) },
             readBand: { [weak self] in self?.model.run(.now) },
+            setUp: { [weak self] in self?.openSetup() },
             stopReading: { [weak self] in self?.model.stopReading() },
             fix: { [weak self] in self?.model.fix($0) })
         let host = NSHostingController(rootView: DropdownHost(model: model, actions: actions))
@@ -44,6 +46,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = menu()
         model.start()
         openAtLogin()
+        let shown = "setupShown"
+        if model.folder.install() != nil, model.folder.drainState().lastSuccess == nil,
+            !UserDefaults.standard.bool(forKey: shown)
+        {
+            UserDefaults.standard.set(true, forKey: shown)
+            openSetup()
+        }
         if CommandLine.arguments.contains("--show") {
             // The menu bar places the icon a moment after launch.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.toggle() }
@@ -67,6 +76,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.refresh()
         NSApp.activate(ignoringOtherApps: true)
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+    }
+
+    private func openSetup() {
+        popover.performClose(nil)
+        if setup?.isVisible != true { model.beginSetup() }
+        let window = setup ?? SetupWindow(model: model) { [weak self] in self?.openPages() }
+        setup = window
+        window.show()
     }
 
     private func openPages() {
