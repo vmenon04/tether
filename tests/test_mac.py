@@ -390,6 +390,19 @@ def test_a_port_in_use_is_passed_over() -> None:
         assert port < free_port(port) <= port + 99
 
 
+def test_a_port_whose_server_just_stopped_is_free() -> None:
+    """Otherwise uninstalling and installing again moves Tether to another address."""
+    with socket.socket() as server:
+        server.bind(("127.0.0.1", 0))
+        server.listen()
+        port = server.getsockname()[1]
+        with socket.create_connection(("127.0.0.1", port)) as client:
+            accepted, _ = server.accept()
+            accepted.close()  # the server's side closes first, and lingers
+            client.recv(1)
+    assert free_port(port) == port
+
+
 def test_uninstall_can_keep_the_data(layout: Layout, release: Path) -> None:
     launchd = Launchd(leaving=0)
     install(layout, release, Answers("Europe/Paris"), launchd)

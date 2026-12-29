@@ -103,6 +103,8 @@ def free_port(first: int) -> int:
             if probe.connect_ex(("127.0.0.1", port)) == 0:
                 continue  # answers, whichever address it listens on
         with socket.socket() as probe:
+            # As servers do: connections that closed a moment ago don't count.
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
                 probe.bind(("127.0.0.1", port))
             except OSError:
