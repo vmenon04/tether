@@ -51,7 +51,10 @@ echo delete | "$mac" uninstall --delete-data
 if pgrep -fl "Application Support/tether"; then exit 1; fi
 echo "ok: deleting needs the word, and leaves nothing"
 
-printf 'x' >>"$archive"
+good="$archive"
+mkdir -p "$dist/damaged"
+archive="$dist/damaged/$(basename "$good")"
+{ cat "$good" && printf 'x'; } >"$archive"
 if install 2>"$dist/error"; then exit 1; fi
 grep -q "did not match its checksum" "$dist/error"
 [ ! -e "$root/current" ]

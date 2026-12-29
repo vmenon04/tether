@@ -9,6 +9,7 @@ import json
 import os
 import plistlib
 import re
+import signal
 import socket
 import stat
 import subprocess
@@ -28,6 +29,7 @@ from tether.mac.install import Answers, draining, free_port, install, uninstall
 from tether.mac.layout import Layout, local_timezone, read_settings, write_settings
 from tether.mac.services import AGENTS, SERVICES, agent, app_env, base_env, grafana_env, program
 from tether.mac.setup import create_cluster, prepare, start, state, stop, trim_logs
+from tether.mac.update import INSTALLER, Database, check_for_update, update
 
 REPO = Path(__file__).resolve().parent.parent
 SETTINGS = {
@@ -388,6 +390,20 @@ def test_a_port_in_use_is_passed_over() -> None:
         assert port < free_port(port) <= port + 99
 
 
+def test_a_port_whose_server_just_stopped_is_free() -> None:
+    """Otherwise uninstalling and installing again moves Tether to another address."""
+    with socket.socket() as server:
+        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # as uvicorn does
+        server.bind(("127.0.0.1", 0))
+        server.listen()
+        port = server.getsockname()[1]
+        with socket.create_connection(("127.0.0.1", port)) as client:
+            accepted, _ = server.accept()
+            accepted.close()  # the server's side closes first, and lingers
+            client.recv(1)
+    assert free_port(port) == port
+
+
 def test_uninstall_can_keep_the_data(layout: Layout, release: Path) -> None:
     launchd = Launchd(leaving=0)
     install(layout, release, Answers("Europe/Paris"), launchd)
@@ -509,8 +525,8 @@ def test_the_installer_leaves_a_server_drain_and_other_versions_alone(
     root.mkdir(parents=True)
     (root / "auto-drain-config.json").write_text('{"repo": "/x", "host": "server"}')
     assert "--replace-drain" in run_installer(dist, tmp_path, "--yes").stderr
-    (root / "current").symlink_to("releases/1.0.0")
-    assert "Tether 1.0.0 is installed" in run_installer(dist, tmp_path, "--yes").stderr
+    (root / "current").symlink_to("releases/1.10.0")  # newer than 1.2.3
+    assert "Tether 1.10.0 is installed" in run_installer(dist, tmp_path, "--yes").stderr
     assert not (tmp_path / "brew.log").exists()
 
 
@@ -568,3 +584,153 @@ def test_the_questions_and_what_becomes_of_the_answers(dist: Path, tmp_path: Pat
     given = (tmp_path / "given").read_text().split()
     expected = "-m tether.mac install --timezone Europe/Paris --age 40 --whoop-app"
     assert given == expected.split()
+
+    (Layout(tmp_path).root / "current").symlink_to("releases/1.0.0")
+    done = run_installer(dist, tmp_path, "--yes")  # the program is already unpacked
+    assert done.returncode == 0, done.stderr
+    assert (tmp_path / "given").read_text().split() == ["-m", "tether.mac", "switch"]
+
+
+# --- update ----------------------------------------------------------------------------------
+
+
+class Updating:
+    """An install of 1.2.3 with 1.3.0 prepared beside it, and a record of what happens."""
+
+    def __init__(self, layout: Layout) -> None:
+        self.layout, self.launchd = layout, Launchd(leaving=0)
+        self.events: list[str] = []
+        script(Path(layout.postgres_program("pg_isready")), "exit 0")
+        for name in ("1.2.3", "1.3.0"):
+            (layout.root / "releases" / name).mkdir(parents=True)
+        install(layout, layout.root / "releases" / "1.2.3", Answers("Europe/Paris"), self.launchd)
+        # The old version's agent, which differs from the new one's.
+        self.agent = layout.agents / "local.tether.api.plist"
+        self.agent.write_text("as 1.2.3 wrote it")
+
+    def run(self, *, migration: BaseException | None = None, starts: bool = True) -> bool:
+        events, layout, launchd = self.events, self.layout, self.launchd
+
+        class Recorder(Database):
+            def save(self, path: Path) -> None:
+                assert "api" not in launchd.loaded  # nothing writes meanwhile
+                assert "postgres" in launchd.loaded
+                events.append("save")
+                path.parent.mkdir(exist_ok=True)
+                path.touch()
+
+            def restore(self, path: Path) -> None:
+                assert set(launchd.loaded) == {"postgres"}
+                events.append(f"restore {path.name}")
+
+        def migrate(layout: Layout) -> None:
+            assert set(launchd.loaded) == {"postgres"}
+            assert draining(layout)  # the drain's lock is held
+            events.append("migrate")
+            if migration:
+                raise migration
+
+        def up(url: str, seconds: float, version: str) -> bool:
+            assert set(launchd.loaded) == set(AGENTS)
+            events.append(f"up {version}")
+            return starts or version == "1.2.3"
+
+        return update(
+            layout,
+            layout.root / "releases" / "1.3.0",
+            ctl=launchd,
+            database=Recorder,
+            apply_migrations=migrate,
+            up=up,
+        )
+
+    def version(self) -> str:
+        assert json.loads(self.layout.record.read_text())["version"] == (
+            self.layout.program.readlink().name
+        )
+        return self.layout.program.readlink().name
+
+
+@pytest.fixture
+def updating(layout: Layout) -> Updating:
+    return Updating(layout)
+
+
+def test_an_update_switches_and_keeps_the_version_before(updating: Updating) -> None:
+    releases = updating.layout.root / "releases"
+    (releases / "1.0.0").mkdir()
+    settings = updating.layout.settings.read_text()
+    assert updating.run()
+    assert updating.events == ["save", "migrate", "up 1.3.0"]
+    assert updating.version() == "1.3.0"
+    assert updating.agent.read_bytes().startswith(b"<?xml")
+    assert updating.layout.settings.read_text() == settings
+    assert {p.name for p in releases.iterdir()} == {"1.2.3", "1.3.0"}
+    assert not draining(updating.layout)
+
+
+@pytest.mark.parametrize(
+    ("migration", "starts"),
+    [(RuntimeError("no"), True), (KeyboardInterrupt(), True), (None, False)],
+)
+def test_a_failed_update_puts_everything_back(
+    updating: Updating, migration: BaseException | None, starts: bool
+) -> None:
+    handler = signal.getsignal(signal.SIGTERM)
+    assert not updating.run(migration=migration, starts=starts)
+    assert updating.events[-2:] == ["restore before-1.3.0.dump", "up 1.2.3"]
+    assert updating.version() == "1.2.3"
+    assert updating.agent.read_text() == "as 1.2.3 wrote it"
+    assert set(updating.launchd.loaded) == set(AGENTS)
+    assert signal.getsignal(signal.SIGTERM) == handler
+
+
+def test_a_failure_before_the_switch_leaves_the_database_alone(
+    updating: Updating, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def full(*args: object) -> None:
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr("tether.mac.update.configure", full)
+    assert not updating.run()
+    assert updating.events == ["save", "up 1.2.3"]
+    assert updating.version() == "1.2.3"
+
+
+def test_the_password_is_not_on_a_command_line(layout: Layout, tmp_path: Path) -> None:
+    layout.make_folders()
+    write_settings(layout, SETTINGS)
+    for name in ("psql", "pg_restore"):
+        script(Path(layout.postgres_program(name)), f'echo "$PGPASSWORD: $*" >> "{tmp_path}/ran"')
+    Database(layout).restore(tmp_path / "dump")
+    for line in (tmp_path / "ran").read_text().splitlines():
+        password, _, arguments = line.partition(": ")
+        assert password == "pg-secret"
+        assert "secret" not in arguments
+
+
+@pytest.mark.parametrize(("newest", "ran"), [("1.2.3", False), ("1.2.2", False), ("1.10.0", True)])
+def test_update_runs_only_a_newer_installer(
+    updating: Updating, newest: str, ran: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    runs: list[str] = []
+
+    def get(url: str) -> str:
+        assert url == INSTALLER
+        return f'set -e\nversion="{newest}"\n'
+
+    def run(path: Path, arguments: object) -> int:
+        runs.append(path.read_text())
+        return 0
+
+    assert check_for_update(updating.layout, get=get, run=run) == 0
+    assert bool(runs) is ran
+    assert ("is the newest version" in capsys.readouterr().out) is not ran
+
+
+def test_update_without_a_connection_or_an_installer(updating: Updating) -> None:
+    def offline(url: str) -> str:
+        raise OSError("no route")
+
+    assert check_for_update(updating.layout, get=offline) == 1
+    assert check_for_update(updating.layout, get=lambda url: "<html>") == 1

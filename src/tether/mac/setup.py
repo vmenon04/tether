@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import tempfile
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from pathlib import Path
 
 from tether.mac.layout import DATABASE, Layout, write_settings
@@ -83,9 +83,9 @@ def loaded(service: str, ctl: Launchctl = launchctl) -> bool:
     return ctl(["print", f"{domain()}/{label(service)}"])[0] == 0
 
 
-def start(layout: Layout, ctl: Launchctl = launchctl) -> None:
+def start(layout: Layout, ctl: Launchctl = launchctl, names: Collection[str] = AGENTS) -> None:
     """Load every agent that isn't loaded. They then start at every login too."""
-    for service in AGENTS:
+    for service in names:
         if loaded(service, ctl):
             continue
         path = str(layout.agents / f"{label(service)}.plist")
@@ -94,10 +94,14 @@ def start(layout: Layout, ctl: Launchctl = launchctl) -> None:
             raise SystemExit(f"launchd did not start {service}: {output.strip()}")
 
 
-def stop(ctl: Launchctl = launchctl, wait: Callable[[float], None] = time.sleep) -> None:
+def stop(
+    ctl: Launchctl = launchctl,
+    wait: Callable[[float], None] = time.sleep,
+    names: Collection[str] = AGENTS,
+) -> None:
     """Unload the agents, Postgres last, and wait until each is gone: launchd returns before
     the program has ended, and can't load an agent that is still leaving."""
-    for service in sorted(AGENTS, key=lambda name: name == "postgres"):
+    for service in sorted(names, key=lambda name: name == "postgres"):
         if not loaded(service, ctl):
             continue
         ctl(["bootout", f"{domain()}/{label(service)}"])
