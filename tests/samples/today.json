@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "version": "0.22.0",
+  "generated_at": "2026-12-29T14:12:04Z",
+  "day": "2026-12-29",
+  "is_today": true,
+  "night": {
+    "asleep_hours": 7.2,
+    "hrv_ms": 62.4,
+    "resting_hr_bpm": 51.0,
+    "recovery": 71.3
+  },
+  "tones": {
+    "sleep": "good",
+    "recovery": "good"
+  },
+  "yesterday": {
+    "strain": 88.2,
+    "steps": 9120.0
+  },
+  "today": {
+    "active_minutes": 12.0
+  },
+  "band": {
+    "newest_data_at": "2026-12-29T13:12:00Z",
+    "stale": false,
+    "battery_percent": 64,
+    "battery_at": "2026-12-29T13:01:10Z"
+  }
+}

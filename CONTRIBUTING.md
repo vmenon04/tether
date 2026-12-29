@@ -14,3 +14,11 @@ Tests need Docker: they start a throwaway Postgres, and they mock every outbound
 CI (`.github/workflows/ci.yml`) runs on every pull request and on `main` after each merge: lint, format, type and test checks plus a check that the dashboards match the script (`check`), a gitleaks scan of the whole history (`secrets`), and a build and smoke run of both images (`images`). Changes reach `main` only through pull requests that pass those three jobs. Pull requests are squash-merged, so the title becomes the commit and must be a conventional commit message.
 
 Releases are not tagged by hand. release-please (`.github/workflows/release.yml`) keeps a release pull request open; merging it tags the version, creates the GitHub Release and publishes `ghcr.io/vmenon04/tether` and `ghcr.io/vmenon04/tether-grafana`.
+
+## The Mac app
+
+`macapp/` is a Swift package. `macapp/build.sh dist` builds `dist/Tether.app` with Apple's command line tools. `swift test --package-path macapp` needs Xcode; CI runs it.
+
+- `swift run --package-path macapp Preview <folder>` draws the dropdown's states to image files.
+- `dist/Tether.app/Contents/MacOS/Tether --folder <folder> --show` uses another folder than the installed one. The folder needs an `install.json` with `version`, `api_url` and `grafana_url`.
+- `tests/samples/` holds answers of `/api/today` that both the server's and the app's tests read. Change them together with `api/today.py`.

@@ -1,6 +1,6 @@
 # Tether on a Mac
 
-Status: proposal, 2026-12-29. Pull requests 1 to 10 of the [plan](#plan) are built. The installer is not announced anywhere yet. It replaces the plan in issue #23.
+Status: proposal, 2026-12-29. Pull requests 1 to 11 of the [plan](#plan) are built. The installer is not announced anywhere yet. It replaces the plan in issue #23.
 
 You install Tether with one command. Your Mac reads the band over Bluetooth, stores the data and computes the numbers, with no Docker and no second computer. A menu-bar app shows last night when clicked and opens the full pages in a window. It needs an Apple Silicon Mac on macOS 15 or later and a WHOOP 5.0.
 
@@ -164,7 +164,7 @@ A small Swift app in `macapp/`, built with Swift Package Manager. It has no metr
 
 - **Menu bar:** a plain icon that shows the app is running. No number or warning mark for now.
 - **Dropdown:** sleep, HRV, resting heart rate and Recovery for last night; yesterday's Strain; today's active minutes; last drain, battery and warnings.
-- **Window:** the existing Today and Trends pages. Grafana opens in the browser.
+- **Window:** the existing Today and Trends pages, in a wider layout of their own, with the switch between them in the title bar. Grafana opens in the browser.
 
 It shows yesterday's Strain because a day's Strain is computed only after the next night.
 

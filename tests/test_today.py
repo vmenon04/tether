@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 from datetime import timedelta
+from pathlib import Path
 
 import httpx
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -86,3 +88,34 @@ async def test_unavailable_while_the_database_is_down(settings: Settings) -> Non
     await engine.dispose()
     assert response.status_code == 503
     assert response.json() == {"status": "unavailable"}
+
+
+def shape(value: object) -> object:
+    """Names and kinds of values, with null standing for any."""
+    if isinstance(value, dict):
+        return {key: shape(item) for key, item in value.items()}
+    return (
+        "number" if isinstance(value, float | int) and not isinstance(value, bool) else type(value)
+    )
+
+
+async def test_the_apps_samples_are_what_the_server_sends(
+    settings: Settings, session_factory: SessionFactory
+) -> None:
+    """macapp/Tests reads the same files, so the app and the server can't drift apart."""
+    folder = Path(__file__).parent / "samples"
+    samples = {path.name: json.loads(path.read_text()) for path in folder.glob("today*.json")}
+    assert len(samples) == 3
+    async with session_factory() as session:
+        empty = await build_today(session, settings, NOW)
+    assert shape(samples["today_empty.json"]) == shape(empty)
+    await seed(session_factory, NOW - timedelta(hours=3))
+    async with session_factory() as session:
+        full = await build_today(session, settings, NOW)
+    for sample in samples.values():
+        assert sample.keys() == full.keys()
+        for key, value in full.items():
+            if isinstance(value, dict):
+                assert sample[key].keys() == value.keys()
+    for section in ("night", "tones", "today", "band"):
+        assert shape(samples["today.json"][section]) == shape(full[section])
