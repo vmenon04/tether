@@ -16,7 +16,7 @@ Tether has no login of its own, so anything that reaches it from outside must pa
 
 2. **Access.** In Cloudflare Zero Trust, create one self-hosted application for `tether.example.com` that allows your email address only. Nothing in the app needs to be public.
 
-3. **Settings.** In `.env`, set `PUBLIC_BASE_URL=https://tether.example.com` (Grafana builds its links from it) and delete the `GRAFANA_URL` line. Then run `docker compose up -d`.
+3. **Settings.** In `.env`, set `PUBLIC_BASE_URL=https://tether.example.com` (Grafana builds its links from it) and delete the `GRAFANA_URL` line. Optionally set `ALLOWED_HOSTS=tether.example.com`, so the app refuses requests for any other name. Then run `docker compose up -d`.
 
 Check it: `curl -sI https://tether.example.com/` should redirect to the Access login.
 

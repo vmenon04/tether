@@ -252,7 +252,7 @@ An update prepares the new version while the old one runs. It then waits for any
 
 - **Network.** The api and Grafana accept connections only from this Mac. Postgres has no port. There is no login.
 - **Other accounts on the Mac** can't read the files or database, but can open the pages in a browser. The README must say so.
-- **Websites.** A malicious site can make a browser treat Tether's local address as its own and read the pages (DNS rebinding). Tether doesn't check for this today. It needs an `ALLOWED_HOSTS` setting, and `GF_SERVER_ENFORCE_DOMAIN` for Grafana, before the installer ships.
+- **Websites.** A malicious site can make a browser treat Tether's local address as its own and read the pages (DNS rebinding). `ALLOWED_HOSTS` stops this in Tether and `GF_SERVER_ENFORCE_DOMAIN` in Grafana. Both are off by default, and the installer must set them.
 - **Passwords** are generated, and stored in `tether.env`, readable only by you. They never go into the launchd files.
 - **The installer** is only as trustworthy as this GitHub repository. The checksum catches a broken download, not a stolen account.
 
@@ -326,7 +326,7 @@ Temporary tests on macOS 14.4.1, Apple Silicon. Nothing was sent to the band.
 | Does the app's identity survive a new build? | Self-signed, yes. Ad hoc, no. |
 | Does curl mark downloads as coming from the internet? | No, for a local test file |
 | Does stopping `auto_drain.py` stop the drain? | No |
-| Does Tether refuse an unknown host name? | No. Grafana does, with the setting above. |
+| Does Tether refuse an unknown host name? | Not by default. It does with `ALLOWED_HOSTS` set, and Grafana does with the setting above. |
 
 Homebrew's package index, checked the same day, lists ready-made Mac packages for `postgresql@16`, `grafana` and `uv` only on Apple Silicon with macOS 15, 26 and 27.
 
