@@ -2,7 +2,7 @@
 
 Status: proposal, 2026-12-29. Nothing here is built yet. It replaces the plan in issue #23.
 
-You install Tether with one command. Your Mac reads the band over Bluetooth, stores the data and computes the numbers, with no Docker and no second computer. A menu-bar app shows last night at a glance and opens the full pages in a window. It needs an Apple Silicon Mac on macOS 15 or later and a WHOOP 5.0.
+You install Tether with one command. Your Mac reads the band over Bluetooth, stores the data and computes the numbers, with no Docker and no second computer. A menu-bar app shows last night when clicked and opens the full pages in a window. It needs an Apple Silicon Mac on macOS 15 or later and a WHOOP 5.0.
 
 ```mermaid
 flowchart LR
@@ -86,7 +86,7 @@ Nights appear within about five minutes of the drain ending. Until there is enou
 
 ### Every day
 
-The app drains when the band is near and needs no attention. If something does, a dot appears in the menu bar and the Mac shows a notification.
+The app drains when the band is near and needs no attention. If something does, the Mac shows a notification.
 
 ### Update and uninstall
 
@@ -160,7 +160,7 @@ Apple doesn't recognise that certificate. The app should still open because file
 
 A small Swift app in `macapp/`, built with Swift Package Manager. It has no metrics, thresholds or band commands of its own. It finds the server through `install.json`.
 
-- **Menu bar:** a ring, one number, and a dot when something needs attention. It shows a dash if last night isn't in yet.
+- **Menu bar:** a plain icon that shows the app is running. No number or warning mark for now.
 - **Dropdown:** sleep, HRV, resting heart rate and Recovery for last night; yesterday's Strain; today's active minutes; last drain, battery and warnings.
 - **Window:** the existing Today and Trends pages. Grafana opens in the browser.
 
@@ -227,7 +227,7 @@ The app runs `scripts/auto_drain.py` every ten minutes and after waking. The scr
 - a short code for the last result, next to today's sentence;
 - a clean stop. At present, stopping the script leaves the drain running and holding the band.
 
-While a drain runs, the button shows its progress and offers Stop. Drains are hourly, so last night's numbers are ready soon after waking.
+While a drain runs, the button shows its progress and offers Stop. Drains are hourly, so last night's numbers are ready soon after waking. This waits on a week of measuring what hourly drains cost the band's battery.
 
 ### People who still use the WHOOP app
 
@@ -272,7 +272,7 @@ Each row is one pull request. Docker and homelab installs must work the same aft
 | # | Pull request | Notes |
 | --- | --- | --- |
 | | **Groundwork** | |
-| 1 | `docs: correct settings and image names that no longer match the code` | [Listed below](#docs-that-disagree-with-the-code) |
+| 1 | `fix: pass the band reminder settings through Compose` | [Listed below](#docs-that-disagree-with-the-code) |
 | 2 | `fix(band): stop the drain when the automatic drain is stopped` | Also helps the Pi |
 | 3 | `feat(band): make the server optional for automatic drains` | Also lets `band.py` write to `CAPTURES_DIR` |
 | 4 | `feat(band): add a lock, --now and progress to automatic drains` | |
@@ -291,22 +291,24 @@ Each row is one pull request. Docker and homelab installs must work the same aft
 | | **Release**, after a second person installs it unaided with their own band | |
 | 15 | `docs: add the Mac install to the README` | After the privacy page (#40) |
 
-## Open questions
+## Decisions
 
-| Question | Recommendation |
+Made by the owner on 2026-12-29.
+
+| Question | Decision |
 | --- | --- |
-| Is Apple Silicon on macOS 15 or later enough? | Yes. Homebrew has no ready-made packages for other Macs. Supporting them means shipping Postgres and Grafana ourselves. |
-| Support people who still use the WHOOP app? | As a trial, with manual drains. |
-| May setup offer one re-read, with the typed confirmation? | Yes. The band rules leave this to the owner. |
-| Which number goes in the menu bar? | Recovery. It has a fixed scale and changes daily, but is blank for the first nights. Hours asleep is the alternative. |
-| Is yesterday's Strain with today's active minutes acceptable? | Yes. A Strain for today would need a change to the metric. |
-| What is the CLI called? | `tether-mac`, since `tether` is already the server's command. |
-| Accept that other accounts on the Mac can see the pages? | Yes for now. |
-| Swift or Python (rumps) for the app? | Swift. It gives the Bluetooth permission a real app to belong to, and still runs if Python breaks. The cost is a second language and a macOS CI job. |
-| Hourly drains? | Yes, after a week of measuring what they cost the band's battery. |
+| Which Macs? | Apple Silicon on macOS 15 or later. Homebrew has no ready-made packages for other Macs, and supporting them means shipping Postgres and Grafana ourselves. |
+| People who still use the WHOOP app? | Supported as a trial, with manual drains. |
+| One re-read during setup? | Yes, with the typed confirmation. |
+| What does the menu bar show? | An icon only, for now. |
+| Which activity numbers? | Yesterday's Strain and today's active minutes. A Strain for today would need a change to the metric. |
+| The CLI's name? | `tether-mac`, since `tether` is already the server's command. |
+| Other accounts on the Mac can see the pages? | Accepted for now, and stated in the README. |
+| Swift or Python (rumps)? | Swift. It gives the Bluetooth permission a real app to belong to, and still runs if Python breaks. The cost is a second language and a macOS CI job. |
+| How often to drain? | Hourly, once its cost to the band's battery is measured. |
 | Grafana from Homebrew, or a pinned download? | Homebrew. Switch if an update breaks the dashboards. |
 | Check for updates automatically? | Not at first. |
-| Rename Recovery and Strain first (#39)? | Yes, before the release. |
+| Rename Recovery and Strain (#39)? | Yes, before the release. |
 | Release it although some firmware may withhold history? | Yes, if the README says so and a second band has worked. |
 
 ## Evidence
