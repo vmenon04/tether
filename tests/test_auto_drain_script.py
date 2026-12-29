@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
+import json
 import os
+import signal
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -90,3 +92,48 @@ def test_folders_follow_each_platform(script: ModuleType) -> None:
         Path("/s/tether/auto-drain-state.json"),
         Path("/s/tether/auto-drain.log"),
     )
+
+
+@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGINT])
+async def test_stopping_the_script_stops_the_drain(
+    script: ModuleType, tmp_path: Path, number: signal.Signals
+) -> None:
+    """The whole script against a stand-in band.py: the drain used to carry on alone,
+    holding the band's connection."""
+    pid_file, interrupted = tmp_path / "drain.pid", tmp_path / "interrupted"
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "band.py").write_text(
+        "import os, sys, time\n"
+        "from pathlib import Path\n"
+        "if sys.argv[1] == 'drain':\n"
+        "    try:\n"
+        f"        Path({str(pid_file)!r}).write_text(str(os.getpid()))\n"
+        "        time.sleep(60)\n"
+        "    except KeyboardInterrupt:\n"
+        f"        Path({str(interrupted)!r}).touch()\n"
+    )
+    config_path, state_path, _ = script.folders(sys.platform, tmp_path, {})
+    config_path.parent.mkdir(parents=True)
+    config_path.write_text(
+        json.dumps({"repo": str(tmp_path), "host": "server", "python": sys.executable})
+    )
+    env = {k: v for k, v in os.environ.items() if not k.startswith("XDG_")}
+    process = await asyncio.create_subprocess_exec(
+        sys.executable, str(SCRIPT), env={**env, "HOME": str(tmp_path)}
+    )
+    try:
+        for _ in range(200):
+            if pid_file.exists() and pid_file.read_text():
+                break
+            await asyncio.sleep(0.1)
+        drain = int(pid_file.read_text())
+        process.send_signal(number)
+        assert await asyncio.wait_for(process.wait(), timeout=15) == 0
+    finally:
+        if process.returncode is None:
+            process.kill()
+    assert not alive(drain)
+    assert interrupted.exists()  # asked to stop, so it could disconnect; not killed
+    state = json.loads(state_path.read_text())
+    assert state["last_success"] is None
+    assert state["pending_push"] is True

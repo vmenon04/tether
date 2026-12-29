@@ -28,6 +28,9 @@
     <integer>4020</integer>
     <key>RunAtLoad</key>
     <true/>
+    <!-- Time to disconnect from the band when the agent is stopped (the default is 20 s). -->
+    <key>ExitTimeOut</key>
+    <integer>45</integer>
     <key>ProcessType</key>
     <string>Background</string>
     <!-- Only launchd's own messages land here; the script logs to auto-drain.log. -->

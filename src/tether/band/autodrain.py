@@ -48,6 +48,7 @@ class Outcome(Enum):
     RESTORE_FAILED = "the band's sync position was not put back"
     PUSH_FAILED = "drained, but the captures did not reach the server"
     ERROR = "the drain failed"
+    STOPPED = "stopped before it finished"
     DRAINED = "drained and copied to the server"
 
 
@@ -195,7 +196,7 @@ def alerts_for(outcome: Outcome, state: State, now: datetime, config: Config) ->
             Alert(
                 "restore",
                 "tether: band sync position NOT restored",
-                "The drain worked, but WHOOP won't receive that history until it is "
+                "History was read, but WHOOP won't receive it until the position is "
                 f"restored. {FIXES[outcome]}",
                 priority="high",
                 urgent=True,
@@ -293,6 +294,16 @@ async def push(config: Config, run: Runner, env: dict[str, str], *, wifi_returni
     return False
 
 
+async def report(
+    outcome: Outcome, config: Config, state: State, now: datetime, notify: Notifier
+) -> None:
+    """Record how the run ended and send the alerts it calls for."""
+    state.last_outcome = outcome.value
+    for alert in alerts_for(outcome, state, now, config):
+        if await notify(alert):
+            state.alerted[alert.kind] = now
+
+
 async def run_once(
     config: Config,
     state: State,
@@ -300,28 +311,39 @@ async def run_once(
     run: Runner,
     notify: Notifier,
 ) -> Outcome:
-    """One scheduled run. Updates `state` in place; the caller saves it."""
+    """One scheduled run. Updates `state` in place; the caller saves it, also when the run
+    is cancelled: `state` then says what had been done."""
     env = {"TETHER_HOST": config.host, "TETHER_CAPTURES": config.captures}
     if state.pending_push and await push(config, run, env, wifi_returning=False):
         state.pending_push = False  # an earlier drain's captures made it this time
     if not is_due(state, now, config):
         return Outcome.NOT_DUE
     state.last_attempt = now
-    outcome = classify_scan((await run(scan_command(config), config.repo, {}))[0])
-    paused = False
-    if outcome is None:
-        code, output, paused = await drain(config, run)
-        outcome = classify_drain(code, output)
-    if outcome in (None, Outcome.RESTORE_FAILED, Outcome.INCOMPLETE):
-        # The captures are safe on disk either way; get them to the server.
-        pushed = await push(config, run, env, wifi_returning=paused)
-        state.pending_push = not pushed
+    outcome: Outcome | None = None
+    draining = paused = False
+    try:
+        outcome = classify_scan((await run(scan_command(config), config.repo, {}))[0])
         if outcome is None:
-            outcome = Outcome.DRAINED if pushed else Outcome.PUSH_FAILED
-    if outcome in (Outcome.DRAINED, Outcome.PUSH_FAILED, Outcome.RESTORE_FAILED):
-        state.last_success = now  # the band was drained; a failed copy is retried each hour
-    for alert in alerts_for(outcome, state, now, config):
-        if await notify(alert):
-            state.alerted[alert.kind] = now
-    state.last_outcome = outcome.value
+            draining = True
+            code, output, paused = await drain(config, run)
+            draining = False
+            outcome = classify_drain(code, output)
+        if outcome in (None, Outcome.RESTORE_FAILED, Outcome.INCOMPLETE):
+            if outcome != Outcome.INCOMPLETE:
+                state.last_success = now  # the band was drained; a failed copy is retried
+            # The captures are safe on disk either way; get them to the server.
+            state.pending_push = True
+            pushed = await push(config, run, env, wifi_returning=paused)
+            state.pending_push = not pushed
+            if outcome is None:
+                outcome = Outcome.DRAINED if pushed else Outcome.PUSH_FAILED
+    except asyncio.CancelledError:
+        if draining:
+            state.pending_push = True  # what arrived is on disk
+        # A drain that is cut off never puts the sync position back.
+        lost = (draining and config.restore) or outcome == Outcome.RESTORE_FAILED
+        stopped = Outcome.RESTORE_FAILED if lost else Outcome.STOPPED
+        await report(stopped, config, state, now, notify)
+        raise
+    await report(outcome, config, state, now, notify)
     return outcome

@@ -13,5 +13,8 @@ Type=oneshot
 WorkingDirectory=%h/tether
 ExecStart=%h/tether/.venv/bin/python scripts/auto_drain.py
 # The script logs to ~/.local/state/tether/auto-drain.log; only crashes reach the journal.
+# Stopping the unit signals only the script, which interrupts the drain and waits for it to
+# disconnect from the band.
+KillMode=mixed
 StandardOutput=journal
 StandardError=journal

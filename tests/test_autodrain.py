@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -281,3 +282,57 @@ def test_config_expands_the_repo_path(tmp_path: Path) -> None:
 def test_default_time_limit_covers_a_full_band() -> None:
     # 21 days at about 6.5 minutes a day, with room to spare
     assert Config(repo=Path("/repo"), host="server").command_timeout_seconds >= 21 * 6.5 * 60
+
+
+class Stopped(Fake):
+    """The run is cancelled while the named command runs."""
+
+    def __init__(self, during: str, drain: tuple[int, str] = (0, "")) -> None:
+        super().__init__(drain=drain)
+        self.during = during
+
+    async def run(self, command: list[str], cwd: Path, env: dict[str, str]) -> tuple[int, str]:
+        result = await super().run(command, cwd, env)
+        if self.calls[-1] == self.during:
+            raise asyncio.CancelledError
+        return result
+
+
+async def test_stopping_a_drain_keeps_what_arrived_and_warns_about_the_position() -> None:
+    fake, state = Stopped("drain"), State()
+    with pytest.raises(asyncio.CancelledError):
+        await go(fake, state)
+    assert state.last_success is None  # the next run tries again
+    assert state.pending_push
+    assert [a.kind for a in fake.alerts] == ["restore"]
+
+
+async def test_stopping_a_drain_is_quiet_when_nothing_is_restored() -> None:
+    fake, state = Stopped("drain"), State()
+    with pytest.raises(asyncio.CancelledError):
+        await go(fake, state, config=replace(CONFIG, restore=False))
+    assert state.last_outcome == Outcome.STOPPED.value
+    assert fake.alerts == []
+
+
+async def test_stopping_the_scan_leaves_nothing_to_copy() -> None:
+    fake, state = Stopped("scan"), State()
+    with pytest.raises(asyncio.CancelledError):
+        await go(fake, state)
+    assert not state.pending_push
+    assert fake.alerts == []
+
+
+async def test_stopping_the_copy_does_not_forget_the_drain() -> None:
+    fake, state = Stopped("push"), State()
+    with pytest.raises(asyncio.CancelledError):
+        await go(fake, state)
+    assert state.last_success == NOW
+    assert state.pending_push
+
+
+async def test_stopping_the_copy_still_reports_a_failed_restore() -> None:
+    fake = Stopped("push", drain=(0, RESTORE_FAILED_MARK))
+    with pytest.raises(asyncio.CancelledError):
+        await go(fake, State())
+    assert [a.kind for a in fake.alerts] == ["restore"]
