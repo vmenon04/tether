@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from tether.api.routes import health, status
@@ -36,6 +37,10 @@ def create_app(
 
     app = FastAPI(title="tether", lifespan=lifespan, docs_url=None, redoc_url=None)
     app.state.settings = settings
+    if settings.hosts:
+        # Stops a website that points its own name at this server from reading the pages
+        # through a visitor's browser (DNS rebinding).
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.hosts, www_redirect=False)
     app.include_router(health.router)
     app.include_router(status.router)
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")

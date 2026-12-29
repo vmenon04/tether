@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -11,6 +12,13 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL, make_url
 
 from tether.db import build_database_url
+
+HOST_NAME = re.compile(r"(\*\.)?[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*")
+THIS_COMPUTER = ("localhost", "127.0.0.1", "[::1]")
+
+
+def _split(value: str) -> list[str]:
+    return [name.strip() for name in value.split(",") if name.strip()]
 
 
 class Settings(BaseSettings):
@@ -28,6 +36,10 @@ class Settings(BaseSettings):
     # Grafana's address, if not /grafana/ on this app's own host (a tunnel routes that path
     # to Grafana). Locally, without a tunnel: http://localhost:3001/grafana/.
     grafana_url: str | None = None
+
+    # Host names the app answers to, separated by commas ("*.example.com" covers every name
+    # under it). Empty: any. Names for this computer are always allowed; see `hosts`.
+    allowed_hosts: str = ""
 
     local_timezone: str = "America/New_York"
     # Estimated maximum heart rate for training load (Strain), e.g. 208 - 0.7 x age
@@ -59,6 +71,22 @@ class Settings(BaseSettings):
     capture_import_days: int = 3
 
     log_level: str = "INFO"
+
+    @property
+    def hosts(self) -> list[str] | None:
+        """The host names to answer to, or None for any. This computer's own names are safe
+        to allow, as another website's requests carry that site's name, and the container's
+        health check uses one."""
+        names = _split(self.allowed_hosts)
+        return [*names, *THIS_COMPUTER] if names else None
+
+    @field_validator("allowed_hosts")
+    @classmethod
+    def _valid_hosts(cls, value: str) -> str:
+        for name in _split(value):
+            if not HOST_NAME.fullmatch(name):
+                raise ValueError(f"not a host name: {name} (leave out https://, ports and paths)")
+        return value
 
     @field_validator("local_timezone")
     @classmethod
