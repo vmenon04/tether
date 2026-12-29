@@ -8,7 +8,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from tether.mac.install import Answers, install, on_path, uninstall, wait_until_up
+from tether.mac.install import Answers, install, on_path, open_app, uninstall, wait_until_up
 from tether.mac.launcher import run_service
 from tether.mac.layout import Layout
 from tether.mac.services import SERVICES
@@ -26,6 +26,8 @@ def finish_install(layout: Layout, answers: Answers) -> int:
         return 1
     print(f"\nTether {record['version']} is running: {url}")
     print(f"Dashboards: {record['grafana_url']}")
+    if open_app(layout):
+        print("The Tether icon in the menu bar shows your numbers.")
     command = "tether-mac" if on_path(layout.command.parent) else str(layout.command)
     print(f"To stop or remove it: {command} --help")
     return 0
@@ -33,7 +35,9 @@ def finish_install(layout: Layout, answers: Answers) -> int:
 
 def finish_update(layout: Layout) -> int:
     program = Path(sys.prefix).resolve().parent
-    if not update(layout, program):
+    updated = update(layout, program)
+    open_app(layout)
+    if not updated:
         return 1
     print(f"\nTether {program.name} is running: {record_url(layout)}")
     return 0

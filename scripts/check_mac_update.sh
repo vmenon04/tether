@@ -18,7 +18,11 @@ release() { # <version>: commits what is there and builds it as that version
     sed -i '' "s/^version = \".*\"\$/version = \"$1\"/" pyproject.toml
     git add -A
     git commit -qm "$1"
-    scripts/build_mac_release.sh HEAD "$work/$1" >/dev/null
+    rm -rf "${work:?}/Tether.app"
+    cp -R "$dist/Tether.app" "$work/Tether.app"
+    plutil -replace CFBundleShortVersionString -string "$1" "$work/Tether.app/Contents/Info.plist"
+    codesign --force --sign - "$work/Tether.app" 2>/dev/null
+    scripts/build_mac_release.sh HEAD "$work/$1" "$work/Tether.app" >/dev/null
 }
 install() { # <folder> [options]
     local folder="$1"
@@ -35,6 +39,10 @@ sql() {
     PGPASSWORD="$password" /opt/homebrew/opt/postgresql@16/bin/psql \
         -h "$root/run" -U tether -d tether -Atc "$1"
 }
+app_version() {
+    codesign --verify --strict "$HOME/Applications/Tether.app"
+    plutil -extract CFBundleShortVersionString raw "$HOME/Applications/Tether.app/Contents/Info.plist"
+}
 version() { curl -sf http://localhost:8000/api/today | sed 's/.*"version":"\([^"]*\)".*/\1/'; }
 schema() { sql "SELECT string_agg(relname || relkind::text, ',' ORDER BY relname) FROM pg_class WHERE relnamespace = 'public'::regnamespace"; }
 
@@ -46,6 +54,7 @@ migration 9001 "$head" "CREATE TABLE added (v int)"
 release 99.0.0
 install "$work/99.0.0"
 [ "$(version)" = 99.0.0 ]
+[ "$(app_version)" = 99.0.0 ]
 [ "$(sql "SELECT count(*) FROM added")" = 0 ]
 [ "$(sql "SELECT v FROM kept")" = 42 ]
 [ -s "$root/backups/before-99.0.0.dump" ]
@@ -69,6 +78,7 @@ if install "$work/99.0.2"; then exit 1; fi
 [ "$(version)" = 99.0.0 ]
 [ "$(sql "SELECT v FROM kept")" = 42 ]
 [ "$(schema)" = "$before" ]
+[ "$(app_version)" = 99.0.0 ]
 [ "$("$mac" status | grep -c ': running$')" = 4 ]
 curl -sf 'http://localhost:3001/grafana/api/ds/query' -H 'content-type: application/json' -d '{
     "from": "now-1h", "to": "now", "queries": [{"refId": "A", "rawQuery": true,

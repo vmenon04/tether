@@ -72,6 +72,11 @@ class Layout:
         return self.root / "auto-drain-config.json"
 
     @property
+    def app(self) -> Path:
+        """The menu-bar app."""
+        return self.home / "Applications" / "Tether.app"
+
+    @property
     def command(self) -> Path:
         return self.home / ".local" / "bin" / "tether-mac"
 

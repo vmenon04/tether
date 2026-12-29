@@ -1,6 +1,6 @@
 # Tether on a Mac
 
-Status: proposal, 2026-12-29. Pull requests 1 to 11 of the [plan](#plan) are built. The installer is not announced anywhere yet. It replaces the plan in issue #23.
+Status: proposal, 2026-12-29. Pull requests 1 to 12 of the [plan](#plan) are built. The installer is not announced anywhere yet. It replaces the plan in issue #23.
 
 You install Tether with one command. Your Mac reads the band over Bluetooth, stores the data and computes the numbers, with no Docker and no second computer. A menu-bar app shows last night when clicked and opens the full pages in a window. It needs an Apple Silicon Mac on macOS 15 or later and a WHOOP 5.0.
 
@@ -154,7 +154,7 @@ macOS gives Bluetooth permission to a program. When one program starts another, 
 
 It still has to run on macOS 15 and on the newest version, with Tether.app itself. If the permission doesn't carry over, try starting Python without a new session, then putting Python inside the app. The last resort is to keep launchd and a permission that names Python, which works today.
 
-**Signing.** macOS recognises an app by its signature. The simplest kind, an "ad hoc" signature, changes with every build, so each update would probably lose the permission. A self-signed certificate stays the same. CI should sign every release with one long-lived certificate, kept in a GitHub secret with an offline copy.
+**Signing.** macOS recognises an app by its signature. The simplest kind, an "ad hoc" signature, changes with every build, so each update would probably lose the permission. A self-signed certificate stays the same. CI should sign every release with one long-lived certificate, kept in a GitHub secret with an offline copy. `macapp/make_certificate.sh` makes it; the secrets are `MAC_CERTIFICATE` (the .p12 file in base64) and `MAC_CERTIFICATE_PASSWORD`. The signed app is part of the archive the installer downloads, so its version always matches the server's.
 
 Apple doesn't recognise that certificate. The app should still open because files fetched with curl aren't marked as downloaded from the internet. If this turns out not to work, the alternative is the Apple Developer Program at $99 a year.
 
