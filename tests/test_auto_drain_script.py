@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import importlib.util
 import json
 import os
 import signal
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
 
@@ -95,49 +97,117 @@ def test_folders_follow_each_platform(script: ModuleType) -> None:
     )
 
 
-@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGINT])
-async def test_stopping_the_script_stops_the_drain(
-    script: ModuleType, tmp_path: Path, number: signal.Signals
-) -> None:
-    """The whole script against a stand-in band.py: the drain used to carry on alone,
-    holding the band's connection."""
-    pid_file, interrupted = tmp_path / "drain.pid", tmp_path / "interrupted"
-    (tmp_path / "scripts").mkdir()
-    (tmp_path / "scripts" / "band.py").write_text(
-        "import os, sys, time\n"
-        "from pathlib import Path\n"
-        "if sys.argv[1] == 'drain':\n"
-        "    try:\n"
-        f"        Path({str(pid_file)!r}).write_text(str(os.getpid()))\n"
-        "        time.sleep(60)\n"
-        "    except KeyboardInterrupt:\n"
-        f"        Path({str(interrupted)!r}).touch()\n"
-    )
-    config_path, state_path, _ = script.folders(sys.platform, tmp_path, {})
-    config_path.parent.mkdir(parents=True)
-    config_path.write_text(
-        json.dumps({"repo": str(tmp_path), "host": "server", "python": sys.executable})
-    )
-    env = {k: v for k, v in os.environ.items() if not k.startswith("XDG_")}
-    process = await asyncio.create_subprocess_exec(
-        sys.executable, str(SCRIPT), env={**env, "HOME": str(tmp_path)}
-    )
-    try:
+class Stand:
+    """The real script in its own home folder, with a stand-in band.py whose drain prints
+    some progress and then takes a minute."""
+
+    def __init__(self, script: ModuleType, home: Path) -> None:
+        self.home, self.pid_file, self.interrupted = home, home / "drain.pid", home / "interrupted"
+        (home / "scripts").mkdir()
+        (home / "scripts" / "band.py").write_text(
+            "import os, sys, time\n"
+            "from pathlib import Path\n"
+            "if sys.argv[1] == 'drain':\n"
+            "    try:\n"
+            "        print('  unsynced backlog 400 pages; newest page written now', flush=True)\n"
+            "        print('  100 chunks, 0.7 MB, 47 s', flush=True)\n"
+            f"        Path({str(self.pid_file)!r}).write_text(str(os.getpid()))\n"
+            "        time.sleep(60)\n"
+            "    except KeyboardInterrupt:\n"
+            f"        Path({str(self.interrupted)!r}).touch()\n"
+        )
+        config, self.state_path, _ = script.folders(sys.platform, home, {})
+        config.parent.mkdir(parents=True)
+        config.write_text(
+            json.dumps({"repo": str(home), "host": "server", "python": sys.executable})
+        )
+        self.progress_path = self.state_path.with_name("drain-progress.json")
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("XDG_")}
+        self.env["HOME"] = str(home)
+
+    async def start(self, *args: str) -> asyncio.subprocess.Process:
+        return await asyncio.create_subprocess_exec(
+            sys.executable, str(SCRIPT), *args, env=self.env
+        )
+
+    async def draining(self) -> int:
+        """Wait for the drain to be under way; its process id."""
         for _ in range(200):
-            if pid_file.exists() and pid_file.read_text():
-                break
+            if self.pid_file.exists() and self.pid_file.read_text():
+                return int(self.pid_file.read_text())
             await asyncio.sleep(0.1)
-        drain = int(pid_file.read_text())
-        process.send_signal(number)
-        assert await asyncio.wait_for(process.wait(), timeout=15) == 0
+        raise AssertionError("the drain never started")
+
+
+@pytest.fixture
+def stand(script: ModuleType, tmp_path: Path) -> Iterator[Stand]:
+    stand = Stand(script, tmp_path)
+    yield stand
+    if stand.pid_file.exists():
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(int(stand.pid_file.read_text()), signal.SIGKILL)
+
+
+async def ends(process: asyncio.subprocess.Process) -> int:
+    try:
+        return await asyncio.wait_for(process.wait(), timeout=15)
     finally:
         if process.returncode is None:
             process.kill()
+
+
+@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGINT])
+async def test_stopping_the_script_stops_the_drain(stand: Stand, number: signal.Signals) -> None:
+    """The drain used to carry on alone, holding the band's connection."""
+    process = await stand.start()
+    drain = await stand.draining()
+    process.send_signal(number)
+    assert await ends(process) == 0
     assert not alive(drain)
-    assert interrupted.exists()  # asked to stop, so it could disconnect; not killed
-    state = json.loads(state_path.read_text())
+    assert stand.interrupted.exists()  # asked to stop, so it could disconnect; not killed
+    state = json.loads(stand.state_path.read_text())
     assert state["last_success"] is None
     assert state["pending_push"] is True
+    assert not stand.progress_path.exists()
+
+
+async def test_only_one_drain_runs_and_others_can_follow_it(stand: Stand) -> None:
+    process = await stand.start("--now")
+    drain = await stand.draining()
+    for _ in range(50):
+        progress = json.loads(stand.progress_path.read_text())
+        if progress["chunks"]:
+            break
+        await asyncio.sleep(0.1)
+    assert progress["pid"] == process.pid
+    assert (progress["phase"], progress["pages_pending"]) == ("reading", 400)
+    assert (progress["chunks"], progress["megabytes"]) == (100, 0.7)
+
+    assert await ends(await stand.start("--now")) == 75
+    assert await ends(await stand.start()) == 0  # a scheduled run just leaves
+    assert stand.pid_file.read_text() == str(drain)  # neither started a drain
+    assert json.loads(stand.progress_path.read_text())["pid"] == process.pid
+    process.terminate()
+    assert await ends(process) == 0
+
+
+async def test_a_drain_left_behind_by_a_kill_still_keeps_others_out(stand: Stand) -> None:
+    process = await stand.start()
+    drain = await stand.draining()
+    process.kill()
+    await process.wait()
+    assert alive(drain)
+    assert await ends(await stand.start("--now")) == 75
+    os.kill(drain, signal.SIGKILL)
+    stand.pid_file.unlink()
+    for _ in range(50):
+        if not alive(drain):
+            break
+        await asyncio.sleep(0.1)
+    process = await stand.start("--now")
+    assert await stand.draining() != drain  # the lock went with it
+    process.terminate()
+    assert await ends(process) == 0
 
 
 def test_the_copy_reads_the_configured_captures_folder(tmp_path: Path) -> None:

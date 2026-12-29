@@ -7,6 +7,7 @@ The decisions live in `tether.band.autodrain`; the drain is `scripts/band.py dra
 so the band gets only the commands it already sends.
 
     uv run python scripts/auto_drain.py            # one run, as the agent does
+    uv run python scripts/auto_drain.py --now      # the same, without waiting until it is due
     uv run python scripts/auto_drain.py --status   # print the saved state; no Bluetooth
 
 Configuration: auto-drain-config.json in ~/Library/Application Support/tether on a Mac,
@@ -19,7 +20,9 @@ Leave out "host" when the server runs on this computer: nothing is copied then.
 
 Log: auto-drain.log in ~/Library/Logs/tether on a Mac, ~/.local/state/tether on Linux
 (outcomes only: never capture contents, the drain's own output, or the ntfy token).
-The state file sits next to the configuration on a Mac and next to the log on Linux.
+The state file sits next to the configuration on a Mac and next to the log on Linux. So do
+drain.lock, held for the whole run so that two never overlap, and drain-progress.json,
+which says how far a running drain has got (counts only) and is gone when it ends.
 """
 
 from __future__ import annotations
@@ -27,18 +30,30 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import fcntl
+import json
 import logging
 import os
 import signal
 import sys
-from collections.abc import Coroutine, Mapping
+from collections.abc import Callable, Coroutine, Mapping
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 import httpx
 
-from tether.band.autodrain import Alert, Config, Notifier, Outcome, Runner, State, run_once
+from tether.band.autodrain import (
+    Alert,
+    Config,
+    Notifier,
+    Outcome,
+    Progress,
+    Runner,
+    State,
+    run_once,
+)
 
 
 def folders(platform: str, home: Path, env: Mapping[str, str]) -> tuple[Path, Path, Path]:
@@ -61,6 +76,9 @@ def folders(platform: str, home: Path, env: Mapping[str, str]) -> tuple[Path, Pa
 
 
 CONFIG, STATE, LOG = folders(sys.platform, Path.home(), os.environ)
+LOCK = STATE.with_name("drain.lock")
+PROGRESS = STATE.with_name("drain-progress.json")
+BUSY = 75  # exit code of `--now` while another drain runs
 
 log = logging.getLogger("tether.auto_drain")
 
@@ -77,13 +95,77 @@ def setup_logging() -> None:
     )
 
 
-def make_runner(timeout: float) -> Runner:
+def take_lock(path: Path) -> IO[str] | None:
+    """The open lock file, or None if another run holds it. The system releases the lock
+    when every process that has the file open is gone, however they ended."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = path.open("a", encoding="utf-8")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        handle.close()
+        return None
+    return handle
+
+
+class ProgressFile:
+    """`Progress` as a file another program can read, replaced whole at each change."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.progress = Progress()
+        self.started_at = datetime.now(UTC).isoformat()
+
+    def start(self, command: list[str]) -> None:
+        self.progress.start(command)
+        self.save()
+
+    def read(self, line: str) -> None:
+        before = asdict(self.progress)
+        self.progress.read(line)
+        if asdict(self.progress) != before:
+            self.save()
+
+    def save(self) -> None:
+        data = {"pid": os.getpid(), "started_at": self.started_at, **asdict(self.progress)}
+        tmp = self.path.with_suffix(".tmp")
+        try:
+            tmp.write_text(json.dumps(data) + "\n", encoding="utf-8")
+            tmp.replace(self.path)
+        except OSError as exc:  # a full disk must not end a drain over a progress report
+            log.warning("progress not saved: %s", type(exc).__name__)
+
+    def clear(self) -> None:
+        self.path.unlink(missing_ok=True)
+
+
+async def collect(process: asyncio.subprocess.Process, on_line: Callable[[str], None]) -> bytes:
+    """Everything the process prints, with each line handed over as it comes."""
+    assert process.stdout is not None
+    out, partial = bytearray(), b""
+    while chunk := await process.stdout.read(65536):
+        out += chunk
+        *lines, partial = (partial + chunk).split(b"\n")
+        for line in lines:
+            on_line(line.decode("utf-8", errors="replace"))
+    await process.wait()
+    return bytes(out)
+
+
+def make_runner(
+    timeout: float, progress: ProgressFile | None = None, lock: IO[str] | None = None
+) -> Runner:
     async def run(command: list[str], cwd: Path, env: dict[str, str]) -> tuple[int, str]:
         name = " ".join(command[-3:]) if "band.py" in " ".join(command) else command[0]
         if command[0] == "uv":
             # launchd's PATH lacks ~/.local/bin; `uv run` puts its own path in UV.
             # (Not set when a configured interpreter runs this directly.)
             command = [os.environ.get("UV", "uv"), *command[1:]]
+        if progress:
+            progress.start(command)
+        # The drain shares the lock: if this script is killed outright, no other run starts
+        # until the drain it left behind has let go of the band.
+        share = [lock.fileno()] if lock and "scripts/band.py" in command else []
         # Its own session, so a time-out reaches the whole group: `uv run` and the
         # Python it starts, which would otherwise keep the band's connection.
         process = await asyncio.create_subprocess_exec(
@@ -93,9 +175,11 @@ def make_runner(timeout: float) -> Runner:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
             start_new_session=True,
+            pass_fds=share,
         )
+        on_line = progress.read if progress else lambda line: None
         try:
-            out, _ = await asyncio.wait_for(process.communicate(), timeout=timeout)
+            out = await asyncio.wait_for(collect(process, on_line), timeout=timeout)
         except TimeoutError:
             await stop_group(process)
             log.warning("%s: timed out after %.0f s", name, timeout)
@@ -166,17 +250,42 @@ def make_notifier(config: Config) -> Notifier:
     return notify
 
 
+def print_status(state: State) -> None:
+    print(f"last success: {state.last_success or 'never'}")
+    print(f"last attempt: {state.last_attempt or 'never'} ({state.last_outcome or '-'})")
+    print(f"copy to the server pending: {'yes' if state.pending_push else 'no'}")
+
+
+def drain_once(config: Config, lock: IO[str], *, now: bool) -> Outcome:
+    state = State.load(STATE)
+    progress = ProgressFile(PROGRESS)
+    run = run_once(
+        config,
+        state,
+        datetime.now(UTC),
+        make_runner(config.command_timeout_seconds, progress, lock),
+        make_notifier(config),
+        force=now,
+    )
+    try:
+        outcome = asyncio.run(stoppable(run))
+    except asyncio.CancelledError:
+        outcome = Outcome.STOPPED
+    finally:
+        progress.clear()
+    state.save(STATE)
+    return outcome
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--status", action="store_true", help="print the saved state and exit")
+    parser.add_argument("--now", action="store_true", help="drain even if none is due yet")
     parser.add_argument("--config", type=Path, default=CONFIG)
     args = parser.parse_args()
 
-    state = State.load(STATE)
     if args.status:
-        print(f"last success: {state.last_success or 'never'}")
-        print(f"last attempt: {state.last_attempt or 'never'} ({state.last_outcome or '-'})")
-        print(f"copy to the server pending: {'yes' if state.pending_push else 'no'}")
+        print_status(State.load(STATE))
         return 0
 
     setup_logging()
@@ -184,20 +293,19 @@ def main() -> int:
         log.error("no configuration at %s", args.config)
         return 1
     config = Config.load(args.config)
-    run = run_once(
-        config,
-        state,
-        datetime.now(UTC),
-        make_runner(config.command_timeout_seconds),
-        make_notifier(config),
-    )
-    try:
-        outcome = asyncio.run(stoppable(run))
-    except asyncio.CancelledError:
-        outcome = Outcome.STOPPED
-    state.save(STATE)
+    lock = take_lock(LOCK)
+    if lock is None:
+        log.info("run: a drain is already running")
+        if args.now:
+            print("A drain is already running.", file=sys.stderr)
+            return BUSY
+        return 0  # a scheduled run has nothing to do
+    with lock:
+        outcome = drain_once(config, lock, now=args.now)
     if outcome != Outcome.NOT_DUE:
         log.info("run: %s", outcome.value)
+        if args.now:
+            print(f"Result: {outcome.value}.")
     return 0
 
 

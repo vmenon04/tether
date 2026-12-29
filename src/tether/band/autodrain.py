@@ -25,6 +25,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timedelta
@@ -111,6 +112,7 @@ class State:
     last_outcome: str | None = None
     pending_push: bool = False  # drained, but the captures have not reached the server
     alerted: dict[str, datetime] = field(default_factory=dict)  # alert kind -> when sent
+    last_outcome_code: str | None = None  # the Outcome's name, e.g. "stale_bond", for programs
 
     @classmethod
     def load(cls, path: Path) -> State:
@@ -125,6 +127,7 @@ class State:
             last_success=when(data.get("last_success")),
             last_attempt=when(data.get("last_attempt")),
             last_outcome=data.get("last_outcome"),
+            last_outcome_code=data.get("last_outcome_code"),
             pending_push=bool(data.get("pending_push", False)),
             alerted={k: datetime.fromisoformat(v) for k, v in data.get("alerted", {}).items()},
         )
@@ -249,6 +252,38 @@ def _recent(state: State, kind: str, now: datetime, config: Config) -> bool:
     return sent is not None and now - sent < timedelta(hours=config.alert_repeat_hours)
 
 
+CHUNKS_LINE = re.compile(r"^\s*(\d+) chunks, ([\d.]+) MB, ")
+BACKLOG_LINE = re.compile(r"^\s*unsynced backlog (\d+) pages;")
+RESTORING_LINE = "Putting the band's sync position back"
+
+
+@dataclass
+class Progress:
+    """How far a run has got, read from what the drain script prints: counts only."""
+
+    phase: str = "scanning"  # then "connecting", "reading", "restoring", "copying"
+    pages_pending: int | None = None  # on the band when the drain began
+    chunks: int = 0
+    megabytes: float = 0.0
+
+    def start(self, command: list[str]) -> None:
+        """A command of the run is about to start."""
+        if "drain" in command:
+            self.phase = "connecting"
+        elif "./scripts/push_ble.sh" in command:
+            self.phase = "copying"
+
+    def read(self, line: str) -> None:
+        if found := BACKLOG_LINE.match(line):
+            if self.pages_pending is None:  # it is printed again after the drain
+                self.pages_pending = int(found[1])
+                self.phase = "reading"
+        elif found := CHUNKS_LINE.match(line):
+            self.chunks, self.megabytes = int(found[1]), float(found[2])
+        elif line.startswith(RESTORING_LINE):
+            self.phase = "restoring"
+
+
 # (command, cwd, extra environment) -> (exit code, combined output)
 Runner = Callable[[list[str], Path, dict[str, str]], Awaitable[tuple[int, str]]]
 Notifier = Callable[[Alert], Awaitable[bool]]
@@ -326,6 +361,7 @@ async def report(
 ) -> None:
     """Record how the run ended and send the alerts it calls for."""
     state.last_outcome = outcome.value
+    state.last_outcome_code = outcome.name.lower()
     for alert in alerts_for(outcome, state, now, config):
         if await notify(alert):
             state.alerted[alert.kind] = now
@@ -337,12 +373,15 @@ async def run_once(
     now: datetime,
     run: Runner,
     notify: Notifier,
+    *,
+    force: bool = False,
 ) -> Outcome:
-    """One scheduled run. Updates `state` in place; the caller saves it, also when the run
+    """One scheduled run, or one asked for (`force`), which differs only in not waiting
+    until a drain is due. Updates `state` in place; the caller saves it, also when the run
     is cancelled: `state` then says what had been done."""
     if state.pending_push and await push(config, run, wifi_returning=False):
         state.pending_push = False  # an earlier drain's captures made it this time
-    if not is_due(state, now, config):
+    if not force and not is_due(state, now, config):
         return Outcome.NOT_DUE
     state.last_attempt = now
     outcome: Outcome | None = None
