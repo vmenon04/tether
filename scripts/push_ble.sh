@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copy Bluetooth captures from this computer to the server that runs the stack. The worker
-# there checks every few minutes and imports captures from the last three days whenever
-# they change; nothing else needs running. Not needed if the stack runs on this computer.
+# there checks every few minutes and imports any capture that is new or has changed, however
+# old; nothing else needs running. Not needed if the stack runs on this computer.
 #
 #   TETHER_HOST=myserver TETHER_CAPTURES=/path/to/captures ./scripts/push_ble.sh
 #
