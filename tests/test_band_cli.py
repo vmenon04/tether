@@ -107,6 +107,7 @@ def run(
     capsys: pytest.CaptureFixture[str],
 ) -> Runner:
     monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("CAPTURES_DIR", raising=False)
     install(band, monkeypatch)
     runner = Runner(band, capsys, monkeypatch)
     monkeypatch.setattr(builtins, "input", runner.answer)
@@ -293,6 +294,25 @@ def test_everything_received_is_stored_as_it_came(run: Runner, band: FakeBand) -
         "output.log",
         "range_before.json",
     }
+
+
+def test_captures_go_to_the_configured_folder_and_the_band_sees_no_difference(
+    run: Runner, band: FakeBand, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    band.restores = False
+    run("drain", "--yes", "--no-prompt", "--restore")
+    usual = sent(band)
+    elsewhere = tmp_path / "Application Support" / "captures"
+    monkeypatch.setenv("CAPTURES_DIR", str(elsewhere))
+    second = FakeBand(restores=False)
+    install(second, monkeypatch)
+    result = run("drain", "--yes", "--no-prompt", "--restore")
+    assert sent(second) == usual
+    assert_stored_before_acknowledged(second)
+    (directory,) = elsewhere.glob("*-drain")
+    assert (directory / "diagnostics.json").exists()
+    assert len(list(Path("captures").iterdir())) == 1  # only the first run's
+    assert f"restore '{directory}'" in result.output  # can be pasted, spaces and all
 
 
 def test_drain_stops_at_the_chunk_limit(run: Runner, band: FakeBand) -> None:

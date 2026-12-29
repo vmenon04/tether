@@ -17,12 +17,12 @@ import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import pytest
 
+from tether.capture.files import captures_folder
 from tether.protocol.framing import check_frame
 from tether.protocol.vendor.whoop5 import synth
 
@@ -203,8 +203,8 @@ class FakeBand:
 
 
 def capture_lines() -> list[dict[str, Any]]:
-    """The newest capture file under the current directory, as it is on disk right now."""
-    files = sorted(Path("captures").glob("*/notifications.jsonl"), key=lambda p: p.stat().st_mtime)
+    """The newest capture file, as it is on disk right now."""
+    files = sorted(captures_folder().glob("*/notifications.jsonl"), key=lambda p: p.stat().st_mtime)
     if not files:
         return []
     return [json.loads(line) for line in files[-1].read_text(encoding="utf-8").splitlines()]

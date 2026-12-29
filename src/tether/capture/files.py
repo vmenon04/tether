@@ -14,7 +14,8 @@ line, to `memfault.jsonl` with their length, so their boundaries survive on thei
 They are not WHOOP frames and are never put through WHOOP framing.
 
 Captures contain biometric data and device identifiers. They live under
-`captures/`, which is git-ignored, and are never committed.
+`captures/`, which is git-ignored, or in the folder CAPTURES_DIR names, and are never
+committed.
 """
 
 from __future__ import annotations
@@ -118,9 +119,15 @@ def read_capture(path: Path) -> Iterator[dict[str, Any]]:
 CAPTURE_NAME = re.compile(r"^(\d{8}-\d{6})-")
 
 
+def captures_folder() -> Path:
+    """Where this computer keeps its captures: CAPTURES_DIR, the folder the worker imports
+    from, or `captures/` in the current directory."""
+    return Path(os.environ.get("CAPTURES_DIR") or "captures").expanduser()
+
+
 def new_capture_directory(stage: str) -> Path:
     name = datetime.now(UTC).astimezone().strftime("%Y%m%d-%H%M%S") + f"-{stage}"
-    return Path("captures") / name
+    return captures_folder() / name
 
 
 def capture_time(directory: Path, tz: ZoneInfo) -> datetime:

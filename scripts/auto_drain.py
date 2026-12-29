@@ -15,6 +15,8 @@ Configuration: auto-drain-config.json in ~/Library/Application Support/tether on
     {"repo": "~/Desktop/tether", "host": "myserver", "captures": "tether/captures",
      "ntfy_url": "https://ntfy.example/topic", "ntfy_token": null, "restore": true}
 
+Leave out "host" when the server runs on this computer: nothing is copied then.
+
 Log: auto-drain.log in ~/Library/Logs/tether on a Mac, ~/.local/state/tether on Linux
 (outcomes only: never capture contents, the drain's own output, or the ntfy token).
 The state file sits next to the configuration on a Mac and next to the log on Linux.

@@ -336,3 +336,68 @@ async def test_stopping_the_copy_still_reports_a_failed_restore() -> None:
     with pytest.raises(asyncio.CancelledError):
         await go(fake, State())
     assert [a.kind for a in fake.alerts] == ["restore"]
+
+
+LOCAL = replace(CONFIG, host=None)
+
+
+@pytest.mark.parametrize(
+    ("drain", "expected"),
+    [
+        ((0, ""), Outcome.DRAINED),
+        ((7, ""), Outcome.INCOMPLETE),
+        ((0, RESTORE_FAILED_MARK), Outcome.RESTORE_FAILED),
+    ],
+)
+async def test_without_a_server_elsewhere_nothing_is_copied(
+    drain: tuple[int, str], expected: Outcome
+) -> None:
+    fake, state = Fake(drain=drain), State()
+    assert await go(fake, state, config=LOCAL) == expected
+    assert fake.calls == ["scan", "drain"]
+    assert not state.pending_push
+
+
+async def test_a_copy_left_over_from_a_former_server_is_dropped() -> None:
+    fake, state = Fake(), State(last_success=NOW, pending_push=True)
+    assert await go(fake, state, config=LOCAL) == Outcome.NOT_DUE
+    assert fake.calls == []
+    assert not state.pending_push
+
+
+async def test_stopping_a_drain_without_a_server_leaves_nothing_to_copy() -> None:
+    state = State()
+    with pytest.raises(asyncio.CancelledError):
+        await go(Stopped("drain"), state, config=LOCAL)
+    assert not state.pending_push
+
+
+async def test_the_drain_and_the_copy_use_the_same_captures_folder() -> None:
+    seen: dict[str, str | None] = {}
+
+    async def run(command: list[str], cwd: Path, env: dict[str, str]) -> tuple[int, str]:
+        for name in ("drain", "./scripts/push_ble.sh"):
+            if name in command:
+                seen[name] = env.get("CAPTURES_DIR")
+        return 0, ""
+
+    await run_once(replace(CONFIG, captures_dir="/data"), State(), NOW, run, Fake().notify)
+    assert seen == {"drain": "/data", "./scripts/push_ble.sh": "/data"}
+
+
+def test_config_needs_only_the_repo(tmp_path: Path) -> None:
+    path = tmp_path / "config.json"
+    path.write_text('{"repo": "/tether"}')
+    assert Config.load(path) == Config(repo=Path("/tether"))
+    path.write_text('{"repo": "/tether", "captures_dir": "data"}')
+    assert Config.load(path).captures_dir == "/tether/data"
+
+
+def test_config_ignores_settings_it_does_not_know(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    path = tmp_path / "config.json"
+    path.write_text('{"repo": "/tether", "hots": "server", "ntfy_tokn": "secret"}')
+    assert Config.load(path).host is None
+    assert "hots, ntfy_tokn" in caplog.text
+    assert "secret" not in caplog.text

@@ -12,8 +12,9 @@ One run:
 3. Drain, with Wi-Fi paused while it connects if `pause_wifi` is set, restoring the
    band's sync position afterwards while `restore` is on (the WHOOP app still syncs from
    it until the membership ends).
-4. Copy the captures to the server; the worker imports them. A drain that stopped
-   part-way is copied too, but is not a success: the next run tries again.
+4. Copy the captures to the server, if it runs elsewhere; the worker imports them. A
+   drain that stopped part-way is copied too, but is not a success: the next run tries
+   again.
 
 Nothing here prints or logs a capture's contents, the ntfy token, or the drain script's
 output (which summarises the capture): only outcomes.
@@ -23,11 +24,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timedelta
 from enum import Enum
 from pathlib import Path
+
+log = logging.getLogger(__name__)
 
 
 class Outcome(Enum):
@@ -49,7 +53,7 @@ class Outcome(Enum):
     PUSH_FAILED = "drained, but the captures did not reach the server"
     ERROR = "the drain failed"
     STOPPED = "stopped before it finished"
-    DRAINED = "drained and copied to the server"
+    DRAINED = "drained"
 
 
 # Text the drain script prints in these cases (scripts/band.py).
@@ -60,8 +64,13 @@ RESTORE_FAILED_MARK = "could NOT be put back"
 @dataclass(frozen=True)
 class Config:
     repo: Path  # this repository on the computer that drains
-    host: str  # ssh name of the server, as for push_ble.sh
-    captures: str = "tether/captures"  # the server folder the worker reads
+    # The server's ssh name, as for push_ble.sh. None: the server runs on this computer,
+    # so there is nothing to copy.
+    host: str | None = None
+    captures: str = "tether/captures"  # the folder on that server the worker reads
+    # This computer's folder for captures, if not `captures/` in `repo`. A server on this
+    # computer must read the same one (its CAPTURES_DIR).
+    captures_dir: str | None = None
     ntfy_url: str | None = None
     ntfy_token: str | None = None
     restore: bool = True  # put the sync position back after each drain
@@ -86,7 +95,13 @@ class Config:
         data["repo"] = Path(data["repo"]).expanduser()
         if data.get("python"):
             data["python"] = str(data["repo"] / Path(data["python"]).expanduser())
-        return cls(**data)
+        if data.get("captures_dir"):
+            data["captures_dir"] = str(data["repo"] / Path(data["captures_dir"]).expanduser())
+        known = {f.name for f in fields(cls)}
+        unknown = sorted(data.keys() - known)
+        if unknown:  # misspelt, or meant for a newer version
+            log.warning("ignored unknown settings: %s", ", ".join(unknown))
+        return cls(**{key: value for key, value in data.items() if key in known})
 
 
 @dataclass
@@ -244,6 +259,10 @@ def band_command(config: Config, *args: str) -> list[str]:
     return [*python, "scripts/band.py", *args]
 
 
+def band_env(config: Config) -> dict[str, str]:
+    return {"CAPTURES_DIR": config.captures_dir} if config.captures_dir else {}
+
+
 def scan_command(config: Config) -> list[str]:
     return band_command(config, "scan", "--timeout", "20")
 
@@ -278,14 +297,22 @@ async def pause_wifi(interface: str, config: Config, run: Runner) -> bool:
 async def drain(config: Config, run: Runner) -> tuple[int, str, bool]:
     """(exit code, output, whether Wi-Fi was paused)."""
     paused = config.pause_wifi is not None and await pause_wifi(config.pause_wifi, config, run)
-    code, output = await run(drain_command(config), config.repo, {})
+    code, output = await run(drain_command(config), config.repo, band_env(config))
     if config.pause_wifi is not None and paused:
         await run(wifi_command(config.pause_wifi, "reconnect"), config.repo, {})
     return code, output, paused
 
 
-async def push(config: Config, run: Runner, env: dict[str, str], *, wifi_returning: bool) -> bool:
-    """Copy the captures to the server, giving Wi-Fi time to come back first."""
+async def push(config: Config, run: Runner, *, wifi_returning: bool) -> bool:
+    """Copy the captures to the server, giving Wi-Fi time to come back first. Without a
+    server elsewhere they are already where they belong."""
+    if not config.host:
+        return True
+    env = {
+        "TETHER_HOST": config.host,
+        "TETHER_CAPTURES": config.captures,
+        **band_env(config),
+    }
     for _ in range(PUSH_ATTEMPTS_AFTER_PAUSE if wifi_returning else 1):
         if wifi_returning:
             await asyncio.sleep(WIFI_SETTLE_SECONDS)
@@ -313,8 +340,7 @@ async def run_once(
 ) -> Outcome:
     """One scheduled run. Updates `state` in place; the caller saves it, also when the run
     is cancelled: `state` then says what had been done."""
-    env = {"TETHER_HOST": config.host, "TETHER_CAPTURES": config.captures}
-    if state.pending_push and await push(config, run, env, wifi_returning=False):
+    if state.pending_push and await push(config, run, wifi_returning=False):
         state.pending_push = False  # an earlier drain's captures made it this time
     if not is_due(state, now, config):
         return Outcome.NOT_DUE
@@ -333,13 +359,13 @@ async def run_once(
                 state.last_success = now  # the band was drained; a failed copy is retried
             # The captures are safe on disk either way; get them to the server.
             state.pending_push = True
-            pushed = await push(config, run, env, wifi_returning=paused)
+            pushed = await push(config, run, wifi_returning=paused)
             state.pending_push = not pushed
             if outcome is None:
                 outcome = Outcome.DRAINED if pushed else Outcome.PUSH_FAILED
     except asyncio.CancelledError:
         if draining:
-            state.pending_push = True  # what arrived is on disk
+            state.pending_push = config.host is not None  # what arrived is on disk
         # A drain that is cut off never puts the sync position back.
         lost = (draining and config.restore) or outcome == Outcome.RESTORE_FAILED
         stopped = Outcome.RESTORE_FAILED if lost else Outcome.STOPPED
