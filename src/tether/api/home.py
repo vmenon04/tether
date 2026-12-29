@@ -39,7 +39,7 @@ from tether.config import Settings
 from tether.pipeline.metrics import METRICS_VERSION
 
 Tone = Literal["good", "fair", "low", "none"]
-# The same threshold as the stale-band alert (BAND_STALE_HOURS defaults to it).
+# When the band's data counts as old, unless BAND_STALE_HOURS says otherwise.
 STALE_HOURS = Settings.model_fields["band_stale_hours"].default
 WEEKLY_ACTIVE_MINUTES = 150  # WHO's lower guideline for adults
 SLEEP_HOURS = 7.0  # recommended minimum for adults
@@ -87,6 +87,19 @@ class Workout:
 
 
 @dataclass(frozen=True)
+class Numbers:
+    """The page's main values before they are formatted, for `/api/today`."""
+
+    asleep_hours: float | None = None
+    hrv_ms: float | None = None
+    resting_hr_bpm: float | None = None
+    recovery: float | None = None  # percentile
+    strain_yesterday: float | None = None
+    steps_yesterday: float | None = None
+    active_minutes: float | None = None  # of the day itself, so far if it is still running
+
+
+@dataclass(frozen=True)
 class Home:
     day: date | None
     previous: date | None
@@ -100,6 +113,9 @@ class Home:
     synced: str = "never"
     stale: bool = True
     battery: int | None = None
+    battery_at: datetime | None = None
+    newest: datetime | None = None  # the newest minute received
+    numbers: Numbers = Numbers()
 
     @property
     def vitals_flagged(self) -> list[Vital]:
@@ -181,7 +197,10 @@ def _days(last: date, count: int) -> list[date]:
 
 
 async def build_home(
-    session: AsyncSession, requested: date | None, now: datetime | None = None
+    session: AsyncSession,
+    requested: date | None,
+    now: datetime | None = None,
+    stale_hours: float = STALE_HOURS,
 ) -> Home:
     now = now or datetime.now(UTC)
     bounds = (
@@ -194,16 +213,29 @@ async def build_home(
         )
     ).one()
     newest = await session.scalar(text("SELECT max(minute) FROM ble_minutes"))
-    battery = await session.scalar(
-        text(
-            "SELECT (payload->>'soc_percent')::float FROM ble_events "
-            "WHERE event = 3 AND payload ? 'soc_percent' ORDER BY occurred_at DESC LIMIT 1"
+    reading = (
+        await session.execute(
+            text(
+                "SELECT (payload->>'soc_percent')::float AS percent, occurred_at FROM ble_events "
+                "WHERE event = 3 AND payload ? 'soc_percent' ORDER BY occurred_at DESC LIMIT 1"
+            )
         )
-    )
+    ).one_or_none()
+    battery = round(reading.percent) if reading else None
+    battery_at = reading.occurred_at if reading else None
     synced = ago(newest, now) if newest else "never"
-    stale = newest is None or (now - newest) > timedelta(hours=STALE_HOURS)
+    stale = newest is None or (now - newest) > timedelta(hours=stale_hours)
     if bounds.last is None:
-        return Home(None, None, None, synced=synced, stale=stale)
+        return Home(
+            None,
+            None,
+            None,
+            synced=synced,
+            stale=stale,
+            battery=battery,
+            battery_at=battery_at,
+            newest=newest,
+        )
 
     day = min(max(requested or bounds.last, bounds.first), bounds.last)
     week = _days(day, 7)
@@ -414,7 +446,18 @@ async def build_home(
         workouts=workouts,
         synced=synced,
         stale=stale,
-        battery=round(battery) if battery is not None else None,
+        battery=battery,
+        battery_at=battery_at,
+        newest=newest,
+        numbers=Numbers(
+            asleep_hours=sleep,
+            hrv_ms=at("rmssd_sleep_ms", day),
+            resting_hr_bpm=at("resting_hr_median", day),
+            recovery=recovery,
+            strain_yesterday=yesterday,
+            steps_yesterday=at("steps", day - timedelta(days=1)),
+            active_minutes=at("active_minutes", day),
+        ),
     )
 
 
