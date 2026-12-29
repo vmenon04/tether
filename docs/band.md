@@ -74,6 +74,8 @@ A drain counts as good only when the band reports it has sent everything. One th
 
 The same alert is repeated at most every 20 hours.
 
+Stopping the agent during a drain also stops the drain and disconnects the band. What arrived is kept, and the next run reads the rest. With `restore` on, the sync position is not put back in that case, and you get the alert for it.
+
 ### Set up
 
 1. Write `~/Library/Application Support/tether/auto-drain-config.json`:

@@ -29,9 +29,10 @@ import logging
 import os
 import signal
 import sys
-from collections.abc import Mapping
+from collections.abc import Coroutine, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import httpx
 
@@ -97,6 +98,12 @@ def make_runner(timeout: float) -> Runner:
             await stop_group(process)
             log.warning("%s: timed out after %.0f s", name, timeout)
             return 124, ""
+        except asyncio.CancelledError:
+            # Its own session, so it does not get the signal that is stopping this script,
+            # and would go on holding the band's connection.
+            await stop_group(process)
+            log.warning("%s: stopped", name)
+            raise
         code = process.returncode if process.returncode is not None else 1
         log.info("%s: exit %d", name, code)  # the output itself stays out of the log
         return code, out.decode("utf-8", errors="replace")
@@ -114,6 +121,24 @@ async def stop_group(process: asyncio.subprocess.Process) -> None:
     with contextlib.suppress(ProcessLookupError):
         os.killpg(process.pid, signal.SIGKILL)  # the leader, or anything it started
     await process.wait()
+
+
+async def stoppable[T](work: Coroutine[Any, Any, T]) -> T:
+    """Run `work`, cancelling it once on SIGTERM or SIGINT. A second signal changes
+    nothing: the drain is already being stopped, and that must finish."""
+    task = asyncio.ensure_future(work)
+    asked = False
+
+    def stop() -> None:
+        nonlocal asked
+        if not asked:
+            asked = True
+            task.cancel()
+
+    loop = asyncio.get_running_loop()
+    for number in (signal.SIGTERM, signal.SIGINT):
+        loop.add_signal_handler(number, stop)
+    return await task
 
 
 def make_notifier(config: Config) -> Notifier:
@@ -157,15 +182,17 @@ def main() -> int:
         log.error("no configuration at %s", args.config)
         return 1
     config = Config.load(args.config)
-    outcome = asyncio.run(
-        run_once(
-            config,
-            state,
-            datetime.now(UTC),
-            make_runner(config.command_timeout_seconds),
-            make_notifier(config),
-        )
+    run = run_once(
+        config,
+        state,
+        datetime.now(UTC),
+        make_runner(config.command_timeout_seconds),
+        make_notifier(config),
     )
+    try:
+        outcome = asyncio.run(stoppable(run))
+    except asyncio.CancelledError:
+        outcome = Outcome.STOPPED
     state.save(STATE)
     if outcome != Outcome.NOT_DUE:
         log.info("run: %s", outcome.value)
