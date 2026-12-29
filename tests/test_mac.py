@@ -393,6 +393,7 @@ def test_a_port_in_use_is_passed_over() -> None:
 def test_a_port_whose_server_just_stopped_is_free() -> None:
     """Otherwise uninstalling and installing again moves Tether to another address."""
     with socket.socket() as server:
+        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # as uvicorn does
         server.bind(("127.0.0.1", 0))
         server.listen()
         port = server.getsockname()[1]
