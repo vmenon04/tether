@@ -79,6 +79,20 @@ jobs:
         if: failure()
         run: tail -n 60 ~/Library/Logs/tether/*.log
 
+  macapp:
+    # The menu-bar app: its tests need Xcode, which Apple's command line tools lack.
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: swift test --package-path macapp
+      - run: macapp/build.sh dist
+      - name: It opens and stays open
+        run: |
+          dist/Tether.app/Contents/MacOS/Tether --folder "$(mktemp -d)" --show &
+          sleep 10
+          kill $!
+
   images:
     needs: [check, secrets]
     runs-on: ubuntu-latest
