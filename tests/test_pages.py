@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import httpx
 
@@ -65,3 +66,18 @@ def test_static_urls_carry_a_hash_of_their_contents() -> None:
 
 async def test_pages_link_the_source(api: httpx.AsyncClient) -> None:
     assert 'href="https://github.com/vmenon04/tether"' in (await api.get("/")).text
+
+
+def test_the_mac_layout_does_not_touch_the_website() -> None:
+    """Every rule of the Mac window's layout needs the class that only the app sets."""
+    root = Path(__file__).parents[1]
+    css = (
+        (root / "src/tether/api/static/tether.css")
+        .read_text()
+        .split("/* In the Mac app's window")[1]
+    )
+    rules = re.findall(r"^\s*([^{}@/]+)\{ ", css.split("*/", 1)[1], re.M)
+    assert len(rules) > 5
+    assert all(part.strip().startswith(".mac ") for rule in rules for part in rule.split(","))
+    app = root / "macapp/Sources/TetherViews/PagesWindow.swift"
+    assert 'classList.add("mac")' in app.read_text()

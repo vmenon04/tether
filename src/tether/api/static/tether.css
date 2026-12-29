@@ -109,10 +109,28 @@ footer nav a.here { color:var(--ink); border-bottom-color:var(--ink); }
 .trend { padding:6px 0 10px; border-bottom:1px solid var(--hair); position:relative; }
 .trend .row { border:0; padding:8px 0 4px; }
 .spark { width:100%; height:56px; display:block; overflow:visible; }
-.spark polyline { fill:none; stroke:var(--soft); stroke-width:1.4; vector-effect:non-scaling-stroke; stroke-linejoin:round; stroke-dasharray:1; animation:line 1.2s ease both; }
+/* The dash is twice the line: with non-scaling-stroke, WebKit doesn't stretch it with the chart, and
+   a dash of 1 left the end of the line undrawn. Enough for charts up to 600px wide. */
+.spark polyline { fill:none; stroke:var(--soft); stroke-width:1.4; vector-effect:non-scaling-stroke; stroke-linejoin:round; stroke-dasharray:2; animation:spark 1.2s ease both; }
+@keyframes spark { from { stroke-dashoffset:2; } }
 .spark polyline.head { stroke:var(--ink); }
 .spark .ref { stroke:var(--soft); stroke-width:1; stroke-dasharray:3 3; vector-effect:non-scaling-stroke; opacity:.6; }
 .spark polyline.pt { stroke-width:4; stroke-linecap:round; stroke-dasharray:none; animation:fade .6s ease .6s both; }
 .trend .sub { color:var(--soft); font-size:.78rem; margin:4px 0 0; font-family:Georgia, Garamond, "Times New Roman", serif; font-style:italic; }
 .spark polyline.faint { stroke:var(--soft); stroke-width:1; opacity:.35; animation:fade .6s ease both; stroke-dasharray:none; }
 .spark polyline.mean { stroke-width:1.8; }
+
+/* In the Mac app's window (macapp/, PagesWindow.swift sets the class): its title bar has the
+   links, and there is room for things side by side. */
+.mac footer nav, .mac details summary, .mac main:has(.ranges) .day { display:none; }
+@media (min-width: 760px) {
+  .mac body { padding:22px 40px 28px; }
+  .mac main { max-width:70rem; }
+  .mac .cols { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0 64px; align-items:start; margin-top:26px; }
+  .mac .cols .rings { margin-top:6px; }
+  .mac .cols > div > h2:first-child { margin-top:0; }
+  .mac main:has(.trend) { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0 64px; }
+  .mac main:has(.trend) > h2 { grid-column:1 / -1; }
+  .mac main:has(.trend) > .span { grid-area:1 / 1; align-self:center; margin:0; white-space:nowrap; }
+  .mac main:has(.trend) > header { grid-area:1 / 2; justify-content:flex-end; }
+}

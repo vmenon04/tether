@@ -87,7 +87,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func openPages() {
         popover.performClose(nil)
         guard let server = model.folder.install()?.apiUrl else { return }
-        if pages?.server != server { pages = PagesWindow(server: server) }
+        if pages?.server != server {
+            pages?.close()
+            pages = PagesWindow(server: server)
+        }
         pages?.show()
     }
 

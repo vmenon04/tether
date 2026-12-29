@@ -164,7 +164,7 @@ A small Swift app in `macapp/`, built with Swift Package Manager. It has no metr
 
 - **Menu bar:** a plain icon that shows the app is running. No number or warning mark for now.
 - **Dropdown:** sleep, HRV, resting heart rate and Recovery for last night; yesterday's Strain; today's active minutes; last drain, battery and warnings.
-- **Window:** the existing Today and Trends pages. Grafana opens in the browser.
+- **Window:** the existing Today and Trends pages, in a wider layout of their own, with the switch between them in the title bar. Grafana opens in the browser.
 
 It shows yesterday's Strain because a day's Strain is computed only after the next night.
 

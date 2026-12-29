@@ -13,6 +13,8 @@
 </header>
 
 {% if home.day %}
+<div class="cols">
+<div>
 <section class="rings">
   {% for ring in home.rings %}
   <div class="ring">
@@ -46,6 +48,8 @@
 <div class="legend"><span><i></i>Recovery</span><span><i class="s"></i>Strain</span></div>
 {% if home.strain != "no data" %}<p class="said">Strain yesterday {{ home.strain }}{% if home.strain_note %}, {{ home.strain_note }}{% endif %}</p>{% endif %}
 
+</div>
+<div>
 {% if home.workouts %}
 <h2>Workouts · yesterday</h2>
 <section class="rows">
@@ -76,6 +80,8 @@
     {% for v in home.vitals_rest %}{{ vital_row(v) }}{% endfor %}
   </details>{% endif %}
 </section>
+</div>
+</div>
 {% else %}
 <p class="note">No band nights yet. Drain the band and copy the captures to the server.</p>
 {% endif %}

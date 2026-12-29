@@ -1,4 +1,5 @@
 // Draws the dropdown's states to PNG files:  swift run Preview <output folder>
+// With a server's address after the folder, it draws the window's pages too.
 import AppKit
 import SwiftUI
 import TetherCore
@@ -37,4 +38,37 @@ MainActor.assumeIsolated {
             }
         }
     } catch { fatalError("\(error)") }
+    if let server = CommandLine.arguments.dropFirst(2).first.flatMap(URL.init(string:)) {
+        NSApplication.shared.setActivationPolicy(.accessory)
+        Task { await drawPages(server) }
+        NSApplication.shared.run()
+    }
+}
+
+/// The title bar and the page are drawn separately: a web view does not draw into its window's image.
+@MainActor
+func drawPages(_ server: URL) async {
+    for (page, path, look) in [
+        ("today", "/", NSAppearance.Name.aqua), ("today", "/", .darkAqua), ("trends", "/trends", .aqua),
+    ] {
+        let window = PagesWindow(server: server)
+        window.setContentSize(NSSize(width: 1000, height: 700))
+        window.appearance = NSAppearance(named: look)
+        window.orderFrontRegardless()
+        window.open(path)
+        try? await Task.sleep(for: .seconds(4))  // the page's animations
+        guard let frame = window.contentView?.superview,
+            let bitmap = frame.bitmapImageRepForCachingDisplay(in: frame.bounds),
+            let content = try? await window.web.takeSnapshot(configuration: nil)
+        else { fatalError("could not draw \(page)") }
+        frame.cacheDisplay(in: frame.bounds, to: bitmap)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+        content.draw(in: window.web.convert(window.web.bounds, to: nil))
+        NSGraphicsContext.restoreGraphicsState()
+        let name = "window-\(page)-\(look == .aqua ? "light" : "dark").png"
+        try? bitmap.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent(name))
+        window.close()
+    }
+    exit(0)
 }
