@@ -7,6 +7,7 @@ import importlib.util
 import json
 import os
 import signal
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -137,3 +138,24 @@ async def test_stopping_the_script_stops_the_drain(
     state = json.loads(state_path.read_text())
     assert state["last_success"] is None
     assert state["pending_push"] is True
+
+
+def test_the_copy_reads_the_configured_captures_folder(tmp_path: Path) -> None:
+    captures = tmp_path / "my captures"
+    captures.mkdir()
+    rsync = tmp_path / "bin" / "rsync"
+    rsync.parent.mkdir()
+    rsync.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+    rsync.chmod(0o755)
+    result = subprocess.run(  # noqa: S603
+        [str(SCRIPT.parent / "push_ble.sh")],
+        env={
+            "PATH": f"{rsync.parent}:{os.environ['PATH']}",
+            "TETHER_HOST": "server",
+            "CAPTURES_DIR": str(captures),
+        },
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.splitlines()[2:4] == [f"{captures}/", "server:tether/captures/"]

@@ -27,6 +27,8 @@ The worker imports new captures every five minutes from `CAPTURES_DIR` (default 
 TETHER_HOST=myserver TETHER_CAPTURES=/path/to/captures ./scripts/push_ble.sh
 ```
 
+`CAPTURES_DIR` also tells `band.py` and `push_ble.sh` where this computer keeps its captures, if you don't want them in the repository.
+
 Then reconnect the band in the WHOOP app.
 
 ### What a run leaves behind
@@ -57,7 +59,7 @@ uv run --group ble python scripts/band.py clock --check    # only read it
 
 ## Automatic drains
 
-An agent on the computer near the band can do the above for you, about once a day: launchd on a Mac, a systemd timer on Linux ([On a Raspberry Pi](#on-a-raspberry-pi-or-other-linux)). It drains when the last good drain was at least 20 hours ago and the band is in range, copies the captures to the server, and tells you through ntfy when something needs you. Most hourly runs do nothing. It sends the band exactly what a manual `drain --restore` sends.
+An agent on the computer near the band can do the above for you, about once a day: launchd on a Mac, a systemd timer on Linux ([On a Raspberry Pi](#on-a-raspberry-pi-or-other-linux)). It drains when the last good drain was at least 20 hours ago and the band is in range, copies the captures to the server if it runs elsewhere, and tells you through ntfy when something needs you. Most hourly runs do nothing. It sends the band exactly what a manual `drain --restore` sends.
 
 **Switch it on only once you no longer use the WHOOP app.** Every drain takes the band's one bond from the phone, so with the app still in use you would re-pair it every day.
 
@@ -85,7 +87,7 @@ Stopping the agent during a drain also stops the drain and disconnects the band.
     "ntfy_url": "https://ntfy.example/your-topic", "ntfy_token": null, "restore": true}
    ```
 
-   `restore: true` puts the sync position back after each drain, as `--restore` does. Set it to `false` once nothing else syncs from the band. Optional: `interval_hours` (20), `missing_alert_hours` (48), `alert_repeat_hours` (20), `command_timeout_seconds` (10800: three hours, enough for the band's full three weeks of history; a day takes about 7 minutes).
+   `restore: true` puts the sync position back after each drain, as `--restore` does. Set it to `false` once nothing else syncs from the band. If the stack runs on this computer, leave out `host` and `captures`: nothing is copied. Optional: `captures_dir` (this computer's folder for captures, instead of `captures/` in the repository; the stack's `CAPTURES_DIR` must be the same), `interval_hours` (20), `missing_alert_hours` (48), `alert_repeat_hours` (20), `command_timeout_seconds` (10800: three hours, enough for the band's full three weeks of history; a day takes about 7 minutes).
 
 2. Run one drain by hand with the band nearby, `uv run python scripts/auto_drain.py`, and accept any Bluetooth prompt. Check `~/Library/Logs/tether/auto-drain.log` and `uv run python scripts/auto_drain.py --status`. macOS grants Bluetooth to the program that asks, so if the agent later logs "Bluetooth permission missing", allow the Python it runs (`.venv/bin/python`) in System Settings, Privacy & Security, Bluetooth.
 

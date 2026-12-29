@@ -18,6 +18,7 @@ import argparse
 import asyncio
 import dataclasses
 import json
+import shlex
 import time
 import traceback
 from pathlib import Path
@@ -64,7 +65,7 @@ async def finish_restore(session: Session, original: DataRange, directory: Path)
     if restored:
         say(RESTORE_OK.format(page=original.trim_page))
     else:
-        say(RESTORE_FAILED.format(page=original.trim_page, directory=directory))
+        say(RESTORE_FAILED.format(page=original.trim_page, directory=shlex.quote(str(directory))))
 
 
 async def stage_restore(args: argparse.Namespace) -> int:
@@ -187,7 +188,7 @@ async def stage_drain(args: argparse.Namespace) -> int:
         if restore and client.is_connected:
             await finish_restore(session, before, directory)
         elif restore:
-            say(RESTORE_FAILED.format(page=before.trim_page, directory=directory))
+            say(RESTORE_FAILED.format(page=before.trim_page, directory=shlex.quote(str(directory))))
         else:
             say("No --restore: WHOOP will not receive this history.")
     finally:
