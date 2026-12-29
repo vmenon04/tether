@@ -106,9 +106,9 @@ final class ServerTests: XCTestCase {
         try install()
         // As State.save writes it, microseconds and all.
         try write("auto-drain-state.json", #"{"last_success": "2026-12-29T13:24:00.123456+00:00", "alerted": {}}"#)
-        XCTAssertEqual(folder.lastDrain(), time("2026-12-29T13:24:00Z"))
+        XCTAssertEqual(folder.drainState().lastSuccess, time("2026-12-29T13:24:00Z"))
         let status = await status(200, try sample("today.json"))
-        guard case .ready(let summary) = status else { return XCTFail("\(status)") }
+        guard case .ready(let summary, _) = status else { return XCTFail("\(status)") }
         XCTAssertTrue(summary.freshness.hasPrefix("Band read"))
     }
 
@@ -135,5 +135,114 @@ final class ServerTests: XCTestCase {
         XCTAssertFalse(stays("http://localhost:3001/grafana/"))
         XCTAssertFalse(stays("https://github.com/vmenon04/tether"))
         XCTAssertFalse(stays("file:///etc/passwd"))
+    }
+}
+
+final class DrainTests: XCTestCase {
+    private let now = time("2026-12-29T14:00:00Z")
+    private func ago(_ hours: Double) -> Date { now.addingTimeInterval(-hours * 3600) }
+
+    private func warnings(
+        _ code: String? = "drained", read: Double? = 1, today: Today? = nil, down: Double? = nil,
+        versions: (String?, String?) = ("1.0.0", "1.0.0")
+    ) -> [Warning] {
+        Warning.all(
+            drain: DrainState(lastSuccess: read.map(ago), lastOutcomeCode: code), today: today,
+            serverDownSince: down.map(ago), appVersion: versions.0, serverVersion: versions.1, now: now)
+    }
+
+    func testAnOrdinaryDayHasNoWarnings() throws {
+        XCTAssertEqual(warnings(today: try Today.decode(sample("today.json"))), [])
+        // A band that is away, or was never read, is no reason for one either.
+        for code in ["out_of_range", "unreachable", "incomplete", "stopped", "error", nil] {
+            XCTAssertEqual(warnings(code), [])
+            XCTAssertEqual(warnings(code, read: nil), [])
+        }
+    }
+
+    func testWarningsAndTheirOrder() throws {
+        let old = try Today.decode(sample("today_old.json"))  // newest data 27 Dec 12:00, battery 12%
+        XCTAssertEqual(
+            warnings("stale_bond", read: 49, today: old, down: 1, versions: ("1.0.0", "1.1.0")),
+            [.staleBond, .serverDown, .notRead(days: 2), .battery(12), .versionsDiffer])
+        XCTAssertEqual(warnings("restore_failed"), [.restoreFailed])
+        XCTAssertEqual(warnings("no_permission"), [.noPermission])
+        XCTAssertEqual(warnings("no_transfer"), [.noTransfer])
+        XCTAssertEqual(warnings(down: 0.01), [])  // it may be starting
+        XCTAssertEqual(warnings(versions: (nil, "1.1.0")), [])
+    }
+
+    func testABandThatRecordsNothing() throws {
+        let old = try Today.decode(sample("today_old.json"))
+        let since = Warning.nothingRecorded(since: time("2026-12-27T12:00:00Z"))
+        XCTAssertEqual(warnings(read: 1, today: old), [since, .battery(12)])
+        XCTAssertEqual(warnings(read: 0.2, today: old), [.battery(12)])  // still being taken in
+        XCTAssertEqual(warnings(read: 47, today: old), [.battery(12)])  // read 3 h after the data
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        XCTAssertTrue(since.text(calendar: calendar).contains("since Sunday 07:00."))
+    }
+
+    func testNotificationsRepeatAfterTwentyHours() {
+        let all: [Warning] = [.noPermission, .battery(12), .versionsDiffer]
+        XCTAssertEqual(dueNotifications(all, sent: [:], now: now), [.noPermission, .battery(12)])
+        XCTAssertEqual(
+            dueNotifications(all, sent: ["permission": ago(21), "battery": ago(19)], now: now),
+            [.noPermission])
+    }
+
+    /// Kept in step with the names in src/tether/band/autodrain.py by tests/test_autodrain.py.
+    func testRequests() {
+        XCTAssertEqual(DrainRequest.scheduled.arguments, ["scripts/auto_drain.py"])
+        XCTAssertEqual(DrainRequest.clock.arguments, ["scripts/auto_drain.py", "--clock"])
+        XCTAssertNil(note(on: "drained"))
+        XCTAssertNotNil(note(on: "out_of_range"))
+    }
+}
+
+final class DrainFilesTests: XCTestCase {
+    private var folder = Folder(FileManager.default.temporaryDirectory)
+
+    override func setUpWithError() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        folder = Folder(url)
+    }
+
+    override func tearDownWithError() throws { try FileManager.default.removeItem(at: folder.url) }
+
+    private func write(_ name: String, _ text: String) throws {
+        try Data(text.utf8).write(to: folder.url.appendingPathComponent(name))
+    }
+
+    func testDrainsStartByThemselvesOnlyAfterOneAndWithoutTheWhoopApp() throws {
+        XCTAssertFalse(folder.drainsAutomatically())
+        try write("auto-drain-config.json", #"{"repo": "/x", "restore": false}"#)
+        XCTAssertFalse(folder.drainsAutomatically())
+        try write("auto-drain-state.json", #"{"last_success": "2026-12-29T13:24:00.5+00:00"}"#)
+        XCTAssertTrue(folder.drainsAutomatically())
+        try write("auto-drain-config.json", #"{"repo": "/x", "restore": true}"#)
+        XCTAssertFalse(folder.drainsAutomatically())
+        try write("auto-drain-config.json", #"{"repo": "/x"}"#)  // the script then restores
+        XCTAssertFalse(folder.drainsAutomatically())
+    }
+
+    func testProgress() throws {
+        func progress(_ pid: Int32, _ phase: String, _ pages: String) throws -> DrainProgress? {
+            try write("drain-progress.json", """
+                {"pid": \(pid), "started_at": "2026-12-29T14:00:00.123456+00:00", "phase": "\(phase)",
+                 "pages_pending": \(pages), "chunks": 3, "megabytes": 0.1}
+                """)
+            return folder.drainProgress()
+        }
+        XCTAssertNil(folder.drainProgress())
+        let mine = getpid(), start = time("2026-12-29T14:00:00Z")
+        XCTAssertEqual(try progress(mine, "scanning", "null")?.text(now: start), "Looking for the band")
+        let reading = try progress(mine, "reading", "5000")
+        XCTAssertEqual(reading?.text(now: start), "Reading the band, about 7 min left")
+        XCTAssertEqual(reading?.text(now: start.addingTimeInterval(900)), "Reading the band, almost done")
+        XCTAssertEqual(
+            try progress(mine, "reading", "120000")?.text(now: start), "Reading the band, about 3 h left")
+        XCTAssertNil(try progress(999_999, "reading", "5000"))  // left behind by a killed run
     }
 }

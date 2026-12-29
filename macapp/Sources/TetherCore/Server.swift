@@ -4,7 +4,7 @@ import Foundation
 public enum Status: Equatable, Sendable {
     case loading
     case notInstalled
-    case ready(Summary)
+    case ready(Summary, Today)
     /// No answer, or the server can't reach its database.
     case down
     /// The server is newer than this app understands.
@@ -29,7 +29,7 @@ public struct Server: Sendable {
             let (data, code) = try await get(install.apiUrl.appendingPathComponent("api/today"))
             guard code == 200 else { return .down }
             let today = try Today.decode(data)
-            return .ready(Summary(today, lastDrain: folder.lastDrain(), now: now))
+            return .ready(Summary(today, lastDrain: folder.drainState().lastSuccess, now: now), today)
         } catch Today.Problem.newerSchema {
             return .appTooOld
         } catch {

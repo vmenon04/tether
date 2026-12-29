@@ -30,6 +30,32 @@ codesign --verify --strict "$app"
 pgrep -qf "$app/Contents/MacOS/Tether"
 echo "ok: the app is installed, intact and running"
 
+[ ! -e "$root/auto-drain-state.json" ] # it waits to be asked the first time
+sudo sfltool dumpbtm | grep -q "local.tether.app"
+echo "ok: the app opens at login"
+
+# There is no band here, so a stand-in for the script that talks to it.
+band="$root/current/scripts/band.py"
+cp "$band" "$dist/band.py"
+cat >"$band" <<'PYTHON'
+import sys, time
+if sys.argv[1] == "drain":
+    print("  unsynced backlog 400 pages; newest page written now", flush=True)
+    time.sleep(3)
+PYTHON
+echo '{"last_success": "2026-01-01T00:00:00+00:00"}' >"$root/auto-drain-state.json"
+pkill -f "$app/Contents/MacOS/Tether"
+sleep 2
+open -g "$app"
+for _ in $(seq 40); do
+    if grep -q '"last_outcome_code": "drained"' "$root/auto-drain-state.json"; then break; fi
+    sleep 1
+done
+grep -q '"last_outcome_code": "drained"' "$root/auto-drain-state.json"
+cp "$dist/band.py" "$band"
+rm "$root/auto-drain-state.json"
+echo "ok: the app reads the band by itself when that is due"
+
 install
 number "CREATE TABLE kept (v int); INSERT INTO kept VALUES (42)" >/dev/null
 rm "$root/current" "$root/releases"/*/.unpacked
@@ -44,6 +70,15 @@ touch "$root/captures/a-recording"
 [ ! -e "$app" ] && [ ! -e "$mac" ] && [ ! -e "$root/current" ] && [ ! -e "$root/releases" ]
 if ls "$HOME"/Library/LaunchAgents/local.tether.* 2>/dev/null; then exit 1; fi
 if launchctl list | grep local.tether; then exit 1; fi
+if defaults read local.tether.app 2>/dev/null; then exit 1; fi
+# macOS may keep the entry of a removed login item, but then as disabled.
+sudo sfltool dumpbtm | awk '
+    /^ *#[0-9]+:/ { if (ours) print state; ours = 0 }
+    /local\.tether\.app/ { ours = 1 }
+    /Disposition:/ { state = $0 }
+    END { if (ours) print state }' >"$dist/login"
+cat "$dist/login"
+if grep -q "\[enabled" "$dist/login"; then exit 1; fi
 [ -e "$root/captures/a-recording" ]
 install
 [ "$(number "SELECT v FROM kept")" = 42 ]

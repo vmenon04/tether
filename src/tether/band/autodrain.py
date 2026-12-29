@@ -55,11 +55,16 @@ class Outcome(Enum):
     ERROR = "the drain failed"
     STOPPED = "stopped before it finished"
     DRAINED = "drained"
+    # Of what is only done when asked for: `put_back` and `check_clock`.
+    RESTORED = "the band's sync position was put back"
+    CLOCK_SET = "the band's clock was wrong and is now set"
+    CLOCK_RIGHT = "the band's clock is right"
 
 
 # Text the drain script prints in these cases (scripts/band.py).
 STALE_BOND_MARK = "still holds a bond the band has since deleted"
 RESTORE_FAILED_MARK = "could NOT be put back"
+CLOCK_SET_MARK = "The band's clock is set"
 
 
 @dataclass(frozen=True)
@@ -113,6 +118,7 @@ class State:
     pending_push: bool = False  # drained, but the captures have not reached the server
     alerted: dict[str, datetime] = field(default_factory=dict)  # alert kind -> when sent
     last_outcome_code: str | None = None  # the Outcome's name, e.g. "stale_bond", for programs
+    last_request_code: str | None = None  # the same, for the last run somebody asked for
 
     @classmethod
     def load(cls, path: Path) -> State:
@@ -128,6 +134,7 @@ class State:
             last_attempt=when(data.get("last_attempt")),
             last_outcome=data.get("last_outcome"),
             last_outcome_code=data.get("last_outcome_code"),
+            last_request_code=data.get("last_request_code"),
             pending_push=bool(data.get("pending_push", False)),
             alerted={k: datetime.fromisoformat(v) for k, v in data.get("alerted", {}).items()},
         )
@@ -412,3 +419,36 @@ async def run_once(
         raise
     await report(outcome, config, state, now, notify)
     return outcome
+
+
+def newest_drain(config: Config) -> Path | None:
+    """The capture folder of the last drain that knew the band's sync position."""
+    folder = Path(config.captures_dir) if config.captures_dir else config.repo / "captures"
+    return max((path.parent for path in folder.glob("*-drain/range_before.json")), default=None)
+
+
+async def put_back(config: Config, state: State, run: Runner) -> Outcome:
+    """Try again to restore the sync position, after a drain that could not. Until that works
+    the state keeps saying that it failed."""
+    drained = newest_drain(config)
+    if drained is None:
+        return Outcome.ERROR
+    command = band_command(config, "restore", str(drained), "--no-prompt", "--attempts", "2")
+    outcome = classify_drain(*await run(command, config.repo, band_env(config)))
+    if outcome is not None:
+        return outcome
+    state.last_outcome = Outcome.RESTORED.value
+    state.last_outcome_code = Outcome.RESTORED.name.lower()
+    return Outcome.RESTORED
+
+
+async def check_clock(config: Config, run: Runner) -> Outcome:
+    """Set the band's clock if it is wrong: after a flat battery the band records nothing
+    until then."""
+    command = band_command(config, "clock", "--no-prompt", "--attempts", "2")
+    code, output = await run(command, config.repo, band_env(config))
+    if code == 0:
+        return Outcome.CLOCK_SET if CLOCK_SET_MARK in output else Outcome.CLOCK_RIGHT
+    if code in (3, 5):  # not reached, or no permission: as for a drain
+        return classify_drain(code, output) or Outcome.ERROR
+    return Outcome.ERROR

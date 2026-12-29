@@ -3,6 +3,7 @@ in place; and removing it again."""
 
 from __future__ import annotations
 
+import contextlib
 import fcntl
 import json
 import os
@@ -172,6 +173,15 @@ def quit_app(layout: Layout) -> None:
     subprocess.run(["/usr/bin/pkill", "-f", pattern], check=False)  # noqa: S603
 
 
+def remove_app(layout: Layout) -> None:
+    quit_app(layout)
+    program = layout.app / "Contents" / "MacOS" / "Tether"
+    if program.exists():  # it takes back its login item and preferences itself
+        with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+            subprocess.run([program, "--remove-traces"], check=False, timeout=15)  # noqa: S603
+    shutil.rmtree(layout.app, ignore_errors=True)
+
+
 def open_app(layout: Layout) -> bool:
     """In the background. It can fail without harm: nobody may be logged in at the screen."""
     if not layout.app.exists():
@@ -218,8 +228,7 @@ def uninstall(
     for name in AGENTS:
         (layout.agents / f"{label(name)}.plist").unlink(missing_ok=True)
     layout.command.unlink(missing_ok=True)
-    quit_app(layout)
-    shutil.rmtree(layout.app, ignore_errors=True)
+    remove_app(layout)
     if delete_data:
         shutil.rmtree(layout.root)
         shutil.rmtree(layout.logs, ignore_errors=True)

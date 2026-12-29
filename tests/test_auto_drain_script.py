@@ -229,3 +229,13 @@ def test_the_copy_reads_the_configured_captures_folder(tmp_path: Path) -> None:
         check=True,
     )
     assert result.stdout.splitlines()[2:4] == [f"{captures}/", "server:tether/captures/"]
+
+
+async def test_what_was_asked_for_is_recorded_apart_from_drains(stand: Stand) -> None:
+    """The stand-in band.py does nothing for `clock`, which reads as a clock that is right."""
+    assert await ends(await stand.start("--clock")) == 0
+    state = json.loads(stand.state_path.read_text())
+    assert (state["last_request_code"], state["last_outcome_code"]) == ("clock_right", None)
+    assert state["last_success"] is None
+    assert await ends(await stand.start("--restore")) == 0  # no drain to restore yet
+    assert json.loads(stand.state_path.read_text())["last_request_code"] == "error"

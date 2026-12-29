@@ -1,6 +1,6 @@
 # Tether on a Mac
 
-Status: proposal, 2026-12-29. Pull requests 1 to 12 of the [plan](#plan) are built. The installer is not announced anywhere yet. It replaces the plan in issue #23.
+Status: proposal, 2026-12-29. Pull requests 1 to 13 of the [plan](#plan) are built. The installer is not announced anywhere yet. It replaces the plan in issue #23.
 
 You install Tether with one command. Your Mac reads the band over Bluetooth, stores the data and computes the numbers, with no Docker and no second computer. A menu-bar app shows last night when clicked and opens the full pages in a window. It needs an Apple Silicon Mac on macOS 15 or later and a WHOOP 5.0.
 
@@ -79,7 +79,7 @@ Someone who used the WHOOP app until yesterday has little left to read, because 
 
 | Problem | Message |
 | --- | --- |
-| Disconnected | "The band disconnected. Everything read so far is saved. Tether will continue within the hour, or press Drain now." |
+| Disconnected | "The band disconnected. Everything read so far is saved. Tether will continue within the hour, or press Read the band now." |
 | The band sends nothing | "The band sent no history. Nothing was lost, but Tether can't fix this from here." Links to the record. |
 
 Nights appear within about five minutes of the drain ending. Until there is enough data, the page gives the reason: no night yet, Recovery needs five earlier nights, or Strain needs the next night.
@@ -209,11 +209,11 @@ The dropdown lists every warning that applies, in this order:
 | --- | --- | --- |
 | Restore failed | "Don't open the WHOOP app yet. The band's sync position wasn't put back." | Try again |
 | No Bluetooth permission | "Bluetooth is off for Tether." | Open Settings |
-| Old bond | "This Mac remembers an old pairing. Forget WHOOP in Bluetooth settings, then pair again." | Pair |
+| Old bond | "This Mac remembers an old pairing. Forget WHOOP in Bluetooth settings, tap the band until it flashes blue, then read it again." | Open Settings |
 | The band sends nothing | "The band sent no history. Nothing is lost yet." | Read more |
 | No answer from the server for 2 minutes | "Tether's server isn't running." | Restart |
-| Drains work, but no new data for 12 hours | "The band has recorded nothing since Tuesday 22:10. If you were wearing it, its clock may need setting." | Check the clock |
-| No complete drain for 48 hours | "Not drained for 2 days. Bring the band near this Mac." | Drain now |
+| The newest data was 12 hours old when the band was last read | "The band has recorded nothing since Tuesday 22:10. If you were wearing it, its clock may need setting." | Check the clock |
+| No complete drain for 48 hours | "Not read for 2 days. Bring the band near this Mac." | |
 | Band battery at 15% or less | "Band battery 12%." | |
 | App and server versions differ | "Restart Tether to finish updating." | Restart |
 
@@ -221,15 +221,18 @@ After a flat battery the band records nothing until its clock is set, even thoug
 
 ### Drains
 
-The app runs `scripts/auto_drain.py` every ten minutes and after waking. The script still decides whether a drain is due. It needs these changes:
+The app runs `scripts/auto_drain.py` every ten minutes and after waking. The script still decides whether a drain is due. The app starts doing this only after the first drain, which a person starts with "Read the band now", so macOS asks for Bluetooth when somebody expects it. The app opens at login; System Settings can switch that off.
+
+The script needed these changes:
 
 - a lock, so two drains can't overlap;
-- `--now`, for "Drain now", which skips only the check for whether one is due;
+- `--now`, for "Read the band now", which skips only the check for whether one is due;
+- `--restore` and `--clock`, for the buttons of those two warnings;
 - a progress file;
 - a short code for the last result, next to today's sentence;
-- a clean stop. At present, stopping the script leaves the drain running and holding the band.
+- a clean stop. Before, stopping the script left the drain running and holding the band.
 
-While a drain runs, the button shows its progress and offers Stop. Drains are hourly, so last night's numbers are ready soon after waking. This waits on a week of measuring what hourly drains cost the band's battery.
+While a drain runs, the button shows its progress and offers Stop. Quitting the app stops it too. Drains are to become hourly, so that last night's numbers are ready soon after waking. This waits on a week of measuring what hourly drains cost the band's battery; until then one is due after 20 hours.
 
 ### People who still use the WHOOP app
 

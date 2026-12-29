@@ -23,13 +23,11 @@ public struct Folder: Sendable {
         read("install.json", as: Install.self)
     }
 
-    /// When the band was last read to the end (src/tether/band/autodrain.py, `State`).
-    public func lastDrain() -> Date? {
-        struct State: Decodable { let lastSuccess: Date? }
-        return read("auto-drain-state.json", as: State.self)?.lastSuccess
-    }
+    /// The version in use, with its Python and scripts.
+    public var program: URL { url.appendingPathComponent("current") }
+    public var python: URL { program.appendingPathComponent(".venv/bin/python") }
 
-    private func read<T: Decodable>(_ name: String, as type: T.Type) -> T? {
+    func read<T: Decodable>(_ name: String, as type: T.Type) -> T? {
         guard let data = try? Data(contentsOf: url.appendingPathComponent(name)) else { return nil }
         return try? decoder().decode(type, from: data)
     }
