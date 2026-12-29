@@ -24,6 +24,7 @@ One Python package, `src/tether`, split by what each part may touch:
 | `pipeline/` | Captures to stored data: nightly metrics, minutes, events, the metric registry and the import job. | `protocol`, `capture`, `models`, `db` |
 | `firmware.py` | Offline inspection of firmware image files. | Nothing from `tether` |
 | `api/`, `worker/`, `setup_db.py` | The server. | `pipeline` and the shared modules (`config`, `db`, `models`, `log`, `health`, `notify`); never `band` |
+| `mac/` | Runs the server on a Mac without Docker: launchd agents for Postgres, `api`, `worker` and Grafana ([design](design/mac.md)). Nothing to install yet. | Nothing: it starts the other programs |
 | `cli.py` | The `tether` command. | Anything; from `band` only the offline staging plan |
 
 `tests/test_architecture.py` enforces this table, and also that only `band/commands.py` builds a frame, only `band/connection.py` imports bleak, only `band/firmware_live.py` can build the firmware install, and that `protocol`, `capture` and `band` need nothing installed but Python (and bleak). bleak lives in the optional `ble` dependency group, so the server image does not carry it.
