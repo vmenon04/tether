@@ -341,7 +341,6 @@ Homebrew's package index, checked the same day, lists ready-made Mac packages fo
 ### Docs that disagree with the code
 
 - `docs/operations.md` and `.env.example` offer `BAND_STALE_HOURS` and `BAND_HISTORY_DAYS`, but `compose.yaml` doesn't pass them on.
-- The home page ignores a configured `BAND_STALE_HOURS`.
 - `api/trends.py` says Strain and steps count today so far. Only active minutes do.
 - `scripts/push_ble.sh` says the worker imports the last three days. It imports anything new.
 - `Dockerfile` and `grafana/Dockerfile` name the wrong workflow, and `Dockerfile` the wrong image.

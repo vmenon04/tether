@@ -1,0 +1,88 @@
+"""`/api/today`: the home page's numbers for a program. Synthetic data."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+import httpx
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from tests.test_home import LAST, NOW, seed
+from tether.api.app import create_app
+from tether.api.home import build_home
+from tether.api.today import build_today
+from tether.config import Settings
+from tether.db import SessionFactory
+
+
+async def test_the_numbers_are_the_home_pages(
+    settings: Settings, session_factory: SessionFactory
+) -> None:
+    await seed(session_factory, NOW - timedelta(hours=3))
+    async with session_factory() as session:
+        data = await build_today(session, settings, NOW)
+        home = await build_home(session, None, NOW)
+    assert data["schema"] == 1
+    assert data["day"] == LAST.isoformat()
+    assert data["is_today"] is True
+    assert data["generated_at"] == "2026-06-10T15:00:00Z"
+    night = data["night"]
+    assert (night["asleep_hours"], night["hrv_ms"], night["resting_hr_bpm"]) == (6.5, 45.0, 52.0)
+    sleep, recovery, _ = home.rings
+    assert str(round(night["recovery"])) in recovery.value
+    assert data["tones"] == {"sleep": sleep.tone, "recovery": recovery.tone}
+    assert data["yesterday"]["steps"] is None  # none recorded: null, not 0
+    assert data["today"] == {"active_minutes": 2.0}
+    assert data["band"] == {
+        "newest_data_at": "2026-06-10T12:00:00Z",
+        "stale": False,
+        "battery_percent": 62,
+        "battery_at": "2026-06-10T12:00:00Z",
+    }
+
+
+async def test_an_old_night_is_not_today(
+    settings: Settings, session_factory: SessionFactory
+) -> None:
+    await seed(session_factory, NOW - timedelta(hours=3))
+    async with session_factory() as session:
+        data = await build_today(session, settings, NOW + timedelta(days=2))
+    assert (data["day"], data["is_today"]) == (LAST.isoformat(), False)
+    assert data["band"]["stale"] is True
+
+
+async def test_the_configured_limit_decides_what_is_stale(
+    settings: Settings, session_factory: SessionFactory
+) -> None:
+    await seed(session_factory, NOW - timedelta(hours=3))
+    strict = settings.model_copy(update={"band_stale_hours": 2})
+    async with session_factory() as session:
+        assert (await build_today(session, strict, NOW))["band"]["stale"] is True
+        assert (await build_home(session, None, NOW, stale_hours=2)).stale
+
+
+async def test_before_the_first_night_everything_is_null(api: httpx.AsyncClient) -> None:
+    response = await api.get("/api/today")
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    data = response.json()
+    assert (data["day"], data["is_today"]) == (None, False)
+    assert set(data["night"].values()) == {None}
+    assert data["tones"] == {"sleep": "none", "recovery": "none"}
+    assert data["band"]["stale"] is True
+    assert data["band"]["battery_percent"] is None
+
+
+async def test_unavailable_while_the_database_is_down(settings: Settings) -> None:
+    engine = create_async_engine("postgresql+asyncpg://nobody:x@127.0.0.1:1/none")
+    app = create_app(settings, async_sessionmaker(engine))
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="https://tether.test"
+        ) as client,
+    ):
+        response = await client.get("/api/today")
+    await engine.dispose()
+    assert response.status_code == 503
+    assert response.json() == {"status": "unavailable"}
