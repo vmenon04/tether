@@ -51,6 +51,36 @@ jobs:
           docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.21.2
           git /repo --no-banner --redact --verbose
 
+  mac:
+    # The services on a Mac without Docker, under the real launchd. macOS 15 is the oldest
+    # supported version. There is no Bluetooth here, so no band.
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: brew install postgresql@16 grafana
+      - name: Install this version
+        run: |
+          root="$HOME/Library/Application Support/tether"
+          mkdir -p "$root/releases/ci"
+          git archive HEAD | tar x -C "$root/releases/ci"
+          ln -s releases/ci "$root/current"
+          cd "$root/current"
+          uv sync --frozen --no-dev --no-editable
+          .venv/bin/python -m tether.mac prepare
+          .venv/bin/python -m tether.mac start
+      - name: The services work, restart and stop
+        run: bash scripts/check_mac_services.sh
+      - name: Logs
+        if: failure()
+        run: tail -n 60 ~/Library/Logs/tether/*.log
+
   images:
     needs: [check, secrets]
     runs-on: ubuntu-latest

@@ -29,6 +29,7 @@ MAY_IMPORT: dict[str, set[str]] = {
     "health": {"config", "db", "notify"},
     "setup_db": {"pipeline", "config", "db", "models"},
     "api": {"pipeline", "config", "db", "log"},
+    "mac": set(),  # starts the other programs, never imports them
     "worker": {"pipeline", "health", "config", "db", "log"},
     "cli": {
         "band",
@@ -43,7 +44,7 @@ MAY_IMPORT: dict[str, set[str]] = {
     },
 }
 # These work with nothing installed but Python. bleak is checked on its own below.
-STANDARD_LIBRARY_ONLY = ("protocol", "capture", "band", "band", "firmware")
+STANDARD_LIBRARY_ONLY = ("protocol", "capture", "band", "firmware", "mac")
 
 
 def imports(source: str) -> set[str]:
