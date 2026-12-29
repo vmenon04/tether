@@ -12,21 +12,36 @@ let samples = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
 func summary(_ name: String, hoursLater: Double = 1) throws -> Status {
     let today = try Today.decode(Data(contentsOf: samples.appendingPathComponent(name)))
     let now = (today.band.newestDataAt ?? Date()).addingTimeInterval(hoursLater * 3600)
-    return .ready(Summary(today, lastDrain: nil, now: now))
+    return .ready(Summary(today, lastDrain: nil, now: now), today)
 }
 
 MainActor.assumeIsolated {
     do {
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        let states: [(String, Status)] = [
-            ("today", try summary("today.json")),
-            ("old", try summary("today_old.json", hoursLater: 60)),
-            ("empty", try summary("today_empty.json")),
-            ("down", .down),
-        ]
-        for (name, status) in states {
+        var states: [(String, Screen)] = []
+        func add(_ name: String, _ status: Status, _ change: (inout Screen) -> Void = { _ in }) {
+            var screen = Screen()
+            screen.status = status
+            change(&screen)
+            states.append((name, screen))
+        }
+        let today = try summary("today.json"), empty = try summary("today_empty.json")
+        add("today", today)
+        add("old", try summary("today_old.json", hoursLater: 60)) {
+            $0.warnings = [.notRead(days: 2), .battery(12)]
+        }
+        add("empty", empty) { $0.note = note(on: "unreachable") }
+        add("reading", today) { $0.reading = "Reading the band, about 6 min left" }
+        add("permission", empty) { $0.warnings = [.noPermission] }
+        let old = try summary("today_old.json", hoursLater: 40)
+        add("clock", old) {
+            guard case .ready(_, let data) = old, let newest = data.band.newestDataAt else { return }
+            $0.warnings = [.nothingRecorded(since: newest)]
+        }
+        add("down", .down) { $0.warnings = [.serverDown] }
+        for (name, screen) in states {
             for (scheme, colour) in [(ColorScheme.light, Color.white), (.dark, Color(white: 0.16))] {
-                let view = Dropdown(status: status, actions: Actions())
+                let view = Dropdown(screen: screen, actions: Actions())
                     .background(colour)
                     .environment(\.colorScheme, scheme)
                 let renderer = ImageRenderer(content: view)

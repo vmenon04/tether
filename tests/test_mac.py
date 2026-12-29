@@ -348,10 +348,13 @@ def test_the_app_comes_and_goes_with_the_install(layout: Layout, release: Path) 
         install(layout, release, Answers("Europe/Paris"), Launchd())
         assert app_version(layout) == "1.2.3"
         assert [path.name for path in layout.app.parent.iterdir()] == ["Tether.app"]
+    traces = layout.home / "traces"
+    script(layout.app / "Contents" / "MacOS" / "Tether", f'echo "$*" > "{traces}"')
     other = layout.app.with_name("Other.app")
     other.mkdir()
     assert uninstall(layout, lambda question: "", ctl=Launchd())
     assert [path.name for path in layout.app.parent.iterdir()] == ["Other.app"]
+    assert traces.read_text().strip() == "--remove-traces"
 
 
 def test_install_sets_everything_up_and_starts_it(layout: Layout, release: Path) -> None:

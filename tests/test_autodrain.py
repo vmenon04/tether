@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -11,6 +12,7 @@ import pytest
 
 from tether.band import autodrain
 from tether.band.autodrain import (
+    CLOCK_SET_MARK,
     RESTORE_FAILED_MARK,
     STALE_BOND_MARK,
     Alert,
@@ -18,9 +20,11 @@ from tether.band.autodrain import (
     Outcome,
     Progress,
     State,
+    check_clock,
     classify_drain,
     classify_scan,
     drain_command,
+    put_back,
     run_once,
     scan_command,
 )
@@ -424,3 +428,99 @@ def test_progress_ignores_lines_it_does_not_know() -> None:
     for line in ("", "Found WHOOP 5A", "chunks", "  battery 50.0%, band clock 2026"):
         progress.read(line)
     assert progress == Progress()
+
+
+class Asked:
+    """Answers one command, and remembers it."""
+
+    def __init__(self, code: int, output: str = "") -> None:
+        self.answer, self.commands = (code, output), list[list[str]]()
+
+    async def run(self, command: list[str], cwd: Path, env: dict[str, str]) -> tuple[int, str]:
+        self.commands.append(command)
+        return self.answer
+
+
+def captured(tmp_path: Path) -> Config:
+    for name, complete in (("1-drain", True), ("2-drain", True), ("3-drain", False)):
+        (tmp_path / name).mkdir()
+        if complete:
+            (tmp_path / name / "range_before.json").touch()
+    (tmp_path / "4-clock").mkdir()
+    return replace(CONFIG, captures_dir=str(tmp_path))
+
+
+async def test_putting_the_position_back_uses_the_newest_drain(tmp_path: Path) -> None:
+    config, state = captured(tmp_path), State(last_outcome_code="restore_failed")
+    asked = Asked(0)
+    assert await put_back(config, state, asked.run) == Outcome.RESTORED
+    assert asked.commands[0][-6:] == [
+        "scripts/band.py",
+        "restore",
+        str(tmp_path / "2-drain"),
+        "--no-prompt",
+        "--attempts",
+        "2",
+    ]
+    assert state.last_outcome_code == "restored"
+
+
+@pytest.mark.parametrize(
+    ("code", "output", "expected"),
+    [
+        (0, RESTORE_FAILED_MARK, Outcome.RESTORE_FAILED),
+        (3, "", Outcome.UNREACHABLE),
+        (5, "", Outcome.NO_PERMISSION),
+    ],
+)
+async def test_until_the_position_is_back_the_state_says_so(
+    tmp_path: Path, code: int, output: str, expected: Outcome
+) -> None:
+    state = State(last_outcome_code="restore_failed")
+    assert await put_back(captured(tmp_path), state, Asked(code, output).run) == expected
+    assert state.last_outcome_code == "restore_failed"
+
+
+async def test_nothing_is_put_back_without_a_drain(tmp_path: Path) -> None:
+    asked = Asked(0)
+    config = replace(CONFIG, captures_dir=str(tmp_path))
+    assert await put_back(config, State(), asked.run) == Outcome.ERROR
+    assert asked.commands == []
+
+
+@pytest.mark.parametrize(
+    ("code", "output", "expected"),
+    [
+        (0, "Close enough; not setting it.", Outcome.CLOCK_RIGHT),
+        (0, f"{CLOCK_SET_MARK} (+0 s).", Outcome.CLOCK_SET),
+        (3, STALE_BOND_MARK, Outcome.STALE_BOND),
+        (5, "", Outcome.NO_PERMISSION),
+        (6, "The clock did not take", Outcome.ERROR),
+    ],
+)
+async def test_checking_the_clock(code: int, output: str, expected: Outcome) -> None:
+    asked = Asked(code, output)
+    assert await check_clock(CONFIG, asked.run) == expected
+    assert asked.commands[0][-5:] == ["scripts/band.py", "clock", "--no-prompt", "--attempts", "2"]
+
+
+def test_the_marks_are_what_the_band_script_prints() -> None:
+    source = Path(autodrain.__file__).parent
+    assert CLOCK_SET_MARK in (source / "stages.py").read_text()
+    assert RESTORE_FAILED_MARK in (source / "drain.py").read_text()
+    assert STALE_BOND_MARK in (source / "connection.py").read_text()
+
+
+def test_the_app_knows_only_outcomes_that_exist() -> None:
+    """The app reads the codes in the state file; a renamed outcome would silence a warning."""
+    core = Path(__file__).parents[1] / "macapp/Sources/TetherCore"
+    cases = [
+        line
+        for name in ("Drain.swift", "Warnings.swift")
+        for line in (core / name).read_text().splitlines()
+        if line.strip().startswith('case "')
+    ]
+    used = set(re.findall(r'"([a-z_]+)"', " ".join(line.split(":")[0] for line in cases)))
+    phases = {"reading", "connecting", "restoring"}
+    assert phases < used
+    assert used - phases <= {outcome.name.lower() for outcome in Outcome}

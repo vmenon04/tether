@@ -3,32 +3,10 @@ import SwiftUI
 import TetherCore
 import TetherViews
 
-@MainActor
-final class Model: ObservableObject {
-    @Published private(set) var status = Status.loading
-    let folder: Folder
-    private var polling: Task<Void, Never>?
-
-    init(folder: Folder) { self.folder = folder }
-
-    /// Ask now, then again every few minutes. Called again, it starts over.
-    func refresh() {
-        polling?.cancel()
-        polling = Task { [weak self, folder] in
-            while !Task.isCancelled {
-                let status = await Server(folder: folder).status()
-                guard !Task.isCancelled else { return }
-                self?.status = status
-                try? await Task.sleep(for: .seconds(delay(after: status)))
-            }
-        }
-    }
-}
-
 struct DropdownHost: View {
     @ObservedObject var model: Model
     let actions: Actions
-    var body: some View { Dropdown(status: model.status, actions: actions) }
+    var body: some View { Dropdown(screen: model.screen, actions: actions) }
 }
 
 @MainActor
@@ -45,7 +23,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             open: { [weak self] in self?.openPages() },
             dashboards: { [weak self] in self?.openDashboards() },
             retry: { [weak self] in self?.model.refresh() },
-            quit: { NSApp.terminate(nil) })
+            quit: { NSApp.terminate(nil) },
+            readBand: { [weak self] in self?.model.run(.now) },
+            stopReading: { [weak self] in self?.model.stopReading() },
+            fix: { [weak self] in self?.model.fix($0) })
         let host = NSHostingController(rootView: DropdownHost(model: model, actions: actions))
         host.sizingOptions = .preferredContentSize
         popover.contentViewController = host
@@ -61,7 +42,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(woke), name: NSWorkspace.didWakeNotification, object: nil)
         NSApp.mainMenu = menu()
-        model.refresh()
+        model.start()
+        openAtLogin()
         if CommandLine.arguments.contains("--show") {
             // The menu bar places the icon a moment after launch.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.toggle() }
@@ -74,7 +56,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
-    @objc private func woke() { model.refresh() }
+    @objc private func woke() { model.woke() }
+
+    /// A drain isn't left running without the app: it stops cleanly, and the band keeps the rest.
+    func applicationWillTerminate(_ notification: Notification) { model.stopReading() }
 
     @objc private func toggle() {
         guard let button = item?.button else { return }
@@ -123,6 +108,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 // For development: `--folder <path>` reads another folder than the installed one, and `--show`
 // opens the dropdown at launch.
 let arguments = CommandLine.arguments
+if arguments.contains("--remove-traces") {
+    removeTraces()
+    exit(0)
+}
 let chosen = arguments.firstIndex(of: "--folder").flatMap { index in
     arguments.indices.contains(index + 1) ? Folder(URL(fileURLWithPath: arguments[index + 1])) : nil
 }

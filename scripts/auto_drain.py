@@ -8,6 +8,8 @@ so the band gets only the commands it already sends.
 
     uv run python scripts/auto_drain.py            # one run, as the agent does
     uv run python scripts/auto_drain.py --now      # the same, without waiting until it is due
+    uv run python scripts/auto_drain.py --restore  # try again to put the sync position back
+    uv run python scripts/auto_drain.py --clock    # set the band's clock if it is wrong
     uv run python scripts/auto_drain.py --status   # print the saved state; no Bluetooth
 
 Configuration: auto-drain-config.json in ~/Library/Application Support/tether on a Mac,
@@ -52,6 +54,8 @@ from tether.band.autodrain import (
     Progress,
     Runner,
     State,
+    check_clock,
+    put_back,
     run_once,
 )
 
@@ -78,7 +82,7 @@ def folders(platform: str, home: Path, env: Mapping[str, str]) -> tuple[Path, Pa
 CONFIG, STATE, LOG = folders(sys.platform, Path.home(), os.environ)
 LOCK = STATE.with_name("drain.lock")
 PROGRESS = STATE.with_name("drain-progress.json")
-BUSY = 75  # exit code of `--now` while another drain runs
+BUSY = 75  # exit code of `--now`, `--restore` and `--clock` while another drain runs
 
 log = logging.getLogger("tether.auto_drain")
 
@@ -256,31 +260,41 @@ def print_status(state: State) -> None:
     print(f"copy to the server pending: {'yes' if state.pending_push else 'no'}")
 
 
-def drain_once(config: Config, lock: IO[str], *, now: bool) -> Outcome:
+def run_locked(config: Config, lock: IO[str], request: str | None) -> Outcome:
+    """A scheduled run, or what was asked for: "now", "restore" or "clock"."""
     state = State.load(STATE)
     progress = ProgressFile(PROGRESS)
-    run = run_once(
-        config,
-        state,
-        datetime.now(UTC),
-        make_runner(config.command_timeout_seconds, progress, lock),
-        make_notifier(config),
-        force=now,
-    )
+    run = make_runner(config.command_timeout_seconds, progress, lock)
+    work: Coroutine[Any, Any, Outcome]
+    if request == "restore":
+        work = put_back(config, state, run)
+    elif request == "clock":
+        work = check_clock(config, run)
+    else:
+        now, notify = datetime.now(UTC), make_notifier(config)
+        work = run_once(config, state, now, run, notify, force=request == "now")
     try:
-        outcome = asyncio.run(stoppable(run))
+        outcome = asyncio.run(stoppable(work))
     except asyncio.CancelledError:
         outcome = Outcome.STOPPED
     finally:
         progress.clear()
+    if request:
+        state.last_request_code = outcome.name.lower()
     state.save(STATE)
     return outcome
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--status", action="store_true", help="print the saved state and exit")
-    parser.add_argument("--now", action="store_true", help="drain even if none is due yet")
+    what = parser.add_mutually_exclusive_group()
+    what.add_argument("--status", action="store_true", help="print the saved state and exit")
+    for name, text in (
+        ("now", "drain even if none is due yet"),
+        ("restore", "put the sync position back, after a drain that could not"),
+        ("clock", "set the band's clock if it is wrong"),
+    ):
+        what.add_argument(f"--{name}", dest="request", action="store_const", const=name, help=text)
     parser.add_argument("--config", type=Path, default=CONFIG)
     args = parser.parse_args()
 
@@ -296,15 +310,15 @@ def main() -> int:
     lock = take_lock(LOCK)
     if lock is None:
         log.info("run: a drain is already running")
-        if args.now:
+        if args.request:
             print("A drain is already running.", file=sys.stderr)
             return BUSY
         return 0  # a scheduled run has nothing to do
     with lock:
-        outcome = drain_once(config, lock, now=args.now)
+        outcome = run_locked(config, lock, args.request)
     if outcome != Outcome.NOT_DUE:
         log.info("run: %s", outcome.value)
-        if args.now:
+        if args.request:
             print(f"Result: {outcome.value}.")
     return 0
 

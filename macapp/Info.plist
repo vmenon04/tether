@@ -21,6 +21,8 @@
     <!-- Lives in the menu bar, not in the Dock. -->
     <key>LSUIElement</key>
     <true/>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>Tether reads the data stored on your band.</string>
     <!-- The server is on this Mac, over plain http. -->
     <key>NSAppTransportSecurity</key>
     <dict>

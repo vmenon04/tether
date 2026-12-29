@@ -15,28 +15,46 @@ enum Palette {
 }
 
 public struct Actions {
-    let open, dashboards, retry, quit: () -> Void
+    let open, dashboards, retry, quit, readBand, stopReading: () -> Void
+    let fix: (Warning.Fix) -> Void
 
     public init(
         open: @escaping () -> Void = {}, dashboards: @escaping () -> Void = {},
-        retry: @escaping () -> Void = {}, quit: @escaping () -> Void = {}
+        retry: @escaping () -> Void = {}, quit: @escaping () -> Void = {},
+        readBand: @escaping () -> Void = {}, stopReading: @escaping () -> Void = {},
+        fix: @escaping (Warning.Fix) -> Void = { _ in }
     ) {
+        (self.readBand, self.stopReading, self.fix) = (readBand, stopReading, fix)
         (self.open, self.dashboards, self.retry, self.quit) = (open, dashboards, retry, quit)
     }
 }
 
+/// Everything the dropdown shows.
+public struct Screen: Equatable, Sendable {
+    public var status = Status.loading
+    public var warnings: [Warning] = []
+    /// What a running drain is doing, or nil.
+    public var reading: String?
+    /// How the last request ended, if that needs saying.
+    public var note: String?
+
+    public init() {}
+}
+
 public struct Dropdown: View {
-    let status: Status
+    let screen: Screen
     let actions: Actions
 
-    public init(status: Status, actions: Actions) {
-        self.status = status
+    public init(screen: Screen, actions: Actions) {
+        self.screen = screen
         self.actions = actions
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if !screen.warnings.isEmpty { warnings }
             content
+            if screen.status != .notInstalled { band.padding(.top, 10) }
             Divider().padding(.top, 14)
             footer.padding(.top, 10)
         }
@@ -47,18 +65,64 @@ public struct Dropdown: View {
     }
 
     @ViewBuilder private var content: some View {
-        switch status {
+        switch screen.status {
         case .loading: message("Loading…")
-        case .ready(let summary): numbers(summary)
+        case .ready(let summary, _): numbers(summary)
         case .notInstalled: message("Tether's server isn't installed on this Mac.")
         case .appTooOld: message("The server is newer than this app. Quit Tether and open it again.")
+        case .down where screen.warnings.contains(.serverDown): EmptyView()
         case .down:
             message("Tether's server isn't answering. It may still be starting.")
-            Button(action: actions.retry) { Text("Try again").underline() }
-                .buttonStyle(.plain)
-                .font(.system(size: 12))
-                .padding(.top, 8)
+            link("Try again", action: actions.retry).padding(.top, 8)
         }
+    }
+
+    private var warnings: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(screen.warnings, id: \.kind) { warning in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Circle().fill(Palette.warn).frame(width: 6, height: 6)
+                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 2 }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(warning.text())
+                            .font(.system(size: 13))
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let fix = warning.fix, screen.reading == nil || !fix.action.usesBand {
+                            link(fix.label) { actions.fix(fix.action) }
+                        }
+                    }
+                }
+            }
+            Divider().padding(.bottom, 4)
+        }
+        .padding(.bottom, 6)
+    }
+
+    /// Reading the band: the button, or how far it has got, or how it ended.
+    @ViewBuilder private var band: some View {
+        if let reading = screen.reading {
+            HStack(spacing: 6) {
+                Text(reading).foregroundStyle(.secondary)
+                Spacer()
+                link("Stop", action: actions.stopReading)
+            }
+            .font(.system(size: 12))
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                if let note = screen.note {
+                    Text(note).font(.system(size: 12)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                // Another drain would lose the position that still has to be put back.
+                if !screen.warnings.contains(.restoreFailed) {
+                    link("Read the band now", action: actions.readBand)
+                }
+            }
+        }
+    }
+
+    private func link(_ text: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(text).underline() }.buttonStyle(.plain).font(.system(size: 12))
     }
 
     @ViewBuilder private func numbers(_ summary: Summary) -> some View {
