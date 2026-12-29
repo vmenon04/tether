@@ -14,7 +14,7 @@ flowchart LR
   DB --> Grafana[Grafana]
 ```
 
-The whole design rests on one untested assumption: that macOS lets `band.py` use Bluetooth because Tether.app has permission. The [test for it](#bluetooth-permission) comes before any work on the app.
+The whole design rests on one assumption: that macOS lets `band.py` use Bluetooth because Tether.app has permission. That [holds on macOS 14](#bluetooth-permission), and must still be tested on macOS 15 and the newest version before a release.
 
 ## Terms
 
@@ -144,13 +144,15 @@ Releases are downloaded, not cloned with git, so the previous version can be kep
 
 macOS gives Bluetooth permission to a program. When one program starts another, macOS decides which of them the permission belongs to. Usually it is the [app that started the chain](https://www.qt.io/blog/the-curious-case-of-the-responsible-process), but there is a report of a Python program [not inheriting other permissions](https://developer.apple.com/forums/thread/805245) from a Swift app.
 
+**The result so far.** On macOS 14.4.1, on 2026-12-29, a minimal app started `band.py scan` the way `auto_drain.py` does. macOS held the app responsible for the script, although this Mac had already given Python the permission. The prompt named the app, and the scan found the band. There was no second prompt after reopening the app, or after replacing it with a new build signed with the same self-signed certificate. The app was built on the same Mac, not downloaded, and was not tried as a login item.
+
 **The test.** Build a minimal Tether.app that runs `band.py scan`, which sends nothing to the band, through `auto_drain.py`. It needs a person, a band, and a Mac that has never given Python this permission. It passes if:
 
 - the prompt names Tether, and the scan finds the band;
 - there is no second prompt after reopening the app, or after installing a new build;
 - the login item works, and macOS opens the app without a warning.
 
-Run it on macOS 15 and on the newest version. If the permission doesn't carry over, try starting Python without a new session, then putting Python inside the app. The last resort is to keep launchd and a permission that names Python, which works today.
+It still has to run on macOS 15 and on the newest version, with Tether.app itself. If the permission doesn't carry over, try starting Python without a new session, then putting Python inside the app. The last resort is to keep launchd and a permission that names Python, which works today.
 
 **Signing.** macOS recognises an app by its signature. The simplest kind, an "ad hoc" signature, changes with every build, so each update would probably lose the permission. A self-signed certificate stays the same. CI should sign every release with one long-lived certificate, kept in a GitHub secret with an offline copy.
 
@@ -325,19 +327,22 @@ Temporary tests on macOS 14.4.1, Apple Silicon. Nothing was sent to the band.
 | Does the app need Xcode? | No. A sample compiled with Apple's command line tools, but wasn't opened. |
 | Does the app's identity survive a new build? | Self-signed, yes. Ad hoc, no. |
 | Does curl mark downloads as coming from the internet? | No, for a local test file |
-| Does stopping `auto_drain.py` stop the drain? | No |
+| Does stopping `auto_drain.py` stop the drain? | It didn't. Fixed in pull request 2 of the plan. |
+| Does the app's Bluetooth permission cover `band.py`? | Yes, also after the app was replaced by a new build |
 | Does Tether refuse an unknown host name? | Not by default. It does with `ALLOWED_HOSTS` set, and Grafana does with the setting above. |
 
 Homebrew's package index, checked the same day, lists ready-made Mac packages for `postgresql@16`, `grafana` and `uv` only on Apple Silicon with macOS 15, 26 and 27.
 
 ### Not tested
 
-- Whether the Bluetooth permission covers `band.py`, and survives an update.
-- Whether a self-signed app opens without a warning and can be a login item.
+- Whether the Bluetooth permission covers `band.py` on macOS 15 and later.
+- Whether a self-signed app that was downloaded opens without a warning, and can be a login item.
 - What hourly drains cost the band's battery.
 - Any band other than the owner's.
 
 ### Docs that disagree with the code
+
+Fixed in pull request 1 of the plan:
 
 - `docs/operations.md` and `.env.example` offer `BAND_STALE_HOURS` and `BAND_HISTORY_DAYS`, but `compose.yaml` doesn't pass them on.
 - `api/trends.py` says Strain and steps count today so far. Only active minutes do.
