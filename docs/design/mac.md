@@ -1,6 +1,6 @@
 # Tether on a Mac
 
-Status: proposal, 2026-12-29. Pull requests 1 to 8 of the [plan](#plan) are built; there is nothing to install yet. It replaces the plan in issue #23.
+Status: proposal, 2026-12-29. Pull requests 1 to 9 of the [plan](#plan) are built. The installer is not announced anywhere yet. It replaces the plan in issue #23.
 
 You install Tether with one command. Your Mac reads the band over Bluetooth, stores the data and computes the numbers, with no Docker and no second computer. A menu-bar app shows last night when clicked and opens the full pages in a window. It needs an Apple Silicon Mac on macOS 15 or later and a WHOOP 5.0.
 

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Checks Tether's services on a Mac after `python -m tether.mac start`, then stops them. Used
+# Checks Tether's services on a Mac after scripts/install_mac.sh, then stops them. Used
 # by CI. Don't run it on an install you use: it kills services to see them come back.
 set -euo pipefail
 
 root="$HOME/Library/Application Support/tether"
 api=http://localhost:8000
 grafana=http://localhost:3001/grafana
-mac() { (cd "$root/current" && .venv/bin/python -m tether.mac "$@"); }
+mac() { "$HOME/.local/bin/tether-mac" "$@"; }
 
 until_ok() { # <seconds> <command...>
     local end=$((SECONDS + $1))
@@ -63,6 +63,14 @@ for service in postgres api; do
     until_ok 30 running
     echo "ok: $service came back after being killed"
 done
+
+log="$HOME/Library/Logs/tether/api.log"
+head -c 11000000 /dev/zero | tr '\0' x >>"$log"
+mac trim-logs
+curl -sf "$api/healthz" >/dev/null
+until_ok 10 grep -q healthz "$log"
+[ "$(stat -f %z "$log")" -lt 1000000 ]
+echo "ok: a large log is emptied, and the running api still writes to it"
 
 mac stop
 [ "$(mac status | grep -c ': not loaded$')" = 4 ]
