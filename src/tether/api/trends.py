@@ -28,8 +28,8 @@ RANGES = (7, 30, 90)
 DEFAULT_RANGE = 30
 REFERENCE_NIGHTS = 30
 SMOOTH_NIGHTS, SMOOTH_MINIMUM = 7, 4
-# Day totals whose newest day is still running (today so far, migration 0019): their
-# charts end yesterday, as the Today page shows yesterday's Strain and steps.
+# Day totals, whose charts end yesterday. Active minutes count today so far (migration
+# 0019); Strain and steps have no value until the next night is stored.
 DAY_SO_FAR = frozenset({"strain", "steps", "active_minutes"})
 # The everyday metrics, in page order: the headline scores, then body and activity.
 TRENDS = (
