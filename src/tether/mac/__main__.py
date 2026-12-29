@@ -1,5 +1,6 @@
 """`tether-mac`: Tether on a Mac without Docker. `install` is the last step of
-scripts/install_mac.sh; `run` and `trim-logs` are what the launchd agents call."""
+scripts/install_mac.sh, or `switch` if another version is installed; `run` and `trim-logs`
+are what the launchd agents call."""
 
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ from tether.mac.launcher import run_service
 from tether.mac.layout import Layout
 from tether.mac.services import SERVICES
 from tether.mac.setup import start, state, stop, trim_logs
+from tether.mac.update import check_for_update, record_url, update
 
 
 def finish_install(layout: Layout, answers: Answers) -> int:
@@ -29,12 +31,21 @@ def finish_install(layout: Layout, answers: Answers) -> int:
     return 0
 
 
+def finish_update(layout: Layout) -> int:
+    program = Path(sys.prefix).resolve().parent
+    if not update(layout, program):
+        return 1
+    print(f"\nTether {program.name} is running: {record_url(layout)}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tether-mac", description="Tether on this Mac.")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("status", help="what launchd says about each service")
     commands.add_parser("start", help="start the services, now and at every login")
     commands.add_parser("stop", help="stop the services until the next `start`")
+    commands.add_parser("update", help="move to the newest release; asks GitHub which that is")
     removing = commands.add_parser("uninstall", help="remove Tether; asks whether to keep the data")
     data = removing.add_mutually_exclusive_group()
     data.add_argument("--keep-data", dest="delete_data", action="store_false", default=None)
@@ -44,6 +55,7 @@ def main(argv: list[str] | None = None) -> int:
     installing.add_argument("--age", type=int, help="estimates the maximum heart rate, for Strain")
     installing.add_argument("--whoop-app", action="store_true")
     installing.add_argument("--replace-drain", action="store_true")
+    commands.add_parser("switch", help="used by the installer: update to this version")
     running = commands.add_parser("run", help="used by launchd: run one service")
     running.add_argument("service", choices=SERVICES)
     commands.add_parser("trim-logs", help="used by launchd: empty logs that have grown large")
@@ -55,6 +67,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "install":
         answers = Answers(args.timezone, args.age, args.whoop_app, args.replace_drain)
         return finish_install(layout, answers)
+    if args.command == "switch":
+        return finish_update(layout)
+    if args.command == "update":
+        return check_for_update(layout)
     if args.command == "uninstall":
         return 0 if uninstall(layout, input, delete_data=args.delete_data) else 1
     if args.command == "trim-logs":

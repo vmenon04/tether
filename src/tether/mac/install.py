@@ -10,11 +10,9 @@ import shlex
 import shutil
 import socket
 import time
-import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
-from importlib.metadata import version
 from pathlib import Path
 
 from tether.mac.layout import Layout, read_settings
@@ -48,6 +46,15 @@ def install(
     """Set up `program`, a folder in `releases/`, and start it. Also repairs an install."""
     replace_old_drain(layout, answers.replace_drain, ctl)
     stop(ctl)
+    record = configure(layout, program, answers)
+    start(layout, ctl)
+    return record
+
+
+def configure(layout: Layout, program: Path, answers: Answers | None = None) -> dict[str, object]:
+    """Make `program` the version in use, and write every file that belongs to a version.
+    Settings, passwords and data that exist are kept. The services must be stopped."""
+    answers = answers or Answers()
     layout.make_folders()
     link(layout.program, Path("releases") / program.name)
 
@@ -66,12 +73,11 @@ def install(
     settings = read_settings(layout.settings)
     record: dict[str, object] = {
         "schema": 1,
-        "version": version("tether"),
+        "version": program.name,
         "api_url": f"http://localhost:{settings['API_PORT']}",
         "grafana_url": f"http://localhost:{settings['GRAFANA_PORT']}/grafana/",
     }
     write(layout.record, json.dumps(record, indent=2) + "\n")
-    start(layout, ctl)
     return record
 
 
@@ -142,14 +148,17 @@ def write_command(layout: Layout) -> None:
     write(layout.command, f'#!/bin/sh\nexec {python} -m tether.mac "$@"\n', 0o755)
 
 
-def wait_until_up(url: str, seconds: float = START_SECONDS) -> bool:
+def wait_until_up(url: str, seconds: float = START_SECONDS, version: str | None = None) -> bool:
+    """Whether the api answers in time, from its database, and as `version` if given."""
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         try:
-            with urllib.request.urlopen(f"{url}/api/today", timeout=5):  # noqa: S310
-                return True
-        except (urllib.error.URLError, OSError):
-            time.sleep(1)
+            with urllib.request.urlopen(f"{url}/api/today", timeout=5) as answer:  # noqa: S310
+                if version in (None, json.load(answer).get("version")):
+                    return True
+        except (OSError, ValueError):
+            pass
+        time.sleep(1)
     return False
 
 

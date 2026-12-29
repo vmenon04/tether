@@ -73,6 +73,8 @@ jobs:
         run: bash scripts/check_mac_services.sh
       - name: Repair, uninstall and install again
         run: bash scripts/check_mac_install.sh dist
+      - name: Update, and go back when the new version is broken
+        run: bash scripts/check_mac_update.sh dist
       - name: Logs
         if: failure()
         run: tail -n 60 ~/Library/Logs/tether/*.log

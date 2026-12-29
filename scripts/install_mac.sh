@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Installs Tether on a Mac, without Docker. Running it again finishes or repairs an install.
+# Installs Tether on a Mac, without Docker. Running it again finishes or repairs an install;
+# a newer release's copy of it updates one, and puts the old version back if that fails.
 #
 #   curl -fsSL https://github.com/vmenon04/tether/releases/latest/download/install_mac.sh | bash
 #
@@ -55,12 +56,12 @@ check_mac() {
     command -v brew >/dev/null || fail "Tether needs Homebrew. Install it from https://brew.sh, then run this again."
 }
 
-check_existing() { # <replace: yes or empty>
-    local installed
+check_existing() { # <replace: yes or empty>; sets $installed
     if [ -L "$root/current" ]; then
         installed="$(basename "$(readlink "$root/current")")"
-        if [ "$installed" != "$version" ]; then
-            fail "Tether $installed is installed. This installer can't change its version to $version yet."
+        if [ "$installed" != "$version" ] &&
+            [ "$(printf '%s\n' "$installed" "$version" | sort -V | tail -n 1)" = "$installed" ]; then
+            fail "Tether $installed is installed, which is newer than $version. Going back to an older version isn't supported."
         fi
     fi
     if [ -z "$1" ] && { grep -qs '"host"' "$root/auto-drain-config.json" ||
@@ -107,7 +108,7 @@ install_program() { # <archive or empty>
 }
 
 main() {
-    local yes="" zone="" age="" whoop_app="" replace="" archive="" answer="" first=""
+    local yes="" zone="" age="" whoop_app="" replace="" archive="" answer="" first="" installed=""
     while [ $# -gt 0 ]; do
         case "$1" in
             --yes) yes=yes ;;
@@ -143,7 +144,11 @@ main() {
 
     if [ -z "$yes" ]; then
         (: </dev/tty) 2>/dev/null || fail "There is no terminal to ask questions in. Use --yes to accept the defaults."
-        cat <<TEXT
+        if [ -n "$installed" ] && [ "$installed" != "$version" ]; then
+            ask "Update Tether from $installed to $version? [y/N]" n
+            is_yes "$answer" || fail "Nothing was changed."
+        else
+            cat <<TEXT
 This installs Tether $version on this Mac:
   - Homebrew packages, where missing: postgresql@16, grafana, uv
   - Tether and its data, in $root
@@ -154,8 +159,9 @@ Its pages have no login. Only this Mac can open them, but that includes other
 accounts on it.
 
 TEXT
-        ask "Continue? [y/N]" n
-        is_yes "$answer" || fail "Nothing was changed."
+            ask "Continue? [y/N]" n
+            is_yes "$answer" || fail "Nothing was changed."
+        fi
         if [ -n "$first" ]; then
             if [ -z "$zone" ]; then
                 zone="$(readlink /etc/localtime)"
@@ -184,12 +190,16 @@ TEXT
     install_packages
     install_program "$archive"
 
+    cd "$root/releases/$version"
+    if [ -n "$installed" ] && [ "$installed" != "$version" ]; then
+        .venv/bin/python -m tether.mac switch </dev/null
+        return
+    fi
     set -- install
     [ -z "$zone" ] || set -- "$@" --timezone "$zone"
     [ -z "$age" ] || set -- "$@" --age "$age"
     [ -z "$whoop_app" ] || set -- "$@" --whoop-app
     [ -z "$replace" ] || set -- "$@" --replace-drain
-    cd "$root/releases/$version"
     .venv/bin/python -m tether.mac "$@" </dev/null
 }
 
