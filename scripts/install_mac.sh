@@ -152,6 +152,7 @@ main() {
 This installs Tether $version on this Mac:
   - Homebrew packages, where missing: postgresql@16, grafana, uv
   - Tether and its data, in $root
+  - the app that shows your numbers, in ~/Applications
   - services that start when you log in: a database, Tether and Grafana
   - the command ~/.local/bin/tether-mac
 

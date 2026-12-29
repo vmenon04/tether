@@ -332,6 +332,28 @@ def release(layout: Layout) -> Path:
     return folder
 
 
+def fake_app(program: Path) -> None:
+    inside = program / "Tether.app" / "Contents"
+    inside.mkdir(parents=True)
+    (inside / "Info.plist").write_text(program.name)
+
+
+def app_version(layout: Layout) -> str:
+    return (layout.app / "Contents" / "Info.plist").read_text()
+
+
+def test_the_app_comes_and_goes_with_the_install(layout: Layout, release: Path) -> None:
+    fake_app(release)
+    for _ in range(2):  # the second time replaces it
+        install(layout, release, Answers("Europe/Paris"), Launchd())
+        assert app_version(layout) == "1.2.3"
+        assert [path.name for path in layout.app.parent.iterdir()] == ["Tether.app"]
+    other = layout.app.with_name("Other.app")
+    other.mkdir()
+    assert uninstall(layout, lambda question: "", ctl=Launchd())
+    assert [path.name for path in layout.app.parent.iterdir()] == ["Other.app"]
+
+
 def test_install_sets_everything_up_and_starts_it(layout: Layout, release: Path) -> None:
     launchd = Launchd()
     record = install(layout, release, Answers("Europe/Paris", 40), launchd)
@@ -659,10 +681,12 @@ def updating(layout: Layout) -> Updating:
 def test_an_update_switches_and_keeps_the_version_before(updating: Updating) -> None:
     releases = updating.layout.root / "releases"
     (releases / "1.0.0").mkdir()
+    fake_app(releases / "1.3.0")
     settings = updating.layout.settings.read_text()
     assert updating.run()
     assert updating.events == ["save", "migrate", "up 1.3.0"]
     assert updating.version() == "1.3.0"
+    assert app_version(updating.layout) == "1.3.0"
     assert updating.agent.read_bytes().startswith(b"<?xml")
     assert updating.layout.settings.read_text() == settings
     assert {p.name for p in releases.iterdir()} == {"1.2.3", "1.3.0"}
@@ -677,9 +701,12 @@ def test_a_failed_update_puts_everything_back(
     updating: Updating, migration: BaseException | None, starts: bool
 ) -> None:
     handler = signal.getsignal(signal.SIGTERM)
+    for name in ("1.2.3", "1.3.0"):
+        fake_app(updating.layout.root / "releases" / name)
     assert not updating.run(migration=migration, starts=starts)
     assert updating.events[-2:] == ["restore before-1.3.0.dump", "up 1.2.3"]
     assert updating.version() == "1.2.3"
+    assert app_version(updating.layout) == "1.2.3"
     assert updating.agent.read_text() == "as 1.2.3 wrote it"
     assert set(updating.launchd.loaded) == set(AGENTS)
     assert signal.getsignal(signal.SIGTERM) == handler

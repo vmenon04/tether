@@ -67,7 +67,8 @@ jobs:
       - name: Install, as a release would be
         # Piped, as with curl. --from stands in for the download.
         run: |
-          archive="$(scripts/build_mac_release.sh HEAD dist)"
+          macapp/build.sh dist
+          archive="$(scripts/build_mac_release.sh HEAD dist dist/Tether.app)"
           bash -s -- --yes --age 40 --from "$archive" < dist/install_mac.sh
       - name: The services work, restart and stop
         run: bash scripts/check_mac_services.sh
@@ -92,6 +93,8 @@ jobs:
           dist/Tether.app/Contents/MacOS/Tether --folder "$(mktemp -d)" --show &
           sleep 10
           kill $!
+      - name: Signed as a release is, a new build is the same app
+        run: scripts/check_mac_signature.sh signed
 
   images:
     needs: [check, secrets]

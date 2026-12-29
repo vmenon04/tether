@@ -25,6 +25,11 @@ grep -q '^HR_MAX_ESTIMATE=180$' "$root/tether.env" # 208 - 0.7 x 40
 "$root/current/.venv/bin/python" -c 'import bleak'
 "$root/current/.venv/bin/python" "$root/current/scripts/auto_drain.py" --status | grep -q never
 
+app="$HOME/Applications/Tether.app"
+codesign --verify --strict "$app"
+pgrep -qf "$app/Contents/MacOS/Tether"
+echo "ok: the app is installed, intact and running"
+
 install
 number "CREATE TABLE kept (v int); INSERT INTO kept VALUES (42)" >/dev/null
 rm "$root/current" "$root/releases"/*/.unpacked
@@ -36,7 +41,7 @@ echo "ok: installing again repairs, and keeps the data and passwords"
 
 touch "$root/captures/a-recording"
 "$mac" uninstall --keep-data
-[ ! -e "$mac" ] && [ ! -e "$root/current" ] && [ ! -e "$root/releases" ]
+[ ! -e "$app" ] && [ ! -e "$mac" ] && [ ! -e "$root/current" ] && [ ! -e "$root/releases" ]
 if ls "$HOME"/Library/LaunchAgents/local.tether.* 2>/dev/null; then exit 1; fi
 if launchctl list | grep local.tether; then exit 1; fi
 [ -e "$root/captures/a-recording" ]
@@ -48,7 +53,7 @@ if echo no | "$mac" uninstall --delete-data; then exit 1; fi
 [ -e "$root/captures/a-recording" ]
 echo delete | "$mac" uninstall --delete-data
 [ ! -e "$root" ] && [ ! -e "$HOME/Library/Logs/tether" ] && [ ! -e "$mac" ]
-if pgrep -fl "Application Support/tether"; then exit 1; fi
+if pgrep -fl "Application Support/tether|Tether.app"; then exit 1; fi
 echo "ok: deleting needs the word, and leaves nothing"
 
 good="$archive"

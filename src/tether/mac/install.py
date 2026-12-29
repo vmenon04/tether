@@ -9,6 +9,7 @@ import os
 import shlex
 import shutil
 import socket
+import subprocess
 import time
 import urllib.request
 from collections.abc import Callable
@@ -70,6 +71,7 @@ def configure(layout: Layout, program: Path, answers: Answers | None = None) -> 
     prepare(layout, chosen)
     write_drain_config(layout, answers.whoop_app)
     write_command(layout)
+    place_app(layout, program)
     settings = read_settings(layout.settings)
     record: dict[str, object] = {
         "schema": 1,
@@ -150,6 +152,34 @@ def write_command(layout: Layout) -> None:
     write(layout.command, f'#!/bin/sh\nexec {python} -m tether.mac "$@"\n', 0o755)
 
 
+def place_app(layout: Layout, program: Path) -> None:
+    """Put a version's app in ~/Applications, or remove the app if that version has none."""
+    quit_app(layout)
+    source = program / layout.app.name
+    if source.exists():
+        layout.app.parent.mkdir(exist_ok=True)
+        new = layout.app.with_name(".Tether.app.new")
+        shutil.rmtree(new, ignore_errors=True)
+        shutil.copytree(source, new, symlinks=True)
+        shutil.rmtree(layout.app, ignore_errors=True)
+        new.rename(layout.app)
+    else:
+        shutil.rmtree(layout.app, ignore_errors=True)
+
+
+def quit_app(layout: Layout) -> None:
+    pattern = str(layout.app / "Contents" / "MacOS" / "Tether")
+    subprocess.run(["/usr/bin/pkill", "-f", pattern], check=False)  # noqa: S603
+
+
+def open_app(layout: Layout) -> bool:
+    """In the background. It can fail without harm: nobody may be logged in at the screen."""
+    if not layout.app.exists():
+        return False
+    command = ["/usr/bin/open", "-g", str(layout.app)]
+    return subprocess.run(command, capture_output=True, check=False).returncode == 0  # noqa: S603
+
+
 def wait_until_up(url: str, seconds: float = START_SECONDS, version: str | None = None) -> bool:
     """Whether the api answers in time, from its database, and as `version` if given."""
     deadline = time.monotonic() + seconds
@@ -188,6 +218,8 @@ def uninstall(
     for name in AGENTS:
         (layout.agents / f"{label(name)}.plist").unlink(missing_ok=True)
     layout.command.unlink(missing_ok=True)
+    quit_app(layout)
+    shutil.rmtree(layout.app, ignore_errors=True)
     if delete_data:
         shutil.rmtree(layout.root)
         shutil.rmtree(layout.logs, ignore_errors=True)

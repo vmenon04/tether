@@ -16,7 +16,7 @@ from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from types import FrameType
 
-from tether.mac.install import configure, link, wait_until_up
+from tether.mac.install import configure, link, place_app, wait_until_up
 from tether.mac.launcher import migrate, wait_for_postgres
 from tether.mac.layout import DATABASE, Layout, read_settings
 from tether.mac.services import AGENTS, app_env, base_env, label
@@ -143,6 +143,7 @@ def go_back(
     for path in replaced_files(layout):
         if path not in files:  # the new version added it
             path.unlink(missing_ok=True)
+    place_app(layout, layout.program.resolve())
     start(layout, ctl, ["postgres"])
     ready(layout)
     if database:

@@ -42,10 +42,10 @@ jobs:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
 
   mac:
-    # What scripts/install_mac.sh downloads, and that script itself.
+    # What scripts/install_mac.sh downloads, with the signed app in it, and that script itself.
     needs: release-please
     if: needs.release-please.outputs.created == 'true'
-    runs-on: ubuntu-latest
+    runs-on: macos-15
     permissions:
       contents: write
     env:
@@ -55,7 +55,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: v${{ env.VERSION }}
-      - run: scripts/build_mac_release.sh HEAD dist
+      - name: Build and sign the app
+        env:
+          MAC_CERTIFICATE: ${{ secrets.MAC_CERTIFICATE }}
+          MAC_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+        run: |
+          SIGN_IDENTITY="$(macapp/import_certificate.sh)"
+          export SIGN_IDENTITY
+          macapp/build.sh dist
+      - run: scripts/build_mac_release.sh HEAD dist dist/Tether.app
       - run: gh release upload "v$VERSION" "dist/tether-$VERSION.tar.gz" dist/install_mac.sh --clobber
 
   publish:
