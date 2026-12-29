@@ -1,0 +1,139 @@
+import XCTest
+
+@testable import TetherCore
+
+/// The same files tests/test_today.py holds the server to.
+private func sample(_ name: String) throws -> Data {
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("../../../tests/samples")
+    return try Data(contentsOf: root.appendingPathComponent(name))
+}
+
+private func time(_ text: String) -> Date { ISO8601DateFormatter().date(from: text)! }
+
+final class SummaryTests: XCTestCase {
+    private func values(_ rows: [Summary.Row]) -> [String] {
+        rows.map { $0.unit.isEmpty ? $0.value : "\($0.value) \($0.unit)" }
+    }
+
+    func testAnOrdinaryMorning() throws {
+        let today = try Today.decode(sample("today.json"))
+        let now = time("2026-12-29T14:12:00Z")
+        let summary = Summary(today, lastDrain: now.addingTimeInterval(-48 * 60), now: now)
+        XCTAssertEqual(summary.title, "Last night")
+        XCTAssertEqual(values(summary.night), ["7 h 12", "71", "62 ms", "51 bpm"])
+        XCTAssertEqual(summary.night.map(\.tone), [.good, .good, .none, .none])
+        XCTAssertEqual(values(summary.activity), ["88", "12 min"])
+        XCTAssertEqual(summary.battery, "64%")
+        XCTAssertEqual(summary.freshness, "Band read 48 min ago")
+        XCTAssertNil(summary.empty)
+    }
+
+    func testAnOldNightSaysSoAndMissingNumbersAreNotZero() throws {
+        let today = try Today.decode(sample("today_old.json"))
+        let now = time("2026-12-29T18:00:00Z")
+        let summary = Summary(today, lastDrain: now, now: now)
+        XCTAssertEqual(summary.title, "Night to Sun 27 Dec")
+        XCTAssertEqual(values(summary.night)[1], "–")
+        XCTAssertEqual(values(summary.activity)[0], "–")
+        XCTAssertFalse(summary.activity.contains { $0.label.contains("today") || $0.label.contains("yesterday") })
+        // The band was read just now but had nothing new: the age of the data is what matters.
+        XCTAssertEqual(summary.freshness, "Newest data 2 days ago")
+        XCTAssertTrue(summary.stale)
+    }
+
+    func testBeforeTheFirstNight() throws {
+        let summary = Summary(try Today.decode(sample("today_empty.json")), lastDrain: nil, now: Date())
+        XCTAssertNotNil(summary.empty)
+        XCTAssertNil(summary.battery)
+        XCTAssertEqual(summary.freshness, "No data from the band yet")
+    }
+
+    func testHours() {
+        XCTAssertEqual(Summary.hours(6.5), "6 h 30")
+        XCTAssertEqual(Summary.hours(6.999), "7 h 00")  // not "6 h 60"
+    }
+
+    func testAgo() {
+        let now = Date()
+        func ago(_ minutes: Double) -> String { Summary.ago(now.addingTimeInterval(-minutes * 60), now) }
+        XCTAssertEqual(ago(0.2), "just now")
+        XCTAssertEqual(ago(-5), "just now")  // a clock that is a little ahead
+        XCTAssertEqual(ago(59), "59 min ago")
+        XCTAssertEqual(ago(47 * 60), "47 h ago")
+        XCTAssertEqual(ago(49 * 60), "2 days ago")
+    }
+}
+
+final class ServerTests: XCTestCase {
+    private var folder = Folder(FileManager.default.temporaryDirectory)
+
+    override func setUpWithError() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        folder = Folder(url)
+    }
+
+    override func tearDownWithError() throws {
+        try FileManager.default.removeItem(at: folder.url)
+    }
+
+    private func write(_ name: String, _ text: String) throws {
+        try Data(text.utf8).write(to: folder.url.appendingPathComponent(name))
+    }
+
+    /// As src/tether/mac/install.py writes it.
+    private func install() throws {
+        try write("install.json", """
+            {"schema": 1, "version": "0.21.0", "api_url": "http://localhost:8001",
+             "grafana_url": "http://localhost:3001/grafana/"}
+            """)
+    }
+
+    private func status(_ code: Int, _ body: Data) async -> Status {
+        await Server(folder: folder, get: { url in
+            XCTAssertEqual(url.absoluteString, "http://localhost:8001/api/today")
+            return (body, code)
+        }).status()
+    }
+
+    func testWithoutAnInstallNothingIsAsked() async {
+        let status = await Server(folder: folder, get: { _ in fatalError() }).status()
+        XCTAssertEqual(status, .notInstalled)
+    }
+
+    func testReady() async throws {
+        try install()
+        // As State.save writes it, microseconds and all.
+        try write("auto-drain-state.json", #"{"last_success": "2026-12-29T13:24:00.123456+00:00", "alerted": {}}"#)
+        XCTAssertEqual(folder.lastDrain(), time("2026-12-29T13:24:00Z"))
+        let status = await status(200, try sample("today.json"))
+        guard case .ready(let summary) = status else { return XCTFail("\(status)") }
+        XCTAssertTrue(summary.freshness.hasPrefix("Band read"))
+    }
+
+    func testProblems() async throws {
+        try install()
+        let unavailable = await status(503, Data(#"{"status": "unavailable"}"#.utf8))
+        XCTAssertEqual(unavailable, .down)
+        let nonsense = await status(200, Data("<html>".utf8))
+        XCTAssertEqual(nonsense, .down)
+        let newer = await status(200, Data(#"{"schema": 2, "nothing": "else"}"#.utf8))
+        XCTAssertEqual(newer, .appTooOld)
+        let offline = await Server(folder: folder, get: { _ in throw URLError(.cannotConnectToHost) }).status()
+        XCTAssertEqual(offline, .down)
+    }
+
+    func testItAsksSoonerWhileSomethingIsWrong() {
+        XCTAssertLessThan(delay(after: .down), 60)
+    }
+
+    func testOnlyTheServersPagesStayInTheWindow() {
+        let server = URL(string: "http://localhost:8000")!
+        func stays(_ text: String) -> Bool { staysInWindow(URL(string: text)!, server: server) }
+        XCTAssertTrue(stays("http://localhost:8000/trends?days=7"))
+        XCTAssertFalse(stays("http://localhost:3001/grafana/"))
+        XCTAssertFalse(stays("https://github.com/vmenon04/tether"))
+        XCTAssertFalse(stays("file:///etc/passwd"))
+    }
+}
