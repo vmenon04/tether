@@ -25,6 +25,7 @@ from tests.fake_band import FAILURE, MEMFAULT, FakeBand, capture_lines, install
 from tether.band.autodrain import Config as AutodrainConfig
 from tether.band.autodrain import (
     Outcome,
+    Progress,
     classify_drain,
     classify_scan,
     drain_command,
@@ -313,6 +314,22 @@ def test_captures_go_to_the_configured_folder_and_the_band_sees_no_difference(
     assert (directory / "diagnostics.json").exists()
     assert len(list(Path("captures").iterdir())) == 1  # only the first run's
     assert f"restore '{directory}'" in result.output  # can be pasted, spaces and all
+
+
+def test_the_automatic_drain_can_follow_what_a_drain_prints(run: Runner, band: FakeBand) -> None:
+    band.chunks, band.restores = 230, True
+    result = run("drain", "--yes", "--no-prompt", "--restore")
+    progress = Progress()
+    progress.start(["python", "scripts/band.py", "drain"])
+    phases = []
+    for line in result.output.splitlines():
+        progress.read(line)
+        if progress.phase not in phases:
+            phases.append(progress.phase)
+    assert phases == ["connecting", "reading", "restoring"]
+    assert progress.pages_pending == band.write_page - 4990
+    assert progress.chunks == 200  # printed every hundred
+    assert progress.megabytes >= 0
 
 
 def test_drain_stops_at_the_chunk_limit(run: Runner, band: FakeBand) -> None:

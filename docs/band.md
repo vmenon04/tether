@@ -99,6 +99,8 @@ Stopping the agent during a drain also stops the drain and disconnects the band.
    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.tether.auto-drain.plist
    ```
 
+To drain without waiting until one is due, run `uv run python scripts/auto_drain.py --now`. Only one drain runs at a time, whatever starts it; `--now` says so and exits with code 75 if one is running. While it runs, `drain-progress.json`, next to the state, says how far it has got.
+
 It runs only while the Mac is awake and you are logged in; asleep, it catches up at the next run. The band keeps about three weeks of history, so a few missed days lose nothing.
 
 ### Switch it off

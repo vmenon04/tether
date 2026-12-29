@@ -16,6 +16,7 @@ from tether.band.autodrain import (
     Alert,
     Config,
     Outcome,
+    Progress,
     State,
     classify_drain,
     classify_scan,
@@ -401,3 +402,25 @@ def test_config_ignores_settings_it_does_not_know(
     assert Config.load(path).host is None
     assert "hots, ntfy_tokn" in caplog.text
     assert "secret" not in caplog.text
+
+
+async def test_a_drain_asked_for_does_not_wait_until_one_is_due() -> None:
+    asked, scheduled = Fake(), Fake()
+    await go(scheduled, State())
+    state = State(last_success=NOW - timedelta(minutes=5))
+    outcome = await run_once(CONFIG, state, NOW, asked.run, asked.notify, force=True)
+    assert outcome == Outcome.DRAINED
+    assert asked.calls == scheduled.calls
+
+
+async def test_the_state_names_the_outcome_for_programs() -> None:
+    state = State()
+    await go(Fake(scan=5), state)
+    assert state.last_outcome_code == "no_permission"
+
+
+def test_progress_ignores_lines_it_does_not_know() -> None:
+    progress = Progress()
+    for line in ("", "Found WHOOP 5A", "chunks", "  battery 50.0%, band clock 2026"):
+        progress.read(line)
+    assert progress == Progress()
