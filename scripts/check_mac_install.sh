@@ -70,10 +70,18 @@ touch "$root/captures/a-recording"
 [ ! -e "$app" ] && [ ! -e "$mac" ] && [ ! -e "$root/current" ] && [ ! -e "$root/releases" ]
 if ls "$HOME"/Library/LaunchAgents/local.tether.* 2>/dev/null; then exit 1; fi
 if launchctl list | grep local.tether; then exit 1; fi
+if defaults read local.tether.app 2>/dev/null; then exit 1; fi
+# macOS may keep the entry of a removed login item, but then as disabled.
+sudo sfltool dumpbtm | awk '
+    /^ *#[0-9]+:/ { if (ours) print state; ours = 0 }
+    /local\.tether\.app/ { ours = 1 }
+    /Disposition:/ { state = $0 }
+    END { if (ours) print state }' >"$dist/login"
+cat "$dist/login"
+if grep -q "\[enabled" "$dist/login"; then exit 1; fi
 [ -e "$root/captures/a-recording" ]
 install
 [ "$(number "SELECT v FROM kept")" = 42 ]
-if defaults read local.tether.app 2>/dev/null; then exit 1; fi
 echo "ok: uninstalling can keep the data, and a later install finds it"
 
 if echo no | "$mac" uninstall --delete-data; then exit 1; fi
