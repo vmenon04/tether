@@ -66,6 +66,11 @@ jobs:
       - run: scripts/build_mac_release.sh HEAD dist dist/Tether.app
       - run: gh release upload "v$VERSION" "dist/tether-$VERSION.tar.gz" dist/install_mac.sh --clobber
 
+  mac-download:
+    # The upload above, installed on another Mac as people install it.
+    needs: mac
+    uses: ./.github/workflows/mac-download.yml
+
   publish:
     needs: release-please
     if: >-
