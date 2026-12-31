@@ -42,28 +42,50 @@ MainActor.assumeIsolated {
             $0.warnings = [.nothingRecorded(since: newest)]
         }
         add("down", .down) { $0.warnings = [.serverDown] }
-        var setups: [(String, Setup, Int)] = []
-        func add(_ name: String, weeks: Int = 0, _ change: (inout Setup) -> Void) {
+        guard case .ready(_, let night) = today, case .ready(_, let none) = empty else { fatalError("samples") }
+        var setups: [(String, Setup, Bool, Double)] = []
+        func add(_ name: String, _ step: Setup.Step, older: Bool = false, _ change: (inout Setup) -> Void = { _ in }) {
             var setup = Setup()
+            setup.step = step
             change(&setup)
-            setups.append((name, setup, weeks))
+            setups.append((name, setup, older, 2.3))
         }
-        add("setup-pair") { _ in }
-        add("setup-whoop") {
-            $0.whoopApp = true
-            $0.ended(.clock, code: "out_of_range")
+        func read(_ setup: inout Setup) {
+            setup.started(.now)
+            setup.ended(.now, code: "drained", now: Date(timeIntervalSince1970: 0))
         }
-        add("setup-read") { $0.step = .read }
-        add("setup-older", weeks: 1) { $0.step = .read }
-        add("setup-reading") {
-            $0.step = .read
-            $0.busy = "Reading the band, about 24 min left"
+        add("setup-1-question", .question)
+        add("setup-2-pair", .pair)
+        add("setup-2-pair-refused", .pair) { $0.pairing = .refused }
+        add("setup-2-pair-still", .pair) { $0.pairing = .stillLooking }
+        add("setup-2-pair-accepting", .pair) { $0.pairing = .accepting }
+        add("setup-2-pair-problem", .pair) {
+            $0.started(.pair)
+            $0.ended(.pair, code: "no_permission", now: Date())
         }
-        add("setup-done") { $0.step = .done }
-        for (name, setup, weeks) in setups {
+        add("setup-3-read", .read)
+        add("setup-3-read-older", .read, older: true)
+        add("setup-3-reading", .read) { $0.reading = .init(fraction: 0.38, minutesLeft: 24) }
+        add("setup-4-waiting", .read) { read(&$0) }
+        add("setup-4-night", .read) {
+            read(&$0)
+            $0.received(night, now: Date())
+        }
+        add("setup-4-none", .read) {
+            read(&$0)
+            $0.received(none, now: Date())
+        }
+        // The moments of one round of the animation.
+        for frame in 0..<60 {
+            var setup = Setup()
+            (setup.step, setup.pairing) = (.pair, .looking)
+            setups.append((String(format: "tapping-%02d", frame), setup, false, Double(frame) / 15))
+        }
+        for (name, setup, older, moment) in setups {
             // In a window: an image alone can't show the text field.
-            for (look, scheme) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
-                let host = NSHostingView(rootView: SetupView(setup: setup, actions: SetupActions(), weeks: weeks))
+            for (look, scheme) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")]
+            where scheme == "light" || !name.hasPrefix("tapping") {
+                let host = NSHostingView(rootView: SetupView(setup: setup, actions: SetupActions(), older: older, moment: moment))
                 let window = NSWindow(
                     contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.titled, .closable],
                     backing: .buffered, defer: false)

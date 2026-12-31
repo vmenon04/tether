@@ -68,6 +68,8 @@ class Settings(BaseSettings):
     # either side, so nights split between captures are read whole.
     captures_dir: Path = Path("/captures")
     capture_poll_minutes: int = 5
+    # Leave captures alone that changed less than this many seconds ago: still being written.
+    capture_settle_seconds: float = 0.0
     capture_import_days: int = 3
 
     log_level: str = "INFO"

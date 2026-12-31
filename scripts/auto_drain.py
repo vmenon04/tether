@@ -55,6 +55,7 @@ from tether.band.autodrain import (
     Runner,
     State,
     check_clock,
+    pair,
     put_back,
     run_once,
 )
@@ -82,7 +83,7 @@ def folders(platform: str, home: Path, env: Mapping[str, str]) -> tuple[Path, Pa
 CONFIG, STATE, LOG = folders(sys.platform, Path.home(), os.environ)
 LOCK = STATE.with_name("drain.lock")
 PROGRESS = STATE.with_name("drain-progress.json")
-BUSY = 75  # exit code of `--now`, `--restore` and `--clock` while another drain runs
+BUSY = 75  # exit code of what is asked for while another drain runs
 
 log = logging.getLogger("tether.auto_drain")
 
@@ -263,7 +264,7 @@ def print_status(state: State) -> None:
 def run_locked(
     config: Config, lock: IO[str], request: str | None, reread_hours: float = 0.0
 ) -> Outcome:
-    """A scheduled run, or what was asked for: "now", "restore" or "clock"."""
+    """A scheduled run, or what was asked for: "now", "restore", "clock" or "pair"."""
     state = State.load(STATE)
     progress = ProgressFile(PROGRESS)
     run = make_runner(config.command_timeout_seconds, progress, lock)
@@ -272,6 +273,8 @@ def run_locked(
         work = put_back(config, state, run)
     elif request == "clock":
         work = check_clock(config, run)
+    elif request == "pair":
+        work = pair(config, run)
     else:
         now, notify = datetime.now(UTC), make_notifier(config)
         force = request == "now"
@@ -298,6 +301,7 @@ def main() -> int:
         ("now", "drain even if none is due yet"),
         ("restore", "put the sync position back, after a drain that could not"),
         ("clock", "set the band's clock if it is wrong"),
+        ("pair", "the same, but keep trying for five minutes until the band is in pairing mode"),
     ):
         what.add_argument(f"--{name}", dest="request", action="store_const", const=name, help=text)
     parser.add_argument(

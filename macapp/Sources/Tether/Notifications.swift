@@ -8,6 +8,21 @@ final class Notifications {
     private static let key = "notified"  // each kind of warning, and when it was last sent
     private var asking = false
 
+    /// Asked when the first read begins, which promises a notification.
+    func ask() {
+        guard Bundle.main.bundleIdentifier != nil else { return }
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    }
+
+    func firstNight() {
+        guard Bundle.main.bundleIdentifier != nil else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Tether"
+        content.body = "Your first night is ready."
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: "first-night", content: content, trigger: nil))
+    }
+
     func send(_ warnings: [Warning]) {
         // Without a bundle, as with `swift run`, the notification centre ends the program.
         guard Bundle.main.bundleIdentifier != nil, !asking else { return }

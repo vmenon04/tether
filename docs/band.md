@@ -101,7 +101,7 @@ Stopping the agent during a drain also stops the drain and disconnects the band.
 
 To drain without waiting until one is due, run `uv run python scripts/auto_drain.py --now`. Only one drain runs at a time, whatever starts it; `--now` says so and exits with code 75 if one is running. While it runs, `drain-progress.json`, next to the state, says how far it has got.
 
-Two more things can be asked for in the same way: `--restore` tries again to put the sync position back after a drain that could not, and `--clock` sets the band's clock if it is wrong, as after a flat battery.
+Two more things can be asked for in the same way: `--restore` tries again to put the sync position back after a drain that could not, and `--clock` sets the band's clock if it is wrong, as after a flat battery. `--pair` does the same, but keeps trying for five minutes: start it, then tap the band until it flashes blue.
 
 It runs only while the Mac is awake and you are logged in; asleep, it catches up at the next run. The band keeps about three weeks of history, so a few missed days lose nothing.
 

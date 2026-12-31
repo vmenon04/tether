@@ -59,10 +59,10 @@ The app walks through pairing. This happens in the app so that macOS asks for Bl
 
 1. Allow Bluetooth.
 2. On the phone, close the WHOOP app and turn Bluetooth off.
-3. Tap the band until its light flashes blue, then press Pair.
+3. Press Start, then tap the band until its light flashes blue.
 4. Accept the macOS pairing request if one appears.
 
-Pair runs `band.py clock`, which pairs and also sets the band's clock if it is wrong, because a band without a clock records nothing. Pairing mode restarts the band and can stop recording for 10 to 70 minutes, which the app mentions.
+Start runs `auto_drain.py --pair`, which repeats `band.py clock` for up to five minutes, so nobody has to press a button at the right moment. The window says what it finds: no band, a band that is not in pairing mode, or a pairing to accept. `band.py clock` pairs and also sets the band's clock if it is wrong, because a band without a clock records nothing. Pairing mode restarts the band and can stop recording for 10 to 70 minutes, which the app mentions.
 
 | Problem | Message |
 | --- | --- |
@@ -77,14 +77,14 @@ A day of history takes about 6.5 minutes to read, so a full band takes about two
 
 The setup window opens by itself the first time, and later from the dropdown.
 
-Someone who used the WHOOP app until yesterday has little left to read, because the app already moved the sync position. The older history is still on the band. Setup offers to re-read one, two or three weeks of it and asks the person to type `reread`. `band.py` checks the word, as it does in a terminal. Without this, Recovery first appears after six nights.
+Someone who used the WHOOP app until yesterday has little left to read, because the app already moved the sync position. The older history is still on the band. Setup offers to re-read all three weeks of it and asks the person to type `reread`. `band.py` checks the word, as it does in a terminal. Without this, Recovery first appears after six nights.
 
 | Problem | Message |
 | --- | --- |
 | Disconnected | "The band disconnected. Everything read so far is saved. Tether will continue within the hour, or press Read the band now." |
 | The band sends nothing | "The band sent no history. Nothing was lost, but Tether can't fix this from here." Links to the record. |
 
-Nights appear within about five minutes of the drain ending. Until there is enough data, the page gives the reason: no night yet, Recovery needs five earlier nights, or Strain needs the next night.
+Nights appear within a minute or two of the drain ending: on a Mac the worker looks for new captures every minute, and leaves one alone while it is written. The setup window waits for that and ends with the first night. Until there is enough data, the page gives the reason: no night yet, Recovery needs five earlier nights, or Strain needs the next night.
 
 ### Every day
 

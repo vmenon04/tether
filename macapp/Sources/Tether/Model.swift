@@ -19,6 +19,9 @@ final class Model: ObservableObject {
     private static let runEvery: TimeInterval = 10 * 60
     private static let settleAfterWaking: TimeInterval = 20
     private static let looking = "Looking for the band"
+    private var arriving: Task<Void, Never>?
+    /// Whether somebody is looking at the setup, so that no notification is needed.
+    var setupInView: () -> Bool = { false }
     private static let busy: Int32 = 75  // the script's exit code while another run has the band
 
     init(folder: Folder) { self.folder = folder }
@@ -62,8 +65,9 @@ final class Model: ObservableObject {
         if case .ready(_, let data) = screen.status { today = data }
         let drain = folder.drainState()
         screen.everRead = drain.lastSuccess != nil
-        screen.reading = folder.drainProgress()?.text(now: now)
-        if setup.busy != nil, let reading = screen.reading { setup.busy = reading }
+        let progress = folder.drainProgress()
+        screen.reading = progress?.text(now: now)
+        if let progress { setup.follow(progress, now: now) }
         screen.warnings = Warning.all(
             drain: drain, today: today, serverDownSince: downSince,
             appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
@@ -81,7 +85,7 @@ final class Model: ObservableObject {
         watching = Task { [weak self] in
             while let self, self.folder.drainProgress() != nil {
                 self.update()
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(for: .seconds(self.setup.pairing == nil ? 2 : 0.4))
             }
             ProcessInfo.processInfo.endActivity(awake)
             self?.watching = nil
@@ -97,7 +101,15 @@ final class Model: ObservableObject {
     }
 
     func run(_ request: DrainRequest) {
-        guard folder.install() != nil, screen.reading == nil else { return }
+        guard folder.install() != nil else { return }
+        guard screen.reading == nil else {
+            if request != .scheduled {
+                setup.started(request)
+                finished(request, "busy")
+            }
+            return
+        }
+        setup.started(request)
         let process = Process()
         process.executableURL = folder.python
         process.arguments = request.arguments
@@ -119,10 +131,9 @@ final class Model: ObservableObject {
         guard request != .scheduled else { return }
         screen.note = nil
         screen.reading = Self.looking
-        setup.busy = Self.looking
-        setup.problem = nil
+        if setup.reading != nil { notifications.ask() }
         // By then the script has written how far it is.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.update() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.update() }
     }
 
     private func ended(_ request: DrainRequest, _ status: Int32) {
@@ -134,16 +145,42 @@ final class Model: ObservableObject {
 
     private func finished(_ request: DrainRequest, _ code: String?) {
         screen.note = note(on: code)
-        setup.ended(request, code: code)
+        setup.ended(request, code: code, now: Date())
+        if setup.waiting { awaitNight() }
+    }
+
+    /// The server imports what was read within a minute or two.
+    private func awaitNight() {
+        arriving?.cancel()
+        arriving = Task { [weak self, folder] in
+            while let self, self.setup.waiting, !Task.isCancelled {
+                let status = await Server(folder: folder).status()
+                if case .ready(_, let today) = status {
+                    self.setup.received(today, now: Date())
+                } else {
+                    self.setup.gaveUp(now: Date())
+                }
+                if !self.setup.waiting { break }
+                try? await Task.sleep(for: .seconds(3))
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.refresh()
+            if self.setup.today != nil, !self.setupInView() { self.notifications.firstNight() }
+        }
     }
 
     // MARK: Setup
 
     /// From the start, unless something is running.
     func beginSetup() {
-        guard setup.busy == nil else { return }
+        guard !setup.running, !setup.waiting else { return }
         setup = Setup()
         setup.whoopApp = folder.whoopAppUsed() ?? false
+    }
+
+    func go(to step: Setup.Step) {
+        guard !setup.running else { return }
+        (setup.step, setup.problem) = (step, nil)
     }
 
     func setWhoopApp(_ used: Bool) {
