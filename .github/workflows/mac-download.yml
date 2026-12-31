@@ -1,0 +1,47 @@
+name: mac-download
+
+# Installs Tether on a clean Mac with the command from the README, so with the files
+# people really download. Runs after each release, by hand, and when this file changes.
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/mac-download.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install with the command from the README
+        run: |
+          curl -fsSL https://github.com/vmenon04/tether/releases/latest/download/install_mac.sh | bash -s -- --yes --age 40
+      - name: It is the newest release, signed and running
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          app="$HOME/Applications/Tether.app"
+          newest="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)"
+          installed="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")"
+          echo "newest $newest, installed $installed"
+          [ "$newest" = "v$installed" ]
+          codesign --verify --strict "$app"
+          codesign -dvv "$app" 2>&1 | grep -E "^(Identifier|Authority|Signature)"
+          if codesign -dvv "$app" 2>&1 | grep -q "Signature=adhoc"; then
+            echo "::error::The app is not signed with the certificate"
+            exit 1
+          fi
+          pgrep -f "$app/Contents/MacOS/Tether"
+      - name: The services work, restart and stop
+        run: bash scripts/check_mac_services.sh
+      - name: Logs
+        if: failure()
+        run: tail -n 60 ~/Library/Logs/tether/*.log
