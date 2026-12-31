@@ -458,3 +458,92 @@ final class BackupTests: XCTestCase {
         XCTAssertFalse(remind(7.5, saved: true))
     }
 }
+
+final class RestoreTests: XCTestCase {
+    private let list = WordList(
+        "harbor violin maple orbit orange candle river anchor velvet pepper summit act action")
+
+    func testCompletingWords() {
+        XCTAssertEqual(list.completion(of: "har"), "harbor")
+        XCTAssertNil(list.completion(of: "or"))
+        XCTAssertEqual(list.completion(of: "act"), "act")  // a word, and the start of another
+        XCTAssertNil(list.completion(of: "harbour"))  // not in the list, so not guessed
+        XCTAssertNil(list.completion(of: ""))
+    }
+
+    func testTypingWords() {
+        var restore = Restore(list: list)
+        restore.type("Har", at: 0)
+        XCTAssertEqual(restore.typed[0], "har")
+        XCTAssertEqual(restore.at, 0)
+        restore.type("har ", at: 0)
+        XCTAssertEqual([restore.typed[0], "\(restore.at ?? -1)"], ["harbor", "1"])
+        restore.type("violin maple", at: 1)
+        XCTAssertEqual(Array(restore.typed.prefix(4)), ["harbor", "violin", "maple", ""])
+        XCTAssertNil(restore.words)
+        // All ten pasted into any field, as copied or numbered.
+        restore.type("1. harbor 2. violin 3. maple 4. orbit 5. candle 6. river 7. anchor 8. velvet 9. pepper 10. summit", at: 4)
+        XCTAssertEqual(restore.words, "harbor-violin-maple-orbit-candle-river-anchor-velvet-pepper-summit")
+        XCTAssertNil(restore.at)
+        var other = Restore(list: list)
+        XCTAssertFalse(other.fill("harbor violin"))
+        XCTAssertFalse(other.fill("https://example.com/a/b/c/d/e/f/g"))
+        XCTAssertTrue(other.fill(restore.words!))
+    }
+
+    private func backup(_ name: String, hasWords: Bool = false) -> FoundBackup {
+        FoundBackup(url: URL(fileURLWithPath: name), place: name, recordings: 1, first: nil, last: nil, hasWords: hasWords)
+    }
+
+    func testTheSteps() {
+        var restore = Restore(list: list)
+        restore.received([])
+        XCTAssertEqual(restore.step, .choose)
+        restore.received([backup("a"), backup("b")])
+        XCTAssertNil(restore.chosen)
+        XCTAssertEqual(restore.step, .choose)
+        restore = Restore(list: list)
+        restore.received([backup("a")])
+        XCTAssertEqual(restore.step, .words)  // nothing to choose
+        var open = Restore(list: list)
+        open.received([backup("a", hasWords: true)])
+        XCTAssertEqual(open.step, .choose)  // no words to type
+        XCTAssertEqual(open.chosen, backup("a", hasWords: true))
+        restore.started()
+        restore.read(Data(#"{"done": 3, "total": 7}"#.utf8))
+        XCTAssertEqual([restore.done, restore.total], [3, 7])
+        restore.read(Data(#"{"code": "wrong_words", "text": "No."}"#.utf8))
+        restore.ended()
+        XCTAssertEqual(restore.step, .words)
+        XCTAssertEqual(restore.problem, "No.")
+        restore.started()
+        XCTAssertNil(restore.problem)
+        restore.ended()  // killed
+        XCTAssertNotNil(restore.problem)
+        restore.started()
+        restore.read(Data(#"{"added": 6, "already": 0, "damaged": 1}"#.utf8))
+        restore.ended()
+        XCTAssertEqual(restore.step, .done)
+        XCTAssertEqual([restore.added, restore.damaged], [6, 1])
+    }
+
+    func testFindingBackups() throws {
+        let files = FileManager.default
+        let disk = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: disk) }
+        let made = disk.appendingPathComponent("Tether Backup/ab12")
+        let captures = made.appendingPathComponent("captures")
+        try files.createDirectory(at: captures, withIntermediateDirectories: true)
+        XCTAssertEqual(FoundBackup.find(in: disk, place: "Disk"), [])
+        for name in ["20261221-080000-drain.tar.gz.age", "20261112-080000-drain.tar.gz.age", ".20261222-x.tar.gz.age.part", "x"] {
+            try Data().write(to: captures.appendingPathComponent(name))
+        }
+        try Data().write(to: made.appendingPathComponent("key.age"))
+        // The disk, the folder on it, or the backup itself.
+        for place in [disk, disk.appendingPathComponent("Tether Backup"), made] {
+            let found = FoundBackup.find(in: place, place: "Disk")
+            XCTAssertEqual(found.map(\.text), ["2 recordings, 12 November to 21 December 2026"])
+            XCTAssertEqual(found.first?.hasWords, false)
+        }
+    }
+}

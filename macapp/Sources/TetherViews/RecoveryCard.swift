@@ -1,5 +1,6 @@
 import AppKit
 import CoreImage.CIFilterBuiltins
+import PDFKit
 import SwiftUI
 import TetherCore
 
@@ -78,5 +79,20 @@ public struct RecoveryCard: View {
             context.closePDF()
         }
         return data.length > 0 ? data as Data : nil
+    }
+
+    /// The words on a card: its PDF, or a picture or photo of it. Read from the square code.
+    public static func read(_ file: URL) -> String? {
+        let image: CIImage?
+        if let page = PDFDocument(url: file)?.page(at: 0) {
+            let size = page.bounds(for: .mediaBox).size, scale = 1600 / max(size.width, size.height, 1)
+            let picture = page.thumbnail(of: CGSize(width: size.width * scale, height: size.height * scale), for: .mediaBox)
+            image = picture.tiffRepresentation.flatMap { CIImage(data: $0) }
+        } else {
+            image = CIImage(contentsOf: file, options: [.applyOrientationProperty: true])
+        }
+        guard let image else { return nil }
+        let reader = CIDetector(ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])
+        return reader?.features(in: image).lazy.compactMap { ($0 as? CIQRCodeFeature)?.messageString }.first
     }
 }
