@@ -22,7 +22,7 @@ x-app: &app
 
 services:
   db:
-    image: postgres:16
+    image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -103,7 +103,7 @@ services:
   # Optional: only if this stack should run its own tunnel connector.
   cloudflared:
     profiles: ["cloudflared"]
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:latest@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
     restart: unless-stopped
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
@@ -114,7 +114,7 @@ services:
   # Optional: self-hosted ntfy. Otherwise point NTFY_URL at ntfy.sh with a private topic.
   ntfy:
     profiles: ["ntfy"]
-    image: binwiederhier/ntfy:latest
+    image: binwiederhier/ntfy:latest@sha256:08ef0c00ff7d0d6b2bbd706944fdd3e0da30f317905426ffbc76c3d73d33cb90
     restart: unless-stopped
     command: ["serve"]
     volumes:
