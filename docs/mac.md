@@ -24,6 +24,8 @@ Your data stays on your Mac ([privacy](privacy.md)).
 
 ## Install
 
+Moving from another Mac? Install Tether the same way, then see [getting a backup back](#getting-a-backup-back).
+
 Paste this into Terminal:
 
 ```sh
@@ -50,7 +52,7 @@ The band may record nothing for 10 to 70 minutes after pairing.
 
 ## Every day
 
-Click the icon to see last night. **Open Tether** shows the full pages, and **Dashboards** opens every detail in your browser.
+Click the icon to see last night. **Open Tether** shows the full pages. Behind **…** are the dashboards with every detail, the backup, setting up the band again, and quitting.
 
 Tether opens when you log in. It reads the band about once a day, when the band is near and the Mac is awake. The band holds about three weeks, so a few days away lose nothing.
 
@@ -60,7 +62,27 @@ Some numbers need time: Recovery needs five earlier nights, and Strain for a day
 
 Tether reads the band only when you click **Read the band now**. Each time, your phone is unpaired and you have to pair the band again in the WHOOP app. WHOOP still gets all your data. Wait until Tether has finished before you open the WHOOP app.
 
-When you stop using the WHOOP app, click **Set up again** and answer **No, only Tether**, or run `tether-mac whoop-app no`.
+When you stop using the WHOOP app, click **…**, then **Set up the band again…**, and answer **No, only Tether**, or run `tether-mac whoop-app no`.
+
+## Back up your nights
+
+The band keeps only about three weeks, so the recordings on your Mac are the only copy of older nights. After your first night Tether offers to back them up. You can also start from **…**, then **Backup…**.
+
+1. Choose iCloud Drive, a connected disk or another folder, and click **Back up**.
+2. Save the ten **recovery words** somewhere other than this Mac: send them to your iPhone, save them as a PDF, or print them.
+
+The backup is encrypted, and only those words open it. If you lose both the Mac and the words, nobody can open it. If you would rather not look after them, click **Skip** and keep the words with the backup. Then anyone who can open that folder can read your data.
+
+From then on each new recording is backed up by itself. **Backup…** shows when that last happened, and shows the words again.
+
+### Getting a backup back
+
+1. Install Tether on the new Mac.
+2. On the first setup screen, click **Restore from a backup**. Tether looks in iCloud Drive and on connected disks.
+3. Drop your recovery card on the window (the PDF, a screenshot or a photo of it), or type the words.
+4. Pair your band.
+
+Tether then works out your nights again, the newest first.
 
 ## If something goes wrong
 
@@ -73,6 +95,7 @@ Tether shows a message under its icon when it needs you.
 | "This Mac remembers an old pairing" | In System Settings, Bluetooth, choose WHOOP, then Forget This Device. Set up again. |
 | "Bluetooth is off for Tether" | Turn it on in System Settings, Privacy & Security, Bluetooth. |
 | The band recorded nothing | Its battery may have run out, which resets its clock. Click **Check the clock**. |
+| "The backup folder can't be found" | Connect the disk, or choose another folder. |
 | The server isn't running | Click **Restart**, or run `tether-mac stop`, then `tether-mac start`. |
 
 Logs are in `~/Library/Logs/tether`. If you need help, [open an issue](https://github.com/vmenon04/tether/issues). Issues are public, so don't attach logs or recordings.
@@ -90,7 +113,7 @@ If Terminal doesn't know `tether-mac`, use `~/.local/bin/tether-mac`.
 
 If an update fails, the version you had is put back with its data. Removing Tether asks whether to keep your data. Homebrew's packages stay, and it shows the command that removes them.
 
-Back up your data yourself, for example with Time Machine: the band keeps only about three weeks.
+Removing Tether never deletes your backups. If you delete your data too, it shows your recovery words a last time.
 
 ---
 

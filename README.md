@@ -2,9 +2,19 @@
 
 [![ci](https://img.shields.io/github/actions/workflow/status/vmenon04/tether/ci.yml?branch=main&label=ci)](https://github.com/vmenon04/tether/actions/workflows/ci.yml) [![release](https://img.shields.io/github/v/release/vmenon04/tether?label=release)](https://github.com/vmenon04/tether/releases/latest)
 
-Tether reads a WHOOP 5.0 band's stored history over Bluetooth, computes nightly and daily metrics from it with published methods, and shows them in Grafana. It needs no WHOOP subscription.
+Tether is a Mac app that reads a WHOOP 5.0 band over Bluetooth and shows your sleep, HRV, Recovery and Strain, computed with published methods. It needs no WHOOP subscription, and your data stays on your Mac.
 
-![The Grafana Health dashboard, with anonymized data](docs/images/dashboard.png)
+![Pairing the band, the first night, and the menu-bar window, with made-up numbers](docs/images/mac.png)
+
+## Install
+
+You need a Mac with Apple Silicon, macOS 15 or later and [Homebrew](https://brew.sh). Pairing the band with your Mac unpairs your phone. Read [what to know first](docs/mac.md#before-you-start), then paste this into Terminal:
+
+```sh
+curl -fsSL https://github.com/vmenon04/tether/releases/latest/download/install_mac.sh | bash
+```
+
+The guide: [Tether on a Mac](docs/mac.md). To run it on a server instead, see [With Docker](#with-docker).
 
 ## What it computes
 
@@ -29,19 +39,11 @@ Against WHOOP's own figures, for one person:
 
 [Full comparison](docs/whoop-comparison.md).
 
-## On a Mac
-
-Needs Apple Silicon, macOS 15 or later and [Homebrew](https://brew.sh). Pairing the band with your Mac unpairs your phone. Read [what to know first](docs/mac.md#before-you-start), then:
-
-```sh
-curl -fsSL https://github.com/vmenon04/tether/releases/latest/download/install_mac.sh | bash
-```
-
-![Pairing the band, the first night, and the menu-bar window](docs/images/mac.png)
-
-The guide: [Tether on a Mac](docs/mac.md).
-
 ## With Docker
+
+For a home server or Linux. The pages and dashboards are the same.
+
+![The Grafana Health dashboard, with anonymized data](docs/images/dashboard.png)
 
 Needs Docker Compose, [uv](https://docs.astral.sh/uv/), and a Mac or Linux machine with Bluetooth.
 
