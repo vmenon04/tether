@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Collection
+from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from datetime import time as dt_time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -31,7 +32,7 @@ from tether.pipeline.store import (
     store_minutes,
     store_nights,
 )
-from tether.protocol.decode import DECODER_VERSION, BandEvent
+from tether.protocol.decode import DECODER_VERSION, BandEvent, Biometric
 
 # What identifies a capture's contents without reading it: size and mtime in nanoseconds.
 Stamp = tuple[int, int]
@@ -52,6 +53,52 @@ class ImportSummary:
     new_gaps: list[Gap]  # not stored before this import
 
 
+# Decoded records take about 80 MB of memory a night, so a year can't be read at once.
+BATCH_DAYS = 10
+
+
+def batches(found: Sequence[tuple[datetime, Path]], overlap: timedelta) -> Iterator[list[Path]]:
+    """Captures, sorted by when they were taken, in groups small enough to read at once.
+
+    Captures taken within `overlap` of each other share a group, and each group shares at
+    least one capture with the next, so nights and gaps between two drains are seen whole.
+    Newest first: recent nights appear soonest, and a group that lacks the older half of a
+    re-read is followed by the one that has it, whose gaps then replace its own.
+    """
+    last, first = len(found) - 1, len(found)
+    while first > 0 and last >= 0:
+        since = found[last][0] - timedelta(days=BATCH_DAYS)
+        reaches = next(i for i, (taken, _) in enumerate(found) if taken >= since)
+        # At least two captures, and one further back than the group before, across any pause.
+        first = max(min(reaches, last - 1, first - 1), 0)
+        yield [path for _, path in found[first : last + 1]]
+        until = found[first][0] + overlap
+        last = min(last - 1, max(i for i, (taken, _) in enumerate(found) if taken <= until))
+
+
+def together(parts: Sequence[ImportSummary]) -> ImportSummary:
+    """One summary of several imports. What two of them read counts twice, except files and
+    nights."""
+    nights: dict[tuple[date, str], NightMetrics] = {}
+    for night in (night for part in parts for night in part.nights):
+        key = (night.wake_date, night.metrics_version)
+        if key not in nights or night.seconds_recorded >= nights[key].seconds_recorded:
+            nights[key] = night
+    return ImportSummary(
+        sorted({path for part in parts for path in part.files}),
+        sum(part.records for part in parts),
+        [nights[key] for key in sorted(nights)],
+        sum(part.minutes for part in parts),
+        sum(part.nights_written for part in parts),
+        sum(part.minutes_written for part in parts),
+        sum(part.events for part in parts),
+        sum(part.events_written for part in parts),
+        sorted({path for part in parts for path in part.skipped}),
+        [gap for part in parts for gap in part.gaps],
+        [gap for part in parts for gap in part.new_gaps],
+    )
+
+
 def stamp(path: Path) -> Stamp:
     stat = path.stat()
     return stat.st_size, stat.st_mtime_ns
@@ -66,20 +113,48 @@ class _Computed:
     events: list[BandEvent]
     gaps: list[Gap]
     skipped: list[Path]
+    first: Biometric | None
 
 
-def _compute(files: list[Path], tz: ZoneInfo) -> _Computed:
+@dataclass(frozen=True)
+class Later:
+    """What a batch must know of the newer one read before it."""
+
+    first: Biometric
+    events: list[BandEvent]
+
+
+def _compute(files: list[Path], tz: ZoneInfo, later: Later | None = None) -> _Computed:
     capture = load_capture(files)
-    records = capture.biometrics
+    records, events = capture.biometrics, capture.events
+    nights = nightly(records, tz)
+    around, around_events = records, events
+    if later and records:
+        last = records[-1].unix_s
+        nights = [n for n in nights if not _seen_whole(n, last, later.first.unix_s, tz)]
+        if later.first.unix_s > last:  # a gap may lie between the two batches
+            around = [*records, later.first]
+            around_events = sorted(
+                [*events, *later.events], key=lambda e: (e.unix_s, e.subsec, e.event)
+            )
     return _Computed(
         len(records),
-        (records[0].unix_s, records[-1].unix_s) if records else None,
-        nightly(records, tz),
+        (around[0].unix_s, around[-1].unix_s) if around else None,
+        nights,
         minutes(records),
-        capture.events,
-        find_gaps(records, capture.events),
+        events,
+        find_gaps(around, around_events),
         capture.skipped,
+        records[0] if records else None,
     )
+
+
+def _seen_whole(night: NightMetrics, last: int, later_first: int, tz: ZoneInfo) -> bool:
+    """Whether this batch ends before the night's search does (6 pm at the latest) while the
+    newer batch, already stored, had all of it from noon the day before."""
+    noon = datetime.combine(night.wake_date, dt_time(12), tz)
+    ends, starts = noon + timedelta(hours=6), noon - timedelta(days=1)
+    return last < ends.timestamp() and later_first <= starts.timestamp()
 
 
 async def import_captures(
@@ -90,7 +165,10 @@ async def import_captures(
     Decoding runs in a thread: a day of captures takes long enough to stall the worker's
     other jobs if it ran on the event loop.
     """
-    c = await asyncio.to_thread(_compute, files, tz)
+    return await _store(session_factory, files, await asyncio.to_thread(_compute, files, tz))
+
+
+async def _store(session_factory: SessionFactory, files: list[Path], c: _Computed) -> ImportSummary:
     nights_written = await store_nights(session_factory, c.nights, DECODER_VERSION)
     minutes_written = await store_minutes(session_factory, c.minutes, DECODER_VERSION)
     events_written = await store_events(session_factory, c.events, DECODER_VERSION)
@@ -153,7 +231,7 @@ class CaptureWatcher:
         if not self.caught_up:
             self.caught_up = True
             if await _behind(session_factory):
-                return await self._import(session_factory, [path for _, path in found], stamps)
+                return await self._import(session_factory, found, stamps)
             if not imported:
                 since = since_days(self.days, now)
                 assert since is not None
@@ -170,19 +248,30 @@ class CaptureWatcher:
             return None
         margin = timedelta(days=self.days)
         start, end = min(new) - margin, max(new) + margin
-        files = [path for taken, path in found if start <= taken <= end]
-        return await self._import(session_factory, files, stamps)
+        near = [(taken, path) for taken, path in found if start <= taken <= end]
+        return await self._import(session_factory, near, stamps)
 
     def _key(self, path: Path) -> str:
         return path.relative_to(self.root).as_posix()
 
     async def _import(
-        self, session_factory: SessionFactory, files: list[Path], stamps: dict[Path, Stamp]
+        self,
+        session_factory: SessionFactory,
+        found: list[tuple[datetime, Path]],
+        stamps: dict[Path, Stamp],
     ) -> ImportSummary:
-        summary = await import_captures(session_factory, files, self.tz)
-        stamped = {path: stamps[path] for path in files}
-        await self._record(session_factory, stamped, failed=set(summary.skipped))
-        return summary
+        parts = []
+        later: Later | None = None
+        for files in batches(found, timedelta(days=self.days)):
+            computed = await asyncio.to_thread(_compute, files, self.tz, later)
+            part = await _store(session_factory, files, computed)
+            if computed.first:
+                later = Later(computed.first, computed.events)
+            # After each batch, so a restart goes on from there.
+            stamped = {path: stamps[path] for path in files}
+            await self._record(session_factory, stamped, failed=set(part.skipped))
+            parts.append(part)
+        return together(parts)
 
     async def _imported(self, session_factory: SessionFactory) -> dict[str, tuple[Stamp, bool]]:
         """Each recorded capture: its size and mtime when imported, and whether it failed."""
