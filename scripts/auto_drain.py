@@ -260,7 +260,9 @@ def print_status(state: State) -> None:
     print(f"copy to the server pending: {'yes' if state.pending_push else 'no'}")
 
 
-def run_locked(config: Config, lock: IO[str], request: str | None) -> Outcome:
+def run_locked(
+    config: Config, lock: IO[str], request: str | None, reread_hours: float = 0.0
+) -> Outcome:
     """A scheduled run, or what was asked for: "now", "restore" or "clock"."""
     state = State.load(STATE)
     progress = ProgressFile(PROGRESS)
@@ -272,7 +274,10 @@ def run_locked(config: Config, lock: IO[str], request: str | None) -> Outcome:
         work = check_clock(config, run)
     else:
         now, notify = datetime.now(UTC), make_notifier(config)
-        work = run_once(config, state, now, run, notify, force=request == "now")
+        force = request == "now"
+        work = run_once(
+            config, state, now, run, notify, force=force, reread_hours=reread_hours if force else 0
+        )
     try:
         outcome = asyncio.run(stoppable(work))
     except asyncio.CancelledError:
@@ -295,9 +300,18 @@ def main() -> int:
         ("clock", "set the band's clock if it is wrong"),
     ):
         what.add_argument(f"--{name}", dest="request", action="store_const", const=name, help=text)
+    parser.add_argument(
+        "--reread-hours",
+        type=float,
+        default=0.0,
+        help="with --now: also read this much older history again, once. The word `reread` must "
+        "come on standard input (see `band.py drain --help`)",
+    )
     parser.add_argument("--config", type=Path, default=CONFIG)
     args = parser.parse_args()
 
+    if args.reread_hours and args.request != "now":
+        parser.error("--reread-hours needs --now")
     if args.status:
         print_status(State.load(STATE))
         return 0
@@ -315,7 +329,7 @@ def main() -> int:
             return BUSY
         return 0  # a scheduled run has nothing to do
     with lock:
-        outcome = run_locked(config, lock, args.request)
+        outcome = run_locked(config, lock, args.request, args.reread_hours)
     if outcome != Outcome.NOT_DUE:
         log.info("run: %s", outcome.value)
         if args.request:

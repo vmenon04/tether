@@ -195,6 +195,10 @@ final class DrainTests: XCTestCase {
     func testRequests() {
         XCTAssertEqual(DrainRequest.scheduled.arguments, ["scripts/auto_drain.py"])
         XCTAssertEqual(DrainRequest.clock.arguments, ["scripts/auto_drain.py", "--clock"])
+        let reread = DrainRequest.reread(weeks: 2, confirmation: "typed")
+        XCTAssertEqual(reread.arguments, ["scripts/auto_drain.py", "--now", "--reread-hours", "336"])
+        XCTAssertEqual(reread.input, "typed\n")
+        XCTAssertEqual(DrainRequest.now.input, "")
         XCTAssertNil(note(on: "drained"))
         XCTAssertNotNil(note(on: "out_of_range"))
     }
@@ -244,5 +248,42 @@ final class DrainFilesTests: XCTestCase {
         XCTAssertEqual(
             try progress(mine, "reading", "120000")?.text(now: start), "Reading the band, about 3 h left")
         XCTAssertNil(try progress(999_999, "reading", "5000"))  // left behind by a killed run
+    }
+}
+
+final class SetupTests: XCTestCase {
+    func testPairThenRead() {
+        var setup = Setup()
+        setup.whoopApp = true
+        setup.busy = "Looking"
+        setup.ended(.clock, code: "unreachable")
+        XCTAssertEqual(setup.step, .pair)
+        XCTAssertNil(setup.busy)
+        XCTAssertEqual(setup.problem?.text, note(on: "unreachable"))
+        setup.ended(.clock, code: "no_permission")
+        XCTAssertEqual(setup.problem?.fix, .openPrivacySettings)
+        setup.ended(.clock, code: "clock_set")
+        XCTAssertEqual(setup.step, .read)
+        XCTAssertNil(setup.problem)
+        setup.ended(.reread(weeks: 1, confirmation: "reread"), code: "incomplete")
+        XCTAssertEqual(setup.step, .read)
+        XCTAssertNotNil(setup.problem)
+        setup.ended(.now, code: "drained")
+        XCTAssertEqual(setup.step, .done)
+        XCTAssertTrue(setup.whoopApp)
+    }
+
+    func testEveryEndingSaysSomething() {
+        for code in ["error", "busy", "stale_bond", "no_transfer", "restore_failed", "unknown", nil] {
+            var setup = Setup()
+            setup.ended(.now, code: code)
+            XCTAssertFalse(setup.problem?.text.isEmpty ?? true, code ?? "nil")
+        }
+    }
+
+    func testDuration() {
+        XCTAssertEqual(Setup.duration(weeks: 1), "about 45 minutes")
+        XCTAssertEqual(Setup.duration(weeks: 2), "about 1½ hours")
+        XCTAssertEqual(Setup.duration(weeks: 3), "about 2½ hours")
     }
 }

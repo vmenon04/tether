@@ -1,6 +1,6 @@
 # Tether on a Mac
 
-Status: proposal, 2026-12-29. Pull requests 1 to 13 of the [plan](#plan) are built. The installer is not announced anywhere yet. It replaces the plan in issue #23.
+Status: proposal, 2026-12-29. Pull requests 1 to 14 of the [plan](#plan) are built. The installer is not announced anywhere yet. It replaces the plan in issue #23.
 
 You install Tether with one command. Your Mac reads the band over Bluetooth, stores the data and computes the numbers, with no Docker and no second computer. A menu-bar app shows last night when clicked and opens the full pages in a window. It needs an Apple Silicon Mac on macOS 15 or later and a WHOOP 5.0.
 
@@ -62,7 +62,7 @@ The app walks through pairing. This happens in the app so that macOS asks for Bl
 3. Tap the band until its light flashes blue, then press Pair.
 4. Accept the macOS pairing request if one appears.
 
-The app then shows the band's battery. If the band's clock is wrong, it offers to set it, because a band without a clock records nothing. Pairing mode restarts the band and can stop recording for 10 to 70 minutes, which the app mentions.
+Pair runs `band.py clock`, which pairs and also sets the band's clock if it is wrong, because a band without a clock records nothing. Pairing mode restarts the band and can stop recording for 10 to 70 minutes, which the app mentions.
 
 | Problem | Message |
 | --- | --- |
@@ -75,7 +75,9 @@ The app then shows the band's battery. If the band's clock is wrong, it offers t
 
 A day of history takes about 6.5 minutes to read, so a full band takes about two and a half hours. The app gives an estimate and shows progress. Closing the window doesn't stop it.
 
-Someone who used the WHOOP app until yesterday has little left to read, because the app already moved the sync position. The older history is still on the band. Setup offers to re-read it once and asks the person to type `reread`, as `band.py` does today. Without this, Recovery first appears after six nights.
+The setup window opens by itself the first time, and later from the dropdown.
+
+Someone who used the WHOOP app until yesterday has little left to read, because the app already moved the sync position. The older history is still on the band. Setup offers to re-read one, two or three weeks of it and asks the person to type `reread`. `band.py` checks the word, as it does in a terminal. Without this, Recovery first appears after six nights.
 
 | Problem | Message |
 | --- | --- |
@@ -240,7 +242,7 @@ Every drain unpairs their phone. They then have to pair again in the WHOOP app, 
 
 > Your band can be paired with one device. While you use the WHOOP app, that is your phone. Each time Tether reads the band, you will need to pair it again in the WHOOP app. Tether puts the band's sync position back, so WHOOP still gets your data.
 
-They can turn on automatic drains once they stop using the WHOOP app. That turns restore off, and the app says WHOOP will no longer receive data. With restore on, every drain would read the whole backlog again.
+They can turn on automatic drains once they stop using the WHOOP app, by unticking it in the setup window or with `tether-mac whoop-app no`. That turns restore off. With restore on, every drain would read the whole backlog again.
 
 The app and CLI run only `scan`, `status`, `clock`, `drain` and `restore`. They have no firmware commands and never suggest the WHOOP app as a fix.
 

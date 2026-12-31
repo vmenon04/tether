@@ -147,6 +147,12 @@ def write_drain_config(layout: Layout, whoop_app: bool) -> None:
     write(layout.drain_config, json.dumps(config, indent=2) + "\n")
 
 
+def set_whoop_app(layout: Layout, used: bool) -> None:
+    """Whether the WHOOP app is still used with this band; see `write_drain_config`."""
+    config = json.loads(layout.drain_config.read_text(encoding="utf-8"))
+    write(layout.drain_config, json.dumps({**config, "restore": used}, indent=2) + "\n")
+
+
 def write_command(layout: Layout) -> None:
     layout.command.parent.mkdir(parents=True, exist_ok=True)
     python = shlex.quote(str(layout.python))

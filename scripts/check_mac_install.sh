@@ -56,6 +56,10 @@ cp "$dist/band.py" "$band"
 rm "$root/auto-drain-state.json"
 echo "ok: the app reads the band by itself when that is due"
 
+"$mac" whoop-app yes && grep -q '"restore": true' "$root/auto-drain-config.json"
+"$mac" whoop-app no && grep -q '"restore": false' "$root/auto-drain-config.json"
+echo "ok: the answer about the WHOOP app can change"
+
 install
 number "CREATE TABLE kept (v int); INSERT INTO kept VALUES (42)" >/dev/null
 rm "$root/current" "$root/releases"/*/.unpacked

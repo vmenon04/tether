@@ -25,7 +25,7 @@ from tether.band.autodrain import Config
 from tether.config import Settings
 from tether.db import database_url_from_env
 from tether.mac import launcher
-from tether.mac.install import Answers, draining, free_port, install, uninstall
+from tether.mac.install import Answers, draining, free_port, install, set_whoop_app, uninstall
 from tether.mac.layout import Layout, local_timezone, read_settings, write_settings
 from tether.mac.services import AGENTS, SERVICES, agent, app_env, base_env, grafana_env, program
 from tether.mac.setup import create_cluster, prepare, start, state, stop, trim_logs
@@ -380,6 +380,15 @@ def test_the_drain_configuration_suits_the_drain_script(
     assert config.captures_dir == str(layout.captures)
     assert config.python == str(layout.python)
     assert config.restore is whoop_app
+
+
+def test_the_whoop_app_answer_can_change(layout: Layout, release: Path) -> None:
+    install(layout, release, Answers("Europe/Paris"), Launchd())
+    before = json.loads(layout.drain_config.read_text())
+    set_whoop_app(layout, True)
+    assert json.loads(layout.drain_config.read_text()) == {**before, "restore": True}
+    set_whoop_app(layout, False)
+    assert json.loads(layout.drain_config.read_text()) == before
 
 
 def test_installing_again_keeps_the_answers(layout: Layout, release: Path) -> None:

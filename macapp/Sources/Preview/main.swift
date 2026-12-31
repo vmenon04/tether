@@ -30,15 +30,55 @@ MainActor.assumeIsolated {
         add("old", try summary("today_old.json", hoursLater: 60)) {
             $0.warnings = [.notRead(days: 2), .battery(12)]
         }
-        add("empty", empty) { $0.note = note(on: "unreachable") }
+        add("empty", empty) { $0.everRead = false }
         add("reading", today) { $0.reading = "Reading the band, about 6 min left" }
-        add("permission", empty) { $0.warnings = [.noPermission] }
+        add("permission", empty) {
+            $0.warnings = [.noPermission]
+            $0.everRead = false
+        }
         let old = try summary("today_old.json", hoursLater: 40)
         add("clock", old) {
             guard case .ready(_, let data) = old, let newest = data.band.newestDataAt else { return }
             $0.warnings = [.nothingRecorded(since: newest)]
         }
         add("down", .down) { $0.warnings = [.serverDown] }
+        var setups: [(String, Setup, Int)] = []
+        func add(_ name: String, weeks: Int = 0, _ change: (inout Setup) -> Void) {
+            var setup = Setup()
+            change(&setup)
+            setups.append((name, setup, weeks))
+        }
+        add("setup-pair") { _ in }
+        add("setup-whoop") {
+            $0.whoopApp = true
+            $0.ended(.clock, code: "out_of_range")
+        }
+        add("setup-read") { $0.step = .read }
+        add("setup-older", weeks: 1) { $0.step = .read }
+        add("setup-reading") {
+            $0.step = .read
+            $0.busy = "Reading the band, about 24 min left"
+        }
+        add("setup-done") { $0.step = .done }
+        for (name, setup, weeks) in setups {
+            // In a window: an image alone can't show the text field.
+            for (look, scheme) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+                let host = NSHostingView(rootView: SetupView(setup: setup, actions: SetupActions(), weeks: weeks))
+                let window = NSWindow(
+                    contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.titled, .closable],
+                    backing: .buffered, defer: false)
+                window.title = "Set up Tether"
+                window.appearance = NSAppearance(named: look)
+                window.contentView = host
+                guard let frame = host.superview,
+                    let bitmap = frame.bitmapImageRepForCachingDisplay(in: frame.bounds)
+                else { fatalError("could not draw \(name)") }
+                frame.layoutSubtreeIfNeeded()
+                frame.cacheDisplay(in: frame.bounds, to: bitmap)
+                try bitmap.representation(using: .png, properties: [:])?
+                    .write(to: out.appendingPathComponent("\(name)-\(scheme).png"))
+            }
+        }
         for (name, screen) in states {
             for (scheme, colour) in [(ColorScheme.light, Color.white), (.dark, Color(white: 0.16))] {
                 let view = Dropdown(screen: screen, actions: Actions())
