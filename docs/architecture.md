@@ -60,7 +60,9 @@ Recovery, sleep, cycles and workouts from the WHOOP API, collected while the own
 
 | Document | For |
 | --- | --- |
-| [README](../README.md) | What Tether is, and the quick start |
+| [README](../README.md) | What Tether is, and how to install it |
+| [mac.md](mac.md) | Installing and using it on a Mac |
+| [docker.md](docker.md) | Installing it with Docker, on Linux or a home server |
 | [deployment.md](deployment.md) | Putting it online behind a login |
 | [operations.md](operations.md) | Logs, updates, backups and restore, notifications, uptime |
 | [CONTRIBUTING](../CONTRIBUTING.md) | Development, CI and releases |

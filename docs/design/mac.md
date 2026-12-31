@@ -1,6 +1,6 @@
 # Tether on a Mac
 
-Status: proposal, 2026-12-29. Pull requests 1 to 14 of the [plan](#plan) are built. The installer is not announced anywhere yet. It replaces the plan in issue #23.
+Status: proposal, 2026-12-29. All pull requests of the [plan](#plan) are built. The user guide is [mac.md](../mac.md). It replaces the plan in issue #23.
 
 You install Tether with one command. Your Mac reads the band over Bluetooth, stores the data and computes the numbers, with no Docker and no second computer. A menu-bar app shows last night when clicked and opens the full pages in a window. It needs an Apple Silicon Mac on macOS 15 or later and a WHOOP 5.0.
 
@@ -315,7 +315,7 @@ Made by the owner on 2026-12-29.
 | How often to drain? | Hourly, once its cost to the band's battery is measured. |
 | Grafana from Homebrew, or a pinned download? | Homebrew. Switch if an update breaks the dashboards. |
 | Check for updates automatically? | Not at first. |
-| Rename Recovery and Strain (#39)? | Yes, before the release. |
+| Rename Recovery and Strain (#39)? | No. Decided on 2026-12-31. The guide says they are not WHOOP's. |
 | Release it although some firmware may withhold history? | Yes, if the README says so and a second band has worked. |
 
 ## Evidence
