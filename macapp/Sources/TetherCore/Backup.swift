@@ -60,9 +60,16 @@ public struct RecoveryWords: Equatable, Sendable {
     }
 }
 
-/// Turning backups on: where, the words, and the first backup.
+/// The backup window: turning backups on, and later how they are doing.
 public struct BackupSetup: Equatable, Sendable {
-    public enum Step: Int, Equatable, Sendable, CaseIterable { case place, words, done }
+    public enum Step: Equatable, Sendable {
+        case place, words
+        /// Only for a person who goes on without saving the words.
+        case unsaved
+        case done
+        /// Where the window starts once backups are on.
+        case overview
+    }
 
     public struct Place: Equatable, Sendable, Identifiable {
         public enum Kind: Equatable, Sendable { case iCloud, disk, folder }
@@ -87,6 +94,12 @@ public struct BackupSetup: Equatable, Sendable {
     public var problem: String?
     public var words: RecoveryWords?
     public var saved = false
+    /// What to say about how they were just saved.
+    public var note = "Saved"
+    /// Whether this Mac can send to a phone nearby.
+    public var airDrop = true
+    /// The words are looked at again, from the overview.
+    public var again = false
     /// The words are in the backup folder too.
     public var keptWithBackup = false
     public var state = BackupState()

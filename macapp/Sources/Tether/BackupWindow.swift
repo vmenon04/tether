@@ -5,19 +5,18 @@ import TetherViews
 
 struct BackupHost: View {
     @ObservedObject var backups: Backups
-    let again: Bool
     let actions: BackupActions
-    var body: some View { BackupView(setup: backups.setup, again: again, actions: actions) }
+    var body: some View { BackupView(setup: backups.setup, actions: actions) }
 }
 
-/// Turning backups on, or the recovery words again. Closing it does not stop a backup.
+/// Turning backups on, and how they are doing. Closing it does not stop a backup.
 @MainActor
 final class BackupWindow: NSWindow {
-    init(backups: Backups, again: Bool) {
+    init(backups: Backups) {
         super.init(
             contentRect: NSRect(origin: .zero, size: SetupView.size),
             styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
-        title = again ? "Recovery words" : "Back up Tether"
+        title = "Backup"
         isReleasedWhenClosed = false
         // The words don't show up in screen recordings and shared screens.
         sharingType = .none
@@ -29,8 +28,12 @@ final class BackupWindow: NSWindow {
             keepWithBackup: { backups.keepWithBackup() },
             next: { backups.next() },
             close: { [weak self] in self?.close() },
-            turnOff: { [weak self] in if let self { backups.turnOff(in: self) } })
-        let host = NSHostingController(rootView: BackupHost(backups: backups, again: again, actions: actions))
+            turnOff: { [weak self] in if let self { backups.turnOff(in: self) } },
+            go: { backups.go(to: $0) },
+            showWords: { Task { await backups.showWords() } },
+            showFolder: { backups.showFolder() },
+            backUpNow: { backups.backUpNow() })
+        let host = NSHostingController(rootView: BackupHost(backups: backups, actions: actions))
         host.sizingOptions = .preferredContentSize
         contentViewController = host
         center()

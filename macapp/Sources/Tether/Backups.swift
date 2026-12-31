@@ -15,6 +15,7 @@ final class Backups: NSObject, ObservableObject {
     private var watching: Timer?
 
     private static let turnedOn = "backupTurnedOn", saved = "recoveryWordsSaved"
+    private static let declined = "backupDeclined"
 
     init(folder: Folder) {
         self.folder = folder
@@ -72,38 +73,106 @@ final class Backups: NSObject, ObservableObject {
 
     func show(on screen: inout Screen, now: Date) {
         guard folder.install() != nil else { return }
-        guard let place = folder.backupFolder() else {
-            screen.backup = .off
-            screen.remindWords = false
+        let defaults = UserDefaults.standard
+        guard folder.backupFolder() != nil else {
+            screen.backup = defaults.bool(forKey: Self.declined) ? .none : .offer
             return
         }
         let state = folder.backupState()
+        let turnedOn = defaults.object(forKey: Self.turnedOn) as? Date
         if process != nil, state.total > state.copied {
-            screen.backup = .on("Backing up, \(state.copied) of \(state.total)")
-        } else if let last = state.lastSuccess {
-            let formatter = RelativeDateTimeFormatter()
-            formatter.locale = Locale(identifier: "en_US")
-            let recent = now.timeIntervalSince(last) < 60
-            screen.backup = .on("Backed up \(recent ? "just now" : formatter.localizedString(for: last, relativeTo: now))")
+            screen.backup = .running("Backing up, \(state.copied) of \(state.total)")
+        } else if let turnedOn, RecoveryWords.remind(turnedOn: turnedOn, saved: savedElsewhere, now: now) {
+            screen.backup = .saveWords
         } else {
-            screen.backup = .on("Not backed up yet")
+            screen.backup = .none
         }
-        let defaults = UserDefaults.standard
-        let inFolder = FileManager.default.fileExists(atPath: place.appendingPathComponent("recovery-words.txt").path)
-        screen.remindWords =
-            (defaults.object(forKey: Self.turnedOn) as? Date).map {
-                RecoveryWords.remind(turnedOn: $0, saved: defaults.bool(forKey: Self.saved) || inFolder, now: now)
-            } ?? false
+    }
+
+    private var keptWithBackup: Bool {
+        folder.backupFolder().map {
+            FileManager.default.fileExists(atPath: $0.appendingPathComponent("recovery-words.txt").path)
+        } ?? false
+    }
+
+    private var savedElsewhere: Bool { UserDefaults.standard.bool(forKey: Self.saved) || keptWithBackup }
+
+    func decline() {
+        UserDefaults.standard.set(true, forKey: Self.declined)
+        changed()
     }
 
     // MARK: Turning them on
 
-    func begin() { if !setup.working { setup = BackupSetup(places: Self.places()) } }
+    /// The window opens on the overview once backups are on. `instead`: to back up somewhere else.
+    func begin(instead: Bool = false) {
+        guard !setup.working else { return }
+        guard !instead, folder.backupFolder() != nil else {
+            setup = BackupSetup(places: Self.places())
+            setup.airDrop = Self.canAirDrop
+            return
+        }
+        overview()
+    }
+
+    private func overview() {
+        guard let made = folder.backupFolder() else { return }
+        let chosen = made.deletingLastPathComponent().deletingLastPathComponent()
+        setup = BackupSetup(places: [.init(chosen.path == Self.cloud.path ? .iCloud : .folder, chosen)])
+        setup.step = .overview
+        setup.saved = UserDefaults.standard.bool(forKey: Self.saved)
+        setup.keptWithBackup = keptWithBackup
+        follow()
+    }
+
+    /// Keep `setup.state` as it is on disk while the window shows it.
+    private func follow() {
+        func look() {
+            setup.state = folder.backupState()
+            // An app that was quit during a backup leaves "running" behind.
+            if process == nil, setup.state.code == "running" { setup.state.code = "stopped" }
+            if setup.step == .overview {
+                setup.problem =
+                    switch setup.state.code {
+                    case "folder_missing": "The backup folder can't be found. Is the disk connected?"
+                    case "no_space": "The backup folder is full."
+                    case "no_access": "Tether may not write to the backup folder."
+                    case "done", "running": nil
+                    default: "The last backup didn't finish. Tether tries again by itself."
+                    }
+            }
+        }
+        look()
+        watching?.invalidate()
+        watching = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self, self.setup.step == .done || self.setup.step == .overview else { return timer.invalidate() }
+                look()
+                if self.process == nil { timer.invalidate() }
+            }
+        }
+    }
+
+    func backUpNow() {
+        run()
+        follow()
+    }
+
+    func showFolder() {
+        if let made = folder.backupFolder() { NSWorkspace.shared.activateFileViewerSelecting([made]) }
+    }
+
+    func go(to step: BackupSetup.Step) {
+        if step == .overview { return overview() }
+        (setup.step, setup.problem) = (step, nil)
+    }
+
+    private static let cloud = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
 
     private static func places() -> [BackupSetup.Place] {
         var found: [BackupSetup.Place] = []
         let files = FileManager.default
-        let cloud = files.homeDirectoryForCurrentUser.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
         if files.fileExists(atPath: cloud.path) { found.append(.init(.iCloud, cloud)) }
         let keys: Set<URLResourceKey> = [.volumeIsInternalKey, .volumeIsLocalKey, .volumeIsReadOnlyKey]
         let volumes = files.mountedVolumeURLs(includingResourceValuesForKeys: Array(keys), options: .skipHiddenVolumes)
@@ -166,15 +235,7 @@ final class Backups: NSObject, ObservableObject {
 
     func next() {
         setup.step = .done
-        setup.state = folder.backupState()
-        watching?.invalidate()
-        watching = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] timer in
-            MainActor.assumeIsolated {
-                guard let self, self.setup.step == .done else { return timer.invalidate() }
-                self.setup.state = self.folder.backupState()
-                if self.process == nil { timer.invalidate() }
-            }
-        }
+        follow()
     }
 
     func turnOff(in window: NSWindow) {
@@ -195,18 +256,17 @@ final class Backups: NSObject, ObservableObject {
     // MARK: The words
 
     /// Asks for Touch ID or the Mac's password, then has the words in `setup`.
-    func unlock() async -> Bool {
-        guard let place = folder.backupFolder() else { return false }
+    func showWords() async {
+        guard let place = folder.backupFolder() else { return }
         let context = LAContext()
         guard (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "show your recovery words")) == true
-        else { return false }
-        setup = BackupSetup()
-        setup.step = .words
-        setup.words = Keychain.words(for: place.lastPathComponent)
-        if setup.words == nil {
+        else { return }
+        guard let words = Keychain.words(for: place.lastPathComponent) else {
             setup.problem = "The words of this backup are not on this Mac. To get new ones, stop backing up and turn it on again."
+            return
         }
-        return true
+        (setup.words, setup.again, setup.saved, setup.airDrop) = (words, true, false, Self.canAirDrop)
+        go(to: .words)
     }
 
     func save(_ way: BackupActions.Save, in window: NSWindow) {
@@ -218,7 +278,7 @@ final class Backups: NSObject, ObservableObject {
             item.setString("", forType: .init("org.nspasteboard.ConcealedType"))
             NSPasteboard.general.clearContents()
             NSPasteboard.general.writeObjects([item])
-            return didSave()
+            return didSave("Copied. Paste them into your notes or password manager.")
         }
         guard let pdf = RecoveryCard(words: words).pdf() else {
             setup.problem = "The card could not be made. Copy the words instead."
@@ -233,7 +293,7 @@ final class Backups: NSObject, ObservableObject {
                 guard answer == .OK, let url = panel.url else { return }
                 do {
                     try pdf.write(to: url, options: .atomic)
-                    self?.didSave()
+                    self?.didSave(Self.onlyHere(url) ? "Saved on this Mac. Put a copy somewhere else too." : "Saved")
                 } catch { self?.setup.problem = "The card could not be saved there." }
             }
         case .print:
@@ -247,16 +307,20 @@ final class Backups: NSObject, ObservableObject {
     }
 
     @objc private func printed(_ operation: NSPrintOperation, success: Bool, context: UnsafeMutableRawPointer?) {
-        if success { didSave() }
+        if success { didSave("Printed") }
     }
 
-    private func didSave() {
-        setup.saved = true
+    private func didSave(_ note: String) {
+        (setup.saved, setup.note, setup.problem) = (true, note, nil)
         UserDefaults.standard.set(true, forKey: Self.saved)
         changed()
     }
 
     private var sharing: Sharing?
+
+    private static var canAirDrop: Bool {
+        NSSharingService(named: .sendViaAirDrop)?.canPerform(withItems: [Bundle.main.bundleURL]) ?? false
+    }
 
     private func airDrop(_ pdf: Data) {
         let own = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -271,7 +335,7 @@ final class Backups: NSObject, ObservableObject {
         }
         sharing = Sharing { [weak self] sent in
             try? FileManager.default.removeItem(at: own)
-            if sent { self?.didSave() }
+            if sent { self?.didSave("Sent") }
             self?.sharing = nil
         }
         service.delegate = sharing

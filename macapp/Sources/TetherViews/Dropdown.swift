@@ -15,20 +15,20 @@ enum Palette {
 }
 
 public struct Actions {
-    let open, dashboards, retry, quit, readBand, setUp, stopReading, backUp, showWords: () -> Void
+    let open, retry, more, readBand, setUp, stopReading, backUp, noBackup: () -> Void
     let fix: (Warning.Fix) -> Void
 
     public init(
-        open: @escaping () -> Void = {}, dashboards: @escaping () -> Void = {},
-        retry: @escaping () -> Void = {}, quit: @escaping () -> Void = {},
+        open: @escaping () -> Void = {},
+        retry: @escaping () -> Void = {}, more: @escaping () -> Void = {},
         readBand: @escaping () -> Void = {}, setUp: @escaping () -> Void = {},
         stopReading: @escaping () -> Void = {}, backUp: @escaping () -> Void = {},
-        showWords: @escaping () -> Void = {},
+        noBackup: @escaping () -> Void = {},
         fix: @escaping (Warning.Fix) -> Void = { _ in }
     ) {
         (self.readBand, self.setUp, self.stopReading, self.fix) = (readBand, setUp, stopReading, fix)
-        (self.backUp, self.showWords) = (backUp, showWords)
-        (self.open, self.dashboards, self.retry, self.quit) = (open, dashboards, retry, quit)
+        (self.backUp, self.noBackup) = (backUp, noBackup)
+        (self.open, self.retry, self.more) = (open, retry, more)
     }
 }
 
@@ -42,13 +42,15 @@ public struct Screen: Equatable, Sendable {
     public var note: String?
     /// Until then the dropdown offers the setup.
     public var everRead = true
-    public var backup = Backup.unknown
-    /// The recovery words were never saved outside this Mac, and today is a day to say so.
-    public var remindWords = false
+    public var backup = Backup.none
 
     public enum Backup: Equatable, Sendable {
-        case unknown, off
-        case on(String)
+        case none
+        /// Shown until it is answered. Later the menu has it.
+        case offer
+        /// The recovery words were never saved outside this Mac, and today is a day to say so.
+        case saveWords
+        case running(String)
     }
 
     public init() {}
@@ -130,11 +132,7 @@ public struct Dropdown: View {
                 // Another drain would lose the position that still has to be put back.
                 if !screen.warnings.contains(.restoreFailed) {
                     if screen.everRead {
-                        HStack {
-                            link("Read the band now", action: actions.readBand)
-                            Spacer()
-                            link("Set up again", action: actions.setUp).foregroundStyle(.secondary)
-                        }
+                        link("Read the band now", action: actions.readBand)
                     } else {
                         link("Set up your band", action: actions.setUp)
                     }
@@ -145,25 +143,33 @@ public struct Dropdown: View {
 
     @ViewBuilder private var backup: some View {
         switch screen.backup {
-        case .off where screen.everRead:
-            link("Back up your nights", action: actions.backUp).padding(.top, 8)
-        case .on(let words):
-            VStack(alignment: .leading, spacing: 6) {
-                if screen.remindWords {
-                    Text("Your recovery words are only on this Mac. If you lose it, the backup can't be opened.")
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                HStack {
-                    Text(words).foregroundStyle(.secondary)
-                    Spacer()
-                    link("Recovery words", action: actions.showWords)
-                        .foregroundStyle(screen.remindWords ? .primary : .secondary)
-                }
+        case .none: EmptyView()
+        case .running(let words):
+            Text(words).font(.system(size: 12)).foregroundStyle(.secondary).padding(.top, 8)
+        case .offer where !screen.everRead: EmptyView()
+        case .offer:
+            card("Keep your nights safe", "The band forgets after three weeks. Tether can keep a copy.") {
+                link("Back up", action: actions.backUp)
+                link("Not now", action: actions.noBackup).foregroundStyle(.secondary)
             }
-            .font(.system(size: 12))
-            .padding(.top, 8)
-        default: EmptyView()
+        case .saveWords:
+            card("Save your recovery words", "They are only on this Mac. If you lose it, the backup can't be opened.") {
+                link("Save them", action: actions.backUp)
+            }
         }
+    }
+
+    private func card<Links: View>(_ title: String, _ words: String, @ViewBuilder _ links: () -> Links) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.system(size: 13))
+            Text(words).font(.system(size: 12)).foregroundStyle(.secondary).lineSpacing(1)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 14, content: links).padding(.top, 4)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.primary.opacity(0.05)))
+        .padding(.top, 14)
     }
 
     private func link(_ text: String, action: @escaping () -> Void) -> some View {
@@ -228,11 +234,13 @@ public struct Dropdown: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 16) {
+        HStack {
             Button("Open Tether", action: actions.open)
-            Button("Dashboards", action: actions.dashboards)
             Spacer()
-            Button("Quit", action: actions.quit)
+            Button(action: actions.more) {
+                Image(systemName: "ellipsis.circle").font(.system(size: 15, weight: .light)).contentShape(Rectangle())
+            }
+            .accessibilityLabel("More")
         }
         .buttonStyle(.plain)
         .font(.system(size: 12))

@@ -63,12 +63,9 @@ MainActor.assumeIsolated {
             guard case .ready(_, let data) = old, let newest = data.band.newestDataAt else { return }
             $0.warnings = [.nothingRecorded(since: newest)]
         }
-        add("backup-on", today) { $0.backup = .on("Backed up 2 hours ago") }
-        add("backup-off", today) { $0.backup = .off }
-        add("backup-remind", today) {
-            $0.backup = .on("Backed up 2 hours ago")
-            $0.remindWords = true
-        }
+        add("backup-offer", today) { $0.backup = .offer }
+        add("backup-remind", today) { $0.backup = .saveWords }
+        add("backup-running", today) { $0.backup = .running("Backing up, 23 of 71") }
         add("down", .down) { $0.warnings = [.serverDown] }
         guard case .ready(_, let night) = today, case .ready(_, let none) = empty else { fatalError("samples") }
         var setups: [(String, Setup, Bool, Double)] = []
@@ -115,29 +112,39 @@ MainActor.assumeIsolated {
         let home = URL(fileURLWithPath: "/Users/you"), cloud = BackupSetup.Place(.iCloud, home)
         var backups: [(String, BackupView)] = []
         @MainActor func add(
-            _ name: String, _ step: BackupSetup.Step, again: Bool = false, asking: Bool = false,
+            _ name: String, _ step: BackupSetup.Step,
             _ change: (inout BackupSetup) -> Void = { _ in }
         ) {
             var setup = BackupSetup(places: [cloud, .init(.disk, URL(fileURLWithPath: "/Volumes/Backup disk"))])
             (setup.step, setup.words) = (step, words)
             change(&setup)
-            backups.append((name, BackupView(setup: setup, again: again, asking: asking, actions: BackupActions())))
+            backups.append((name, BackupView(setup: setup, actions: BackupActions())))
         }
         add("backup-1-place", .place)
         add("backup-1-folder", .place) { $0.add(.init(.folder, home.appendingPathComponent("Documents"), onlyHere: true)) }
         add("backup-1-problem", .place) { $0.problem = "Tether may not write to this folder." }
         add("backup-2-words", .words)
-        add("backup-2-asking", .words, asking: true)
-        add("backup-2-again", .words, again: true)
+        add("backup-2-saved", .words) { ($0.saved, $0.note) = (true, "Sent") }
+        add("backup-2-pdf", .words) { $0.airDrop = false }
+        add("backup-2-unsaved", .unsaved)
+        add("backup-2-again", .words) { $0.again = true }
         add("backup-3-copying", .done) { $0.state = BackupState(code: "running", copied: 23, total: 71) }
         add("backup-3-done", .done) {
             $0.state = BackupState(code: "done", copied: 71, total: 71)
+        }
+        let last = Date().addingTimeInterval(-2 * 3600)
+        add("backup-4-overview", .overview) {
+            $0.state = BackupState(lastSuccess: last, code: "done", copied: 71, total: 71)
             $0.saved = true
+        }
+        add("backup-4-missing", .overview) {
+            $0.state = BackupState(lastSuccess: last.addingTimeInterval(-4 * 86400), code: "folder_missing", copied: 71, total: 72)
+            $0.problem = "The backup folder can't be found. Is the disk connected?"
         }
         add("backup-3-failed", .done) { $0.state = BackupState(code: "no_access", copied: 0, total: 71) }
         guard let card = RecoveryCard(words: words).pdf() else { fatalError("card") }
         try card.write(to: out.appendingPathComponent("card.pdf"))
-        try draw(backups.map { ($0.0, $0.1, "Back up Tether") })
+        try draw(backups.map { ($0.0, $0.1, "Backup") })
         for (name, setup, older, moment) in setups {
             let view = SetupView(setup: setup, actions: SetupActions(), older: older, moment: moment)
             try draw([(name, view, "Set up Tether")], dark: !name.hasPrefix("tapping"))

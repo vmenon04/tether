@@ -11,17 +11,17 @@ The band keeps about three weeks of history. Everything older exists only on the
 After the first night, and later from the dropdown, the app offers **Keep your nights safe**. It is optional and takes two clicks.
 
 1. **Where?** iCloud Drive is chosen already if the Mac uses it. The others are a connected disk or any folder. Tether warns if the folder is on the Mac's own disk and isn't synced. **Back up** starts the backup straight away.
-2. **Your recovery words.** Ten ordinary words, with buttons to save them as a PDF, send them to a phone with AirDrop, print or copy them. Nothing has to be typed or confirmed.
+2. **Your recovery words.** Ten ordinary words and one main button, **Send to my iPhone**, or **Save as PDF** on a Mac without AirDrop. They can be printed or copied too. Nothing has to be typed.
 
 The PDF is a **recovery card**: the words, a QR code that holds them, and what to do with it.
 
-Tether also keeps the words on the Mac, in the keychain. **Show recovery words** in the dropdown brings them back at any time, after Touch ID or the Mac's password. So nobody has to get this right the first time. If the words were never saved anywhere, the dropdown says so once a week, for a month.
+Tether also keeps the words on the Mac, in the keychain. **Show** in the Backup window brings them back at any time, after Touch ID or the Mac's password. So nobody has to get this right the first time. If the words were never saved anywhere, the dropdown says so on one day a week, for four weeks.
 
-**I don't want to keep words** is for people who would lose them. Tether then puts the words in the backup folder. Restoring needs nothing else, but the lock no longer protects anything from someone who can open that folder. The app says this in one sentence before it does it.
+**Skip** asks what to do instead: be reminded in a week, or keep the words with the backup, for people who would lose them. Tether then puts the words in the backup folder. Restoring needs nothing else, but the lock no longer protects anything from someone who can open that folder. The app says this in one sentence before it does it.
 
 ### Every day
 
-Nothing. Each recording is copied after the band has been read. The dropdown says when the last backup was made.
+Nothing. Each recording is copied after the band has been read. The Backup window, behind the "…" in the dropdown, shows how it went, where the backups are, and the words. The dropdown itself mentions backups only when something is needed.
 
 | Problem | Message |
 | --- | --- |
