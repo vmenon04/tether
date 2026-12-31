@@ -38,6 +38,14 @@ extension Folder {
         return read("backup-config.json", as: Config.self).map { URL(fileURLWithPath: $0.folder) }
     }
 
+    /// The words that open the current backup.
+    public func recoveryWords() -> RecoveryWords? {
+        guard let backup = backupFolder()?.lastPathComponent,
+            let text = try? String(contentsOf: url.appendingPathComponent("recovery-words/\(backup).txt"), encoding: .utf8)
+        else { return nil }
+        return RecoveryWords(text.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
     public func backupState() -> BackupState {
         read("backup-state.json", as: BackupState.self) ?? BackupState()
     }

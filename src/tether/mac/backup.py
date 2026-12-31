@@ -3,8 +3,12 @@
 from the recordings, so they are what has to survive this Mac.
 
 age (github.com/FiloSottile/age) encrypts to a public key. The key that opens the backup is
-in the backup folder too, locked with ten words. This program shows the words once and does
-not store them. `words.txt` is the BIP 39 English list, which age also uses.
+in the backup folder too, locked with ten words. `words.txt` is the BIP 39 English list, which
+age also uses.
+
+The words also stay on this Mac, in a file only its owner can read, so they can be shown
+again: the recordings are beside it anyway. Not in the keychain, which refuses them to the
+next version of an app that signs itself.
 """
 
 from __future__ import annotations
@@ -105,6 +109,24 @@ def read_target(layout: Layout) -> Target | None:
 def write_target(layout: Layout, target: Target) -> None:
     data = {"folder": str(target.folder), "recipient": target.recipient}
     write(config_path(layout), json.dumps(data, indent=2) + "\n", 0o600)
+
+
+def words_path(layout: Layout, target: Target) -> Path:
+    """One file for each backup, so that a new backup leaves the words of the old one alone."""
+    return layout.root / "recovery-words" / f"{target.folder.name}.txt"
+
+
+def save_words(layout: Layout, target: Target, words: str) -> None:
+    path = words_path(layout, target)
+    path.parent.mkdir(mode=0o700, exist_ok=True)
+    write(path, f"{words}\n", 0o600)
+
+
+def saved_words(layout: Layout, target: Target) -> str | None:
+    try:
+        return words_path(layout, target).read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        return None
 
 
 def read_status(layout: Layout) -> Status:
@@ -268,19 +290,21 @@ def turn_on(
         place(README.encode(), folder / "README.txt")
         if keep_words:
             place(f"{words}\n".encode(), folder / "recovery-words.txt")
+    save_words(layout, target, words)
     save_status(layout, Status())
     write_target(layout, target)
     return words
 
 
-def keep_with_backup(layout: Layout, words: str) -> None:
+def keep_with_backup(layout: Layout) -> None:
     """Put the words in the backup folder, for a person who would lose them."""
     target = read_target(layout)
     if target is None:
         raise BackupError("off", "Backups are off.")
     with explained(target):
-        # Only words that open this backup: others would be worse than none.
-        Age(layout).unlock((target.folder / "key.age").read_bytes(), words)
+        words = saved_words(layout, target)
+        if words is None:
+            raise BackupError("no_words", "The words of this backup are not on this Mac.")
         place(f"{words}\n".encode(), target.folder / "recovery-words.txt")
 
 
@@ -492,9 +516,14 @@ def command(
         left = turn_off(layout)
         print(f"Backups are off. Those already made are in {left}" if left else "They were off.")
         return 0
-    if action == "keep-words":  # typed, or from the app
+    if action == "words":
+        target = read_target(layout)
+        words = saved_words(layout, target) if target else None
+        print(words.replace("-", " ") if words else "There are no recovery words on this Mac.")
+        return 0 if words else 1
+    if action == "keep-words":
         try:
-            keep_with_backup(layout, sys.stdin.readline().strip())
+            keep_with_backup(layout)
         except BackupError as error:
             print(error)
             return 1
@@ -512,8 +541,11 @@ def command(
             return 1
         print("Your recovery words:\n")
         print(f"  {words.replace('-', ' ')}\n")
-        print("They open the backup on another Mac. Save them somewhere other than this one now:")
-        print("they are not shown again, and nobody can open the backup without them.\n")
+        print(
+            "They open the backup on another Mac. Save them somewhere other than this one: if you"
+        )
+        print("lose it, nobody can open the backup without them.")
+        print("To see them again: tether-mac backup words\n")
         if keep_words:
             print("They are also in the backup folder, so anyone who can open it can read it.\n")
     return run_backup(layout)

@@ -385,6 +385,11 @@ final class BackupTests: XCTestCase {
             """#
         try Data(state.utf8).write(to: url.appendingPathComponent("backup-state.json"))
         XCTAssertEqual(folder.backupFolder()?.lastPathComponent, "ab12")
+        XCTAssertNil(folder.recoveryWords())
+        let words = url.appendingPathComponent("recovery-words")
+        try FileManager.default.createDirectory(at: words, withIntermediateDirectories: true)
+        try Data("a-b-c-d-e-f-g-h-i-j\n".utf8).write(to: words.appendingPathComponent("ab12.txt"))
+        XCTAssertEqual(folder.recoveryWords()?.text, "a-b-c-d-e-f-g-h-i-j")
         XCTAssertEqual(
             folder.backupState(),
             BackupState(lastSuccess: ago(2), lastAttempt: ago(1), code: "folder_missing", copied: 70, total: 71))

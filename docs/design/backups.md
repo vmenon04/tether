@@ -15,7 +15,7 @@ After the first night, and later from the dropdown, the app offers **Keep your n
 
 The PDF is a **recovery card**: the words, a QR code that holds them, and what to do with it.
 
-Tether also keeps the words on the Mac, in the keychain. **Show** in the Backup window brings them back at any time, after Touch ID or the Mac's password. So nobody has to get this right the first time. If the words were never saved anywhere, the dropdown says so on one day a week, for four weeks.
+Tether also keeps the words on the Mac, in a file only its owner can read. **Show** in the Backup window brings them back at any time, after Touch ID or the Mac's password. So nobody has to get this right the first time. If the words were never saved anywhere, the dropdown says so on one day a week, for four weeks.
 
 **Skip** asks what to do instead: be reminded in a week, or keep the words with the backup, for people who would lose them. Tether then puts the words in the backup folder. Restoring needs nothing else, but the lock no longer protects anything from someone who can open that folder. The app says this in one sentence before it does it.
 
@@ -96,12 +96,12 @@ tar -xzf recording.tar.gz
 
 | Command | |
 | --- | --- |
-| `tether-mac backup on <folder>` | Makes the key, shows the words once, and makes the first backup. With `--keep-words`, the words go in the folder too |
+| `tether-mac backup on <folder>` | Makes the key, shows the words, and makes the first backup. With `--keep-words`, the words go in the folder too |
 | `tether-mac backup` | Copies what is new |
 | `tether-mac backup status` | Where backups go, and how the last one went |
 | `tether-mac backup off` | Stops. The backups made so far stay |
 
-In Terminal the words are shown once and not kept. The app is what keeps them in the keychain.
+`tether-mac backup words` shows the words again. The app asks for Touch ID or the Mac's password first. That is against a glance, not against a program running as the same person, which could read the recordings themselves.
 
 The app starts it after each drain and once a day, so macOS asks for access to the folder in Tether's name. `backup-config.json` says where backups go, and `backup-state.json` how the last one went, for the app. It uses its own lock and doesn't touch the band.
 
@@ -118,7 +118,7 @@ On 2026-12-31, on macOS 14.4.1, with 71 recordings made over 40 days and a tempo
 | Does it come back the same? | Yes, every file |
 | What about a damaged file, or the wrong key? | Both are refused, even for one missing byte or one changed bit |
 | Can ten words lock the key? | Yes, and wrong words are refused |
-| Can the app keep the words in the keychain? | Yes, and another program can't read them. That an update still can is checked by CI's Mac job, with two builds signed by one certificate |
+| Can the app keep the words in the keychain? | Not with a self-signed app. macOS refused the entry to the next version, though it was signed with the same certificate |
 
 ## Not tested
 

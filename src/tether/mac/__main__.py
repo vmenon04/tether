@@ -69,7 +69,10 @@ def main(argv: list[str] | None = None) -> int:
     whoop.add_argument("used", choices=("yes", "no"))
     backing = commands.add_parser("backup", help="copy the recordings, encrypted, to a folder")
     backing.add_argument(
-        "action", choices=("now", "on", "off", "status", "keep-words"), nargs="?", default="now"
+        "action",
+        choices=("now", "on", "off", "status", "words", "keep-words"),
+        nargs="?",
+        default="now",
     )
     backing.add_argument("folder", type=Path, nargs="?", help="with `on`: where backups go")
     backing.add_argument(

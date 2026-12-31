@@ -45,21 +45,19 @@ final class Backups: NSObject, ObservableObject {
     /// `tether-mac` with these arguments. `ended` gets its exit code and what it printed.
     @discardableResult
     private func start(
-        _ arguments: [String], input: String = "", ended: @escaping @MainActor (Int32, Data) -> Void
+        _ arguments: [String], ended: @escaping @MainActor (Int32, Data) -> Void
     ) -> Process? {
-        let process = Process(), output = Pipe(), typed = Pipe()
+        let process = Process(), output = Pipe()
         process.executableURL = folder.python
         process.arguments = ["-m", "tether.mac"] + arguments
         process.currentDirectoryURL = folder.program
-        process.standardInput = typed
+        process.standardInput = FileHandle.nullDevice
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
         do { try process.run() } catch {
             ended(1, Data())
             return nil
         }
-        try? typed.fileHandleForWriting.write(contentsOf: Data(input.utf8))
-        try? typed.fileHandleForWriting.close()
         Task.detached {
             let printed = output.fileHandleForReading.readDataToEndOfFile()
             process.waitUntilExit()
@@ -209,20 +207,16 @@ final class Backups: NSObject, ObservableObject {
         start(["backup", "on", place.url.path, "--json"]) { [weak self] _, printed in
             guard let self else { return }
             self.setup.answered(printed)
-            guard let words = self.setup.words, let made = self.folder.backupFolder() else { return }
+            guard self.setup.words != nil else { return }
             UserDefaults.standard.set(Date(), forKey: Self.turnedOn)
             UserDefaults.standard.set(false, forKey: Self.saved)
-            if !Keychain.save(words, for: made.lastPathComponent) {
-                self.setup.problem = "This Mac could not remember them. Save them now, or the backup can't be opened."
-            }
             self.run()  // while the person looks at the words
             self.changed()
         }
     }
 
     func keepWithBackup() {
-        guard let words = setup.words else { return }
-        start(["backup", "keep-words"], input: words.text + "\n") { [weak self] code, _ in
+        start(["backup", "keep-words"]) { [weak self] code, _ in
             guard let self else { return }
             if code == 0 {
                 (self.setup.keptWithBackup, self.setup.problem) = (true, nil)
@@ -257,11 +251,10 @@ final class Backups: NSObject, ObservableObject {
 
     /// Asks for Touch ID or the Mac's password, then has the words in `setup`.
     func showWords() async {
-        guard let place = folder.backupFolder() else { return }
         let context = LAContext()
         guard (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "show your recovery words")) == true
         else { return }
-        guard let words = Keychain.words(for: place.lastPathComponent) else {
+        guard let words = folder.recoveryWords() else {
             setup.problem = "The words of this backup are not on this Mac. To get new ones, stop backing up and turn it on again."
             return
         }
