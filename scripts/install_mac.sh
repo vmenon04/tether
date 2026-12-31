@@ -111,7 +111,12 @@ install_program() { # <archive or empty>
         if [ -n "$sha256" ] && [ "$(shasum -a 256 "$archive" | cut -d' ' -f1)" != "$sha256" ]; then
             fail "The download did not match its checksum, so it was not installed. Run this again."
         fi
-        rm -rf "${root:?}/releases/${version:?}" # half unpacked by an earlier try
+        # What an earlier try left. Moved first: services that are starting may still write into
+        # it, and a folder that is being written to can't be deleted.
+        if [ -e "$folder" ]; then
+            mv "$folder" "$root/releases/.replaced-$$"
+            rm -rf "${root:?}/releases/.replaced-$$" || true # the next update deletes the rest
+        fi
         mkdir "$folder"
         tar -xzf "$archive" -C "$folder" --strip-components 1
         touch "$folder/.unpacked"
