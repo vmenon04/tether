@@ -29,7 +29,19 @@ Against WHOOP's own figures, for one person:
 
 [Full comparison](docs/whoop-comparison.md).
 
-## Quick start
+## On a Mac
+
+Needs Apple Silicon, macOS 15 or later and [Homebrew](https://brew.sh). Pairing the band with your Mac unpairs your phone. Read [what to know first](docs/mac.md#before-you-start), then:
+
+```sh
+curl -fsSL https://github.com/vmenon04/tether/releases/latest/download/install_mac.sh | bash
+```
+
+![Pairing the band, the first night, and the menu-bar window](docs/images/mac.png)
+
+The guide: [Tether on a Mac](docs/mac.md).
+
+## With Docker
 
 Needs Docker Compose, [uv](https://docs.astral.sh/uv/), and a Mac or Linux machine with Bluetooth.
 
@@ -61,7 +73,8 @@ The worker imports the capture from `captures/` within five minutes. Open <http:
 - WHOOP 5.0 only. Tested on one band, on firmware 50.43.2.0, 50.44.1.0 and 50.41.1.0. The protocol is reverse-engineered.
 - The band keeps one Bluetooth bond, so draining unpairs your phone. Without `--restore`, the WHOOP app never receives the drained hours.
 - Recovery and Strain are published analogues on different scales from WHOOP's, not its formulas.
-- No login. Keep it on localhost or put it behind one ([deployment](docs/deployment.md)).
+- Firmware 50.44.1.0 stopped handing over its history on that band ([what happened](docs/history-authorization.md)).
+- No login. Other accounts on the same computer can open the pages. Keep it on localhost or put it behind one ([deployment](docs/deployment.md)).
 - The optional firmware install is irreversible and can leave the band unusable ([firmware](docs/firmware.md)).
 
 ## Documentation
