@@ -1,92 +1,93 @@
 # Tether
 
-[![ci](https://img.shields.io/github/actions/workflow/status/vmenon04/tether/ci.yml?branch=main&label=ci)](https://github.com/vmenon04/tether/actions/workflows/ci.yml) [![release](https://img.shields.io/github/v/release/vmenon04/tether?label=release)](https://github.com/vmenon04/tether/releases/latest)
+Tether is a Mac app that reads a WHOOP 5.0 band over Bluetooth and shows your sleep, heart rate variability (HRV), Recovery and Strain, without a WHOOP subscription.
 
-Tether is a Mac app that reads a WHOOP 5.0 band over Bluetooth and shows your sleep, HRV, Recovery and Strain, computed with published methods. It needs no WHOOP subscription, and your data stays on your Mac.
+[![ci](https://img.shields.io/github/actions/workflow/status/vmenon04/tether/ci.yml?branch=main&label=ci)](https://github.com/vmenon04/tether/actions/workflows/ci.yml) [![release](https://img.shields.io/github/v/release/vmenon04/tether?label=release)](https://github.com/vmenon04/tether/releases/latest)
 
 ![Pairing the band, the first night, and the menu-bar window, with made-up numbers](docs/images/mac.png)
 
-## Install
+> [!WARNING]
+> **Before you start**
+>
+> - **Pairing the band with Tether unpairs your phone.** The band can be paired with one device at a time.
+> - **Some firmware may not work.** On 50.44.1.0, our test band stopped handing over its history. [Installing older firmware](docs/firmware.md) fixed it, but that is experimental and can leave a band unusable.
 
-You need a Mac with Apple Silicon, macOS 15 or later and [Homebrew](https://brew.sh). Pairing the band with your Mac unpairs your phone. Read [what to know first](docs/mac.md#before-you-start), then paste this into Terminal:
+## Requirements
+
+- A Mac with Apple Silicon
+- macOS 15 or later
+- [Homebrew](https://brew.sh)
+- A WHOOP 5.0 band
+
+## Install on a Mac
+
+Paste this into Terminal:
 
 ```sh
 curl -fsSL https://github.com/vmenon04/tether/releases/latest/download/install_mac.sh | bash
 ```
 
-The guide: [Tether on a Mac](docs/mac.md). To run it on a server instead, see [With Docker](#with-docker).
+To read the script before you run it, [download install_mac.sh](https://github.com/vmenon04/tether/releases/latest/download/install_mac.sh), open it in a text editor, then run `bash ~/Downloads/install_mac.sh`.
 
-## What it computes
+When the install is done, Tether opens and helps you pair your band. It then reads the band and shows your first night. After that, your numbers are in the menu bar.
 
-- **Sleep:** when you fell asleep and woke up, and hours asleep
-- **HRV:** heart rate variability while asleep
-- **Resting heart rate**
-- **Breathing rate**
-- **Skin temperature**
-- **Blood oxygen**
-- **Recovery:** last night's HRV compared with your past week
-- **Strain:** how hard your heart worked over the day
-- **Active minutes and steps**
-- **Workouts**, found automatically
+[Tether on a Mac](docs/mac.md) covers setup, daily use, backups and problems.
 
-How each one is computed, with sources: [Methods](https://docs.vasumenon.com/tether/).
+## What it shows
 
-Against WHOOP's own figures, for one person:
+- Sleep, Recovery and Strain
+- HRV, resting heart rate and breathing rate
+- Skin temperature and blood oxygen
+- Steps, active minutes and workouts
 
-- HRV: correlation 0.85 over 26 nights (0.96 without one night of poor readings), average difference -2.8 ms.
-- Resting heart rate: correlation 0.91 over 26 nights, average difference +0.1 bpm.
-- Strain: correlation 0.93 over 24 days.
+For one person, we [compared Tether's numbers with WHOOP's](docs/whoop-comparison.md), night by night.
 
-[Full comparison](docs/whoop-comparison.md).
+## Linux or a home server (Docker)
 
-## With Docker
+You need Docker Compose, [uv](https://docs.astral.sh/uv/), and a Mac or Linux computer with Bluetooth near the band.
 
-For a home server or Linux. The pages and dashboards are the same.
-
-![The Grafana Health dashboard, with anonymized data](docs/images/dashboard.png)
-
-Needs Docker Compose, [uv](https://docs.astral.sh/uv/), and a Mac or Linux machine with Bluetooth.
+**1. Start the server.** Download Tether and create its settings file:
 
 ```sh
 git clone https://github.com/vmenon04/tether.git && cd tether
-cp .env.example .env        # set the three passwords: openssl rand -hex 24
-docker compose up -d --build
+cp .env.example .env
+```
+
+Set three passwords in `.env`. `openssl rand -hex 24` makes a good one.
+
+- `POSTGRES_PASSWORD` protects the database.
+- `GRAFANA_ADMIN_PASSWORD` is for the admin account of Grafana, which shows the dashboards.
+- `GRAFANA_DB_PASSWORD` lets Grafana read the database, but not change it.
+
+Then run `docker compose up -d --build`.
+
+**2. Read the band.** On Linux, [pair the band by hand](docs/docker.md#pair-the-band-on-linux) first. Then run:
+
+```sh
 uv run --group ble python scripts/band.py drain --restore
 ```
 
-The drain asks you to type `drain`, then prints, in part:
-
-```text
-Found WHOOP <serial>
-Connected
-hello: SUCCESS, reply body 107 bytes
-  battery 56.1%, band clock 2026-12-21 20:24:12
-  firmware 50.41.1.0
-  100 chunks, 0.7 MB, 47 s
-  200 chunks, 1.5 MB, 88 s
-  300 chunks, 2.2 MB, 130 s
-Drain ended with the band reporting HISTORY_COMPLETE: 300 chunks acknowledged in 130 s
-```
-
-The worker imports the capture from `captures/` within five minutes. Open <http://localhost:8000> for today's summary, <http://localhost:8000/trends> for trends, and <http://localhost:8000/health> for Grafana's detailed dashboards.
+`band.py drain` copies the band's stored recordings to this computer, because the server can't read the band itself. Your numbers appear at <http://localhost:8000> within a few minutes. [Tether with Docker](docs/docker.md) is the full walkthrough.
 
 ## Limitations
 
-- WHOOP 5.0 only. Tested on one band, on firmware 50.43.2.0, 50.44.1.0 and 50.41.1.0. The protocol is reverse-engineered.
-- The band keeps one Bluetooth bond, so draining unpairs your phone. Without `--restore`, the WHOOP app never receives the drained hours.
-- Recovery and Strain are published analogues on different scales from WHOOP's, not its formulas.
-- Firmware 50.44.1.0 stopped handing over its history on that band ([what happened](docs/history-authorization.md)).
-- No login. Other accounts on the same computer can open the pages. Keep it on localhost or put it behind one ([deployment](docs/deployment.md)).
-- The optional firmware install is irreversible and can leave the band unusable ([firmware](docs/firmware.md)).
+- Tether has been tested with one band. WHOOP doesn't publish how the band works, so Tether relies on what other projects have worked out.
+- Recovery and Strain use published methods and their own scales. They won't match WHOOP's numbers.
+- The pages have no login. Anyone with an account on the same computer can open them. [Add a login](docs/deployment.md) before you put them online.
 
 ## Documentation
 
-Everything is on **[docs.vasumenon.com/tether](https://docs.vasumenon.com/tether)**. Start with [Getting started](https://docs.vasumenon.com/tether/getting-started/), [Band](https://docs.vasumenon.com/tether/band/) and [Methods](https://docs.vasumenon.com/tether/). What happens to your data: [Privacy](https://docs.vasumenon.com/tether/privacy/).
+- [Methods](docs/index.md): how each number is computed, with sources
+- [Reading the band](docs/band.md): the Bluetooth commands, and reading it automatically
+- [Running the server](docs/operations.md): updates, backups and notifications
+- [Privacy](docs/privacy.md): what is stored and what is sent
+- [Architecture](docs/architecture.md): how the code is organized
+- [Contributing](CONTRIBUTING.md)
 
-To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
+The same pages are at [docs.vasumenon.com/tether](https://docs.vasumenon.com/tether).
 
 ## License
 
-MIT. The Bluetooth decoder in `src/tether/protocol/vendor/whoop5` is vendored from [LeonardSEO/wearable5.0](https://github.com/LeonardSEO/wearable5.0) under MIT ([details](src/tether/protocol/vendor/whoop5/VENDORED.md)).
+MIT. The code that decodes the band's data is copied from [LeonardSEO/wearable5.0](https://github.com/LeonardSEO/wearable5.0), also MIT ([details](src/tether/protocol/vendor/whoop5/VENDORED.md)).
 
 Not affiliated with or endorsed by WHOOP, Inc. WHOOP is a trademark of WHOOP, Inc. Not a medical device or medical advice.

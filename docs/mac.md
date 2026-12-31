@@ -16,7 +16,7 @@ You need:
 Know this first:
 
 - **The band can be paired with one device.** Pairing your Mac unpairs your phone.
-- **It may not work with every band.** Tether relies on a protocol that WHOOP doesn't publish. On one band, firmware 50.44.1.0 stopped handing over its history, and the app can't fix that ([what happened](history-authorization.md)).
+- **It may not work with every band.** Tether relies on a protocol that WHOOP doesn't publish. On one band, firmware 50.44.1.0 stopped handing over its history ([what happened](history-authorization.md)). [Installing older firmware](firmware.md) fixed it. The app can't do that for you, it is experimental, and it can leave a band unusable.
 - **The pages have no login.** Other people with an account on the same Mac can open them in a browser while Tether runs.
 - **Recovery and Strain are not WHOOP's.** They use published methods and other scales ([methods](index.md)).
 
