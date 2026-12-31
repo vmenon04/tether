@@ -30,6 +30,8 @@ Three cautions. WHOOP is a yardstick, not ground truth: where the two disagree, 
 
 One night lowers HRV's correlation: without it, it is 0.96. On that night 15% of the intervals between beats had to be corrected, the most of any night, and HRV read far above WHOOP's. The usual limit is 5%.
 
+Respiratory rate agrees less than it did: its correlation was 0.88 over the first 21 nights. The cause is not known yet.
+
 ## Workouts
 
 WHOOP detects workouts from heart rate and motion; Tether only from heart rate (see the [overview](index.md)). Over the WHOOP workouts the band also recorded (14 November to 29 November 2026):
