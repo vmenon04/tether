@@ -28,6 +28,7 @@ With Docker, the recordings are in `captures/` and the database is in a Docker v
 - Data stays until you delete it.
 - Tether does not encrypt it. On a Mac, FileVault encrypts the whole disk.
 - Your own backups, such as Time Machine, may include it.
+- If you turn on `tether-mac backup`, the folder you choose gets an encrypted copy of the recordings, your time zone, your estimated maximum heart rate, and whether you still use the WHOOP app. The names of the files show when the band was read. Only your recovery words open it, unless you had them put in the folder too. The words are also kept on your Mac, in a file only your account can read, so Tether can show them again. If the folder is in iCloud Drive or another cloud, that company stores the encrypted files.
 - The pages have no login. Only programs on the same computer can open them, but that includes other accounts on it.
 
 ## What goes over the internet
@@ -38,9 +39,11 @@ Tether's own pages load nothing from other sites, and there are no usage statist
 | --- | --- | --- |
 | You install or update | GitHub, Homebrew, the Python package index and grafana.com | Ordinary download requests. Homebrew also collects [its own statistics](https://docs.brew.sh/Analytics), which `brew analytics off` stops. |
 | You run `tether-mac update` | GitHub | A request for the newest version |
+| You turn on backups | Homebrew | An ordinary download of `age`, which encrypts them |
+| You back up to a cloud folder | That company, through its own app | The encrypted files |
 | You open a link | That site | An ordinary web request |
 
-These sites see your internet address, as any site does. None of them gets data from your band.
+These sites see your internet address, as any site does. None of them gets data from your band that it can read.
 
 Grafana, which draws the dashboards, can contact its maker for statistics, updates, plugins and news. Tether turns those off. If you sign in to Grafana as its administrator and browse its plugins, it contacts grafana.com.
 
@@ -75,7 +78,7 @@ What WHOOP already has stays with WHOOP. Ask them to delete it.
 
 ## Deleting your data
 
-On a Mac, run `tether-mac uninstall`, answer that you don't want to keep your data, and type `delete`. This removes Tether, the recordings, the database, the settings and the logs. The Homebrew packages stay.
+On a Mac, run `tether-mac uninstall`, answer that you don't want to keep your data, and type `delete`. This removes Tether, the recordings, the database, the settings and the logs. The Homebrew packages stay, and so does a backup you made: delete its `Tether Backup` folder yourself. Your recovery words are deleted from the Mac, and shown a last time, because the backup can't be opened without them.
 
 With Docker, `docker compose down --volumes` deletes the database. Then delete `captures/`, and `backups/` if you made any.
 

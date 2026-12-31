@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import os
 import time
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from tether.capture.files import NOTIFICATIONS_FILE
 from tether.db import SessionFactory
 from tether.models import BleNight
-from tether.pipeline.importer import CaptureWatcher
+from tether.pipeline.importer import CaptureWatcher, batches
 from tether.pipeline.metrics import METRICS_VERSION
 
 NY = ZoneInfo("America/New_York")
@@ -156,6 +156,47 @@ async def test_a_new_metrics_version_recomputes_the_nights_it_lacks(
     first = await CaptureWatcher(tmp_path, days=3, tz=NY).check(session_factory, NOW)
     assert first is not None
     assert len(first.files) == 2  # 1 June is missing under the current version
+
+
+def taken_on(*days: int) -> list[tuple[datetime, Path]]:
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    return [(start + timedelta(days=day), Path(str(day))) for day in days]
+
+
+def grouped(*days: int) -> list[list[int]]:
+    found = batches(taken_on(*days), timedelta(days=3))
+    return [[int(path.name) for path in group] for group in found]
+
+
+def test_old_captures_are_read_in_overlapping_groups_newest_first() -> None:
+    assert grouped() == []
+    assert grouped(5) == [[5]]
+    assert grouped(0, 1, 2) == [[0, 1, 2]]
+    groups = grouped(*range(365))
+    assert groups[0] == list(range(354, 365))
+    assert groups[-1][0] == 0
+    assert max(len(group) for group in groups) <= 11
+    for day in range(362):  # captures up to three days apart are in some group together
+        assert any(day in group and day + 3 in group for group in groups)
+
+
+def test_groups_reach_across_a_pause() -> None:
+    assert grouped(0, 1, 100, 101) == [[100, 101], [1, 100], [0, 1]]
+    assert grouped(0, 50, 100) == [[50, 100], [0, 50]]
+    assert grouped(7, 7, 7) == [[7, 7, 7]]
+
+
+async def test_a_long_history_is_imported_whole(
+    tmp_path: Path, session_factory: SessionFactory
+) -> None:
+    for month in range(1, 6):
+        for day in (1, 8, 15, 22):
+            capture(tmp_path, f"2026{month:02}{day:02}-080000-drain")
+    watcher = CaptureWatcher(tmp_path, days=3, tz=NY)
+    summary = await watcher.check(session_factory, NOW)
+    assert summary is not None
+    assert len(summary.files) == 20
+    assert await watcher.check(session_factory, NOW) is None
 
 
 async def store_a_night(session_factory: SessionFactory, version: str, day: int) -> None:

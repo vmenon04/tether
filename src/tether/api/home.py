@@ -6,7 +6,9 @@ current metrics version. Rings and colours follow fixed, documented rules:
 - Sleep: hours asleep against the recommended 7 or more for adults (Watson et al.
   2015). Good from 7 h, fair from 6 h.
 - Recovery: the Recovery z-score as a percentile of a normal distribution (a standard
-  conversion, no weights). Good in the top third, fair in the middle third.
+  conversion, no weights). Low from one standard deviation below your previous 10
+  nights, the one threshold HRV-guided training uses for a single day (Kiviniemi et al.
+  2007); good otherwise.
 - Activity: active minutes over the last 7 days, today so far included, against WHO's
   150 a week (Bull et al. 2020). Good from 150, fair from 75.
 
@@ -144,6 +146,7 @@ class Home:
         return {
             "labels": list(zip(xs, [d.label for d in self.week], strict=True)),
             "recovery": recovery,
+            "recovery_low": LOW_RECOVERY,
             "strain": strain,
             "recovery_line": " ".join(f"{x:.1f},{y:.1f}" for x, y, _ in recovery),
         }
@@ -152,6 +155,9 @@ class Home:
 def percentile(z: float) -> float:
     """Where z falls in a standard normal distribution, from 0 to 100."""
     return 50 * (1 + math.erf(z / math.sqrt(2)))
+
+
+LOW_RECOVERY = percentile(-1.0)  # one standard deviation below the baseline
 
 
 def tone(value: float | None, good: float, fair: float) -> Tone:
@@ -289,9 +295,9 @@ async def build_home(
         Ring(
             "Recovery",
             f"{recovery:.0f}" if recovery is not None else "—",
-            "vs last 7 nights" if recovery is not None else "needs 5 nights of HRV",
+            "vs last 10 nights" if recovery is not None else "needs 5 nights of HRV",
             (recovery or 0) / 100,
-            tone(recovery, 200 / 3, 100 / 3),
+            "none" if recovery is None else "low" if recovery < LOW_RECOVERY else "good",
         ),
         Ring(
             "Activity",

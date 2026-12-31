@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -27,7 +28,8 @@ from tether.pipeline.gaps import (
     Gap,
     find_gaps,
 )
-from tether.pipeline.importer import import_captures
+from tether.pipeline.importer import CaptureWatcher, _seen_whole, import_captures
+from tether.pipeline.metrics import NightMetrics
 from tether.pipeline.store import store_gaps
 from tether.protocol.decode import BandEvent, Biometric
 from tether.protocol.vendor.whoop5 import synth
@@ -199,6 +201,44 @@ async def test_import_stores_gaps_and_reports_new_ones(
         "paused after a restart",
         "records missing",
     ]
+
+
+async def test_a_gap_between_two_batches_is_found(
+    tmp_path: Path, session_factory: SessionFactory
+) -> None:
+    """Drains three weeks apart are read separately; each one alone has no gap."""
+    pause = 20 * 24 * 3600
+    for name, start, index in (
+        ("20261201-120000-drain", T0, 1),
+        ("20261221-120000-drain", T0 + pause, 61),
+    ):
+        frames = [(DATA_CHAR, record_frame(index + i, start + i)) for i in range(60)]
+        frames.append((EVENTS_CHAR, synth.event(WRIST_OFF, start + 59)))
+        write_capture(tmp_path, name, frames)
+    # Both drains share a batch with a third in between, which holds no records.
+    write_capture(tmp_path, "20261211-120000-drain", [])
+    summary = await CaptureWatcher(tmp_path, days=3, tz=NY).check(session_factory)
+    assert summary is not None
+    assert await stored(session_factory) == [(at(59), "not worn")]
+
+
+def test_a_night_is_left_to_the_batch_that_has_all_of_it() -> None:
+    night = replace(EMPTY_NIGHT, wake_date=date(2026, 11, 17))
+
+    def unix(day: int, hour: int) -> int:
+        return int(datetime(2026, 11, day, hour, tzinfo=NY).timestamp())
+
+    assert _seen_whole(night, last=unix(17, 9), later_first=unix(13, 6), tz=NY)
+    # This batch saw the whole night too; or the newer one lacks its evening.
+    assert not _seen_whole(night, last=unix(17, 19), later_first=unix(13, 6), tz=NY)
+    assert not _seen_whole(night, last=unix(17, 9), later_first=unix(16, 23), tz=NY)
+    assert not _seen_whole(night, last=unix(17, 9), later_first=unix(20, 6), tz=NY)
+
+
+EMPTY_NIGHT = NightMetrics(
+    date(2026, 1, 1), "v", 0, 0, 0, None, None, None, None, None,
+    None, 0, None, None, None, 0, None, 0, None,
+)  # fmt: skip
 
 
 def test_the_worker_hands_over_the_reason() -> None:

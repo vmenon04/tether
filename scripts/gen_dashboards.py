@@ -273,10 +273,10 @@ HOME_PANELS = layout(
                     stat(
                         "Recovery this morning",
                         value_on("recovery", TODAY),
-                        steps=[(None, "red"), (-1, "orange"), (0, "green")],
+                        steps=[(None, "red"), (-1, "green")],
                         decimals=1,
                     ),
-                    "z-score of last night's HRV against your 7-night baseline.",
+                    "z-score of last night's HRV against your previous 10 nights.",
                 ),
                 about(
                     stat(
@@ -380,7 +380,7 @@ HOME_PANELS = layout(
                         "Recovery (z)",
                         band("recovery"),
                     ),
-                    "z-score of each night's HRV against the 7 nights before.",
+                    "z-score of each night's HRV against the 10 nights before.",
                 ),
                 series(
                     "Strain (TRIMP)",

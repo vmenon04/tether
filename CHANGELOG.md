@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.21.0](https://github.com/vmenon04/tether/compare/v0.20.0...v0.21.0) (2026-12-31)
+
+
+### Features
+
+* **band:** add a lock, --now and progress to automatic drains ([#122](https://github.com/vmenon04/tether/issues/122)) ([09ebd51](https://github.com/vmenon04/tether/commit/09ebd51fc0f3ae1c7a64317d60c5303cc2861735))
+* **band:** make the server optional for automatic drains ([#121](https://github.com/vmenon04/tether/issues/121)) ([08b9550](https://github.com/vmenon04/tether/commit/08b9550f9cf8131cbadc02f7579dc83470fd23fd))
+* **band:** pause Wi-Fi while an automatic drain connects ([#112](https://github.com/vmenon04/tether/issues/112)) ([1aa5be5](https://github.com/vmenon04/tether/commit/1aa5be5931bd7b7105fc10f8be6152d5ac9c869a))
+* let Grafana's database and dashboard paths be configured ([#123](https://github.com/vmenon04/tether/issues/123)) ([df44383](https://github.com/vmenon04/tether/commit/df443834fcf347a4805f25e63e8b506788e1b462))
+* **mac-app:** add first-run setup and pairing ([#133](https://github.com/vmenon04/tether/issues/133)) ([e5c00a3](https://github.com/vmenon04/tether/commit/e5c00a3bb7db66d79f6b524b38d40578f027f096))
+* **mac-app:** add the menu-bar app ([#130](https://github.com/vmenon04/tether/issues/130)) ([ff6b13f](https://github.com/vmenon04/tether/commit/ff6b13ffde57b515460af348fb0ea3bd2b8e1d89))
+* **mac-app:** drain the band from the app ([#132](https://github.com/vmenon04/tether/issues/132)) ([f91df3f](https://github.com/vmenon04/tether/commit/f91df3f5e56fab5589d8a31f2890a5070fb2ab43))
+* **mac-app:** guide the first-run setup ([#135](https://github.com/vmenon04/tether/issues/135)) ([29cafb2](https://github.com/vmenon04/tether/commit/29cafb2438ee8efed3269e41fea7005cdcd37b5d))
+* **mac-app:** install Tether on a Mac with one command ([#127](https://github.com/vmenon04/tether/issues/127)) ([517d648](https://github.com/vmenon04/tether/commit/517d648129c146c180923a007f85b01258e9aee0))
+* **mac-app:** run Tether's services natively under launchd ([#126](https://github.com/vmenon04/tether/issues/126)) ([5302510](https://github.com/vmenon04/tether/commit/5302510fcfe44a6fbd330f903393a33a5af52e5c))
+* **mac-app:** update a Mac install and roll back on failure ([#128](https://github.com/vmenon04/tether/issues/128)) ([592fecf](https://github.com/vmenon04/tether/commit/592fecf911613e1194b7773382436d7a21747706))
+* **metrics:** compare Recovery with the previous 10 nights ([#137](https://github.com/vmenon04/tether/issues/137)) ([daa541b](https://github.com/vmenon04/tether/commit/daa541b5463af8815a3a8b877da67148cd438dc6))
+* refuse requests for unknown hosts when configured ([#125](https://github.com/vmenon04/tether/issues/125)) ([1358d3c](https://github.com/vmenon04/tether/commit/1358d3c2b787df38deb7149ec23c1dae25164497))
+* **today-page:** serve today's numbers as JSON ([#124](https://github.com/vmenon04/tether/issues/124)) ([5856df7](https://github.com/vmenon04/tether/commit/5856df7b4d3ca849874767b187bddbafd34a8830))
+
+
+### Fixes
+
+* **band:** stop the drain when the automatic drain is stopped ([#118](https://github.com/vmenon04/tether/issues/118)) ([0c59807](https://github.com/vmenon04/tether/commit/0c598071ac783db324cddd4a376c5179ca041e4f))
+* pass the band reminder settings through Compose ([#119](https://github.com/vmenon04/tether/issues/119)) ([7362c15](https://github.com/vmenon04/tether/commit/7362c154198b3516a16c80d5647b619abe173037))
+
+
+### Documentation
+
+* add a privacy page, and stop Grafana contacting its maker ([#134](https://github.com/vmenon04/tether/issues/134)) ([8d2c624](https://github.com/vmenon04/tether/commit/8d2c6243a8181de38fabb252abcebc9fc6225266))
+* design Tether for a Mac ([#116](https://github.com/vmenon04/tether/issues/116)) ([8760bee](https://github.com/vmenon04/tether/commit/8760bee07d2e82d96aa988a99caff601b5ba9802))
+* record the Bluetooth permission test on macOS 14 ([#129](https://github.com/vmenon04/tether/issues/129)) ([95576ea](https://github.com/vmenon04/tether/commit/95576ea8b5a1d0c6d13faef61b75ff5a0ef74ce7))
+* record the decisions on the Mac design ([#120](https://github.com/vmenon04/tether/issues/120)) ([693e514](https://github.com/vmenon04/tether/commit/693e5145e5ad7c71235d0fbe3182c5b128229055))
+* shorten and clarify the Mac design ([#117](https://github.com/vmenon04/tether/issues/117)) ([659ef81](https://github.com/vmenon04/tether/commit/659ef81d6f9d732ae0724c53de646e01001d8818))
+
 ## [0.20.0](https://github.com/vmenon04/tether/compare/v0.19.0...v0.20.0) (2026-12-26)
 
 

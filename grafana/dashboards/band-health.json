@@ -161,10 +161,6 @@
               },
               {
                 "value": -1,
-                "color": "orange"
-              },
-              {
-                "value": 0,
                 "color": "green"
               }
             ]
@@ -183,7 +179,7 @@
           "values": false
         }
       },
-      "description": "z-score of last night's HRV against your 7-night baseline.",
+      "description": "z-score of last night's HRV against your previous 10 nights.",
       "id": 2,
       "gridPos": {
         "h": 4,
@@ -730,7 +726,7 @@
           "placement": "bottom"
         }
       },
-      "description": "z-score of each night's HRV against the 7 nights before.",
+      "description": "z-score of each night's HRV against the 10 nights before.",
       "id": 11,
       "gridPos": {
         "h": 8,

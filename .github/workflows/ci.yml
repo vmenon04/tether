@@ -72,6 +72,8 @@ jobs:
           bash -s -- --yes --age 40 --from "$archive" < dist/install_mac.sh
       - name: The services work, restart and stop
         run: bash scripts/check_mac_services.sh
+      - name: Back up
+        run: bash scripts/check_mac_backup.sh
       - name: Repair, uninstall and install again
         run: bash scripts/check_mac_install.sh dist
       - name: Update, and go back when the new version is broken

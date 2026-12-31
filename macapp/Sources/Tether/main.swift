@@ -16,18 +16,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var item: NSStatusItem?
     private var pages: PagesWindow?
     private var setup: SetupWindow?
+    private var backup: BackupWindow?
 
     init(folder: Folder) { model = Model(folder: folder) }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let actions = Actions(
             open: { [weak self] in self?.openPages() },
-            dashboards: { [weak self] in self?.openDashboards() },
             retry: { [weak self] in self?.model.refresh() },
-            quit: { NSApp.terminate(nil) },
+            more: { [weak self] in self?.showMore() },
             readBand: { [weak self] in self?.model.run(.now) },
             setUp: { [weak self] in self?.openSetup() },
             stopReading: { [weak self] in self?.model.stopReading() },
+            backUp: { [weak self] in self?.openBackup() },
+            noBackup: { [weak self] in self?.model.backups.decline() },
             fix: { [weak self] in self?.model.fix($0) })
         let host = NSHostingController(rootView: DropdownHost(model: model, actions: actions))
         host.sizingOptions = .preferredContentSize
@@ -44,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(woke), name: NSWorkspace.didWakeNotification, object: nil)
         NSApp.mainMenu = menu()
+        model.openBackup = { [weak self] in self?.openBackup(instead: true) }
         model.start()
         openAtLogin()
         let shown = "setupShown"
@@ -85,6 +88,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setup = window
         window.show()
     }
+
+    private func openBackup(instead: Bool = false) {
+        popover.performClose(nil)
+        model.backups.begin(instead: instead)
+        backup?.close()
+        backup = BackupWindow(backups: model.backups)
+        backup?.show()
+    }
+
+    /// What is needed now and then.
+    private func showMore() {
+        let menu = NSMenu()
+        func add(_ title: String, _ action: Selector, _ key: String = "") {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: key)
+            item.target = self
+        }
+        add("Dashboards", #selector(chooseDashboards))
+        menu.addItem(.separator())
+        add("Backup…", #selector(chooseBackup))
+        add("Set up the band again…", #selector(chooseSetup))
+        menu.addItem(.separator())
+        add("Quit Tether", #selector(chooseQuit), "q")
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+
+    @objc private func chooseDashboards() { openDashboards() }
+    @objc private func chooseBackup() { openBackup() }
+    @objc private func chooseSetup() { openSetup() }
+    @objc private func chooseQuit() { NSApp.terminate(nil) }
 
     private func openPages() {
         popover.performClose(nil)

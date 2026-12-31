@@ -9,6 +9,9 @@ final class Model: ObservableObject {
     @Published private(set) var screen = Screen()
     @Published private(set) var setup = Setup()
     let folder: Folder
+    let backups: Backups
+    /// Shows the window that turns backups on.
+    var openBackup: () -> Void = {}
     private var polling: Task<Void, Never>?
     private var watching: Task<Void, Never>?
     private var downSince: Date?
@@ -24,7 +27,11 @@ final class Model: ObservableObject {
     var setupInView: () -> Bool = { false }
     private static let busy: Int32 = 75  // the script's exit code while another run has the band
 
-    init(folder: Folder) { self.folder = folder }
+    init(folder: Folder) {
+        self.folder = folder
+        backups = Backups(folder: folder)
+        backups.changed = { [weak self] in self?.update() }
+    }
 
     func start() {
         refresh()
@@ -71,7 +78,9 @@ final class Model: ObservableObject {
         screen.warnings = Warning.all(
             drain: drain, today: today, serverDownSince: downSince,
             appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
-            serverVersion: folder.install()?.version, now: now)
+            serverVersion: folder.install()?.version,
+            backup: folder.backupFolder() == nil ? nil : folder.backupState(), now: now)
+        backups.show(on: &screen, now: now)
         notifications.send(screen.warnings)
         if screen.reading != nil { watch() }
     }
@@ -98,6 +107,7 @@ final class Model: ObservableObject {
 
     private func runScheduled() {
         if folder.drainsAutomatically() { run(.scheduled) }
+        backups.runIfDue()
     }
 
     func run(_ request: DrainRequest) {
@@ -216,6 +226,7 @@ final class Model: ObservableObject {
             downSince = nil
             show(.loading)
             refresh()
+        case .setUpBackup: openBackup()
         case .restartApp:
             shell(#"sleep 1; exec /usr/bin/open "$0""#, Bundle.main.bundlePath)
             NSApp.terminate(nil)
