@@ -231,6 +231,8 @@ def uninstall(
             print("Nothing was changed.")
             return False
     backups = backup_folder(layout)
+    words = sorted((layout.root / "recovery-words").glob("*.txt")) if delete_data else []
+    opened_by = {path.stem: path.read_text(encoding="utf-8").strip() for path in words}
     stop(ctl)
     for name in AGENTS:
         (layout.agents / f"{label(name)}.plist").unlink(missing_ok=True)
@@ -246,6 +248,10 @@ def uninstall(
         print(f"Your data is still in {layout.root}")
     if backups:
         print(f"Your backups were left: {backups}")
+    if opened_by:
+        print("Save these recovery words now. Nobody can open the backups without them:")
+        for name, text in opened_by.items():
+            print(f"  {name}: {text.replace('-', ' ')}")
     print(
         "Homebrew's packages were left. If nothing else uses them:\n"
         "  brew uninstall postgresql@16 grafana uv" + (" age" if backups else "")

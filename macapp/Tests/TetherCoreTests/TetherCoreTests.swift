@@ -365,3 +365,96 @@ final class SetupTests: XCTestCase {
         }
     }
 }
+
+final class BackupTests: XCTestCase {
+    private let now = time("2026-12-29T12:00:00Z")
+    private func ago(_ hours: Double) -> Date { now.addingTimeInterval(-hours * 3600) }
+
+    func testReadsWhatTheCommandWrote() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let folder = Folder(url)
+        XCTAssertNil(folder.backupFolder())
+        XCTAssertEqual(folder.backupState(), BackupState())
+        try Data(#"{"folder": "/Volumes/Disk/Tether Backup/ab12", "recipient": "age1x"}"#.utf8)
+            .write(to: url.appendingPathComponent("backup-config.json"))
+        let state = #"""
+            {"last_success": "2026-12-29T10:00:00+00:00", "last_attempt": "2026-12-29T11:00:00+00:00",
+             "code": "folder_missing", "copied": 70, "total": 71, "settings": "f"}
+            """#
+        try Data(state.utf8).write(to: url.appendingPathComponent("backup-state.json"))
+        XCTAssertEqual(folder.backupFolder()?.lastPathComponent, "ab12")
+        XCTAssertNil(folder.recoveryWords())
+        let words = url.appendingPathComponent("recovery-words")
+        try FileManager.default.createDirectory(at: words, withIntermediateDirectories: true)
+        try Data("a-b-c-d-e-f-g-h-i-j\n".utf8).write(to: words.appendingPathComponent("ab12.txt"))
+        XCTAssertEqual(folder.recoveryWords()?.text, "a-b-c-d-e-f-g-h-i-j")
+        XCTAssertEqual(
+            folder.backupState(),
+            BackupState(lastSuccess: ago(2), lastAttempt: ago(1), code: "folder_missing", copied: 70, total: 71))
+    }
+
+    func testWhenABackupIsDue() {
+        func due(_ success: Double?, _ attempt: Double?, drain: Double?) -> Bool {
+            BackupState(lastSuccess: success.map(ago), lastAttempt: attempt.map(ago))
+                .due(lastDrain: drain.map(ago), now: now)
+        }
+        XCTAssertTrue(due(nil, nil, drain: nil))
+        XCTAssertFalse(due(3, 3, drain: 5))
+        XCTAssertTrue(due(3, 3, drain: 1))
+        XCTAssertFalse(due(3, 3, drain: 0.01))  // still settling
+        XCTAssertTrue(due(25, 25, drain: 30))
+        XCTAssertFalse(due(25, 0.1, drain: 1))  // just tried
+    }
+
+    func testWarnings() {
+        func warnings(_ code: String?, success: Double?) -> [Warning] {
+            Warning.all(
+                drain: DrainState(), today: nil, serverDownSince: nil, appVersion: nil, serverVersion: nil,
+                backup: BackupState(lastSuccess: success.map(ago), code: code), now: now)
+        }
+        XCTAssertEqual(warnings("done", success: 100), [])
+        XCTAssertEqual(warnings("running", success: 100), [])
+        XCTAssertEqual(warnings("folder_missing", success: 30), [])  // a disk that is away for a day
+        XCTAssertEqual(warnings("no_space", success: 1), [.backupFull])
+        let gone = warnings("folder_missing", success: 96)
+        XCTAssertEqual(gone, [.notBackedUp(since: ago(96), folderGone: true)])
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        XCTAssertEqual(
+            gone[0].text(calendar: calendar),
+            "Not backed up since Friday 25 December. The backup folder can't be found. Is the disk connected?")
+        XCTAssertEqual(gone[0].fix?.action, .setUpBackup)
+    }
+
+    func testTheSetup() {
+        let cloud = BackupSetup.Place(.iCloud, URL(fileURLWithPath: "/a"))
+        var setup = BackupSetup(places: [cloud])
+        XCTAssertEqual(setup.chosen, cloud)
+        for path in ["/b", "/c"] { setup.add(.init(.folder, URL(fileURLWithPath: path))) }
+        XCTAssertEqual(setup.places.map(\.url.path), ["/a", "/c"])  // one folder of your own at a time
+        XCTAssertEqual(setup.chosen?.url.path, "/c")
+        setup.started()
+        setup.answered(Data(#"{"code": "no_access", "text": "Not there."}"#.utf8))
+        XCTAssertEqual([setup.problem, setup.words?.text], ["Not there.", nil])
+        XCTAssertEqual(setup.step, .place)
+        setup.started()
+        XCTAssertNil(setup.problem)
+        setup.answered(Data())
+        XCTAssertNotNil(setup.problem)
+        setup.started()
+        setup.answered(Data(#"{"words": "a-b-c-d-e-f-g-h-i-j"}"#.utf8))
+        XCTAssertEqual(setup.step, .words)
+        XCTAssertEqual(setup.words?.spoken, "a b c d e f g h i j")
+        XCTAssertNil(RecoveryWords("a-b"))
+    }
+
+    func testTheReminder() {
+        func remind(_ days: Double, saved: Bool = false) -> Bool {
+            RecoveryWords.remind(turnedOn: ago(days * 24), saved: saved, now: now)
+        }
+        XCTAssertEqual((0...40).filter { remind(Double($0) + 0.5) }, [7, 14, 21, 28])
+        XCTAssertFalse(remind(7.5, saved: true))
+    }
+}

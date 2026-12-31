@@ -11,17 +11,17 @@ The band keeps about three weeks of history. Everything older exists only on the
 After the first night, and later from the dropdown, the app offers **Keep your nights safe**. It is optional and takes two clicks.
 
 1. **Where?** iCloud Drive is chosen already if the Mac uses it. The others are a connected disk or any folder. Tether warns if the folder is on the Mac's own disk and isn't synced. **Back up** starts the backup straight away.
-2. **Your recovery words.** Ten ordinary words, with buttons to save them as a PDF, send them to a phone with AirDrop, print or copy them. Nothing has to be typed or confirmed.
+2. **Your recovery words.** Ten ordinary words and one main button, **Send to my iPhone**, or **Save as PDF** on a Mac without AirDrop. They can be printed or copied too. Nothing has to be typed.
 
 The PDF is a **recovery card**: the words, a QR code that holds them, and what to do with it.
 
-Tether also keeps the words on the Mac, in the keychain. **Show recovery words** in the dropdown brings them back at any time, after Touch ID or the Mac's password. So nobody has to get this right the first time. If the words were never saved anywhere, the dropdown says so once a week, for a month.
+Tether also keeps the words on the Mac, in a file only its owner can read. **Show** in the Backup window brings them back at any time, after Touch ID or the Mac's password. So nobody has to get this right the first time. If the words were never saved anywhere, the dropdown says so on one day a week, for four weeks.
 
-**I don't want to keep words** is for people who would lose them. Tether then puts the words in the backup folder. Restoring needs nothing else, but the lock no longer protects anything from someone who can open that folder. The app says this in one sentence before it does it.
+**Skip** asks what to do instead: be reminded in a week, or keep the words with the backup, for people who would lose them. Tether then puts the words in the backup folder. Restoring needs nothing else, but the lock no longer protects anything from someone who can open that folder. The app says this in one sentence before it does it.
 
 ### Every day
 
-Nothing. Each recording is copied after the band has been read. The dropdown says when the last backup was made.
+Nothing. Each recording is copied after the band has been read. The Backup window, behind the "…" in the dropdown, shows how it went, where the backups are, and the words. The dropdown itself mentions backups only when something is needed.
 
 | Problem | Message |
 | --- | --- |
@@ -96,12 +96,12 @@ tar -xzf recording.tar.gz
 
 | Command | |
 | --- | --- |
-| `tether-mac backup on <folder>` | Makes the key, shows the words once, and makes the first backup. With `--keep-words`, the words go in the folder too |
+| `tether-mac backup on <folder>` | Makes the key, shows the words, and makes the first backup. With `--keep-words`, the words go in the folder too |
 | `tether-mac backup` | Copies what is new |
 | `tether-mac backup status` | Where backups go, and how the last one went |
 | `tether-mac backup off` | Stops. The backups made so far stay |
 
-In Terminal the words are shown once and not kept. The app is what keeps them in the keychain.
+`tether-mac backup words` shows the words again. The app asks for Touch ID or the Mac's password first. That is against a glance, not against a program running as the same person, which could read the recordings themselves.
 
 The app starts it after each drain and once a day, so macOS asks for access to the folder in Tether's name. `backup-config.json` says where backups go, and `backup-state.json` how the last one went, for the app. It uses its own lock and doesn't touch the band.
 
@@ -118,10 +118,10 @@ On 2026-12-31, on macOS 14.4.1, with 71 recordings made over 40 days and a tempo
 | Does it come back the same? | Yes, every file |
 | What about a damaged file, or the wrong key? | Both are refused, even for one missing byte or one changed bit |
 | Can ten words lock the key? | Yes, and wrong words are refused |
+| Can the app keep the words in the keychain? | Not with a self-signed app. macOS refused the entry to the next version, though it was signed with the same certificate |
 
 ## Not tested
 
-- Keeping the words in the keychain with a self-signed app, and reading them after an update.
 - Reading a dropped card.
 - How long it takes to compute a year of nights again.
 - Whether macOS asks again for the folder after an update of the app, and on macOS 15.

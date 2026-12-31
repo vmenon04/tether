@@ -68,13 +68,19 @@ def main(argv: list[str] | None = None) -> int:
     )
     whoop.add_argument("used", choices=("yes", "no"))
     backing = commands.add_parser("backup", help="copy the recordings, encrypted, to a folder")
-    backing.add_argument("action", choices=("now", "on", "off", "status"), nargs="?", default="now")
+    backing.add_argument(
+        "action",
+        choices=("now", "on", "off", "status", "words", "keep-words"),
+        nargs="?",
+        default="now",
+    )
     backing.add_argument("folder", type=Path, nargs="?", help="with `on`: where backups go")
     backing.add_argument(
         "--keep-words",
         action="store_true",
         help="with `on`: put the recovery words in the folder too, so it opens without them",
     )
+    backing.add_argument("--json", action="store_true", help="with `on`: used by the app")
     restoring = commands.add_parser("restore", help="bring recordings back from a backup")
     restoring.add_argument("folder", type=Path, help="where the backup is")
     installing = commands.add_parser("install", help="used by the installer")
@@ -101,7 +107,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "uninstall":
         return 0 if uninstall(layout, input, delete_data=args.delete_data) else 1
     if args.command == "backup":
-        return backup.command(layout, args.action, args.folder, keep_words=args.keep_words)
+        return backup.command(
+            layout, args.action, args.folder, keep_words=args.keep_words, as_json=args.json
+        )
     if args.command == "restore":
         return restore.command(layout, args.folder, input)
     if args.command == "whoop-app":

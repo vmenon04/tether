@@ -8,6 +8,7 @@ import io
 import json
 import os
 import shutil
+import stat
 import sys
 import tarfile
 import threading
@@ -32,6 +33,7 @@ from tether.mac.backup import (
     turn_off,
     turn_on,
 )
+from tether.mac.install import uninstall
 from tether.mac.layout import Layout, read_settings
 from tether.mac.restore import find_backups, read_words, restore
 from tether.mac.update import no_backup
@@ -200,7 +202,7 @@ def test_the_settings_go_along_but_no_password(layout: Layout, disk: Path) -> No
     assert json.loads(opened(sealed))["whoop_app"] is True
 
 
-def test_the_words_open_the_key_and_are_not_stored(layout: Layout, disk: Path) -> None:
+def test_the_words_open_the_key_and_stay_on_this_mac(layout: Layout, disk: Path) -> None:
     words = turn_on(layout, disk)
     target = read_target(layout)
     assert target is not None
@@ -209,8 +211,10 @@ def test_the_words_open_the_key_and_are_not_stored(layout: Layout, disk: Path) -
     assert backup.Age(layout).unlock(locked, words) == b"AGE-SECRET-KEY-1\n"
     with pytest.raises(BackupError, match="incorrect passphrase"):
         backup.Age(layout).unlock(locked, "wrong")
-    for path in layout.root.rglob("*"):
-        assert not path.is_file() or words.encode() not in path.read_bytes()
+    kept = layout.root / "recovery-words" / f"{target.folder.name}.txt"
+    assert kept.read_text() == f"{words}\n"
+    assert stat.S_IMODE(kept.stat().st_mode) == 0o600
+    assert stat.S_IMODE(kept.parent.stat().st_mode) == 0o700
     assert not (target.folder / "recovery-words.txt").exists()
     assert "ten recovery words" in (target.folder / "README.txt").read_text()
 
@@ -322,6 +326,21 @@ def test_turning_off_leaves_the_backups(layout: Layout, disk: Path) -> None:
     assert run_backup(layout) == 1
 
 
+def test_deleting_the_data_shows_the_words_a_last_time(
+    layout: Layout, disk: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    words = turn_on(layout, disk)
+    for folder in (layout.logs, layout.agents):
+        folder.mkdir(parents=True, exist_ok=True)
+    launchd = Launchd()
+    assert uninstall(layout, lambda question: "delete", delete_data=True, ctl=launchd)
+    said = capsys.readouterr().out
+    assert words.replace("-", " ") in said
+    assert str(disk) in said
+    assert not layout.root.exists()
+    assert (disk / "Tether Backup").is_dir()
+
+
 def test_one_backup_at_a_time_and_an_update_waits(layout: Layout, disk: Path) -> None:
     on(layout, disk)
     entered = threading.Event()
@@ -358,6 +377,26 @@ def test_the_command(
     assert "Backups are off." in capsys.readouterr().out
 
 
+def test_what_the_app_uses(
+    layout: Layout, disk: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(cli, "Layout", lambda home: layout)
+    assert cli.main(["backup", "on", str(disk / "gone"), "--json"]) == 1
+    assert json.loads(capsys.readouterr().out)["code"] == "folder_missing"
+    assert cli.main(["backup", "on", str(disk), "--json"]) == 0
+    words = json.loads(capsys.readouterr().out)["words"]
+    target = read_target(layout)
+    assert target is not None
+    assert backed_up(target) == set()  # the app starts the first backup itself
+
+    assert cli.main(["backup", "words"]) == 0
+    assert capsys.readouterr().out == words.replace("-", " ") + "\n"
+    kept = target.folder / "recovery-words.txt"
+    assert not kept.exists()
+    assert cli.main(["backup", "keep-words"]) == 0
+    assert kept.read_text() == f"{words}\n"
+
+
 # --- Restoring -------------------------------------------------------------------------------
 
 
@@ -385,6 +424,7 @@ def test_another_mac_gets_everything_back(layout: Layout, disk: Path, tmp_path: 
     assert set(launchd.calls) == {"bootout", "bootstrap"}
     assert launchd.gone == set()
     assert not (other.root / "restore-work").exists()
+    assert backup.saved_words(other, target) == words
     assert read_target(other) == target  # and it goes on backing up there
     assert back_up(other, target).copied == 2
 

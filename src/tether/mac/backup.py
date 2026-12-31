@@ -3,8 +3,12 @@
 from the recordings, so they are what has to survive this Mac.
 
 age (github.com/FiloSottile/age) encrypts to a public key. The key that opens the backup is
-in the backup folder too, locked with ten words. This program shows the words once and does
-not store them. `words.txt` is the BIP 39 English list, which age also uses.
+in the backup folder too, locked with ten words. `words.txt` is the BIP 39 English list, which
+age also uses.
+
+The words also stay on this Mac, in a file only its owner can read, so they can be shown
+again: the recordings are beside it anyway. Not in the keychain, which refuses them to the
+next version of an app that signs itself.
 """
 
 from __future__ import annotations
@@ -18,6 +22,7 @@ import os
 import secrets
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
@@ -106,6 +111,24 @@ def write_target(layout: Layout, target: Target) -> None:
     write(config_path(layout), json.dumps(data, indent=2) + "\n", 0o600)
 
 
+def words_path(layout: Layout, target: Target) -> Path:
+    """One file for each backup, so that a new backup leaves the words of the old one alone."""
+    return layout.root / "recovery-words" / f"{target.folder.name}.txt"
+
+
+def save_words(layout: Layout, target: Target, words: str) -> None:
+    path = words_path(layout, target)
+    path.parent.mkdir(mode=0o700, exist_ok=True)
+    write(path, f"{words}\n", 0o600)
+
+
+def saved_words(layout: Layout, target: Target) -> str | None:
+    try:
+        return words_path(layout, target).read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        return None
+
+
 def read_status(layout: Layout) -> Status:
     try:
         return Status(**json.loads(state_path(layout).read_text(encoding="utf-8")))
@@ -141,8 +164,10 @@ class Age:
         needed = ("age", "age-keygen", "age-plugin-batchpass")
         if all((self.bin / name).exists() for name in needed):
             return
-        print("Installing age, which encrypts the backups", flush=True)
-        done = subprocess.run([self.bin / "brew", "install", "age"], check=False)  # noqa: S603
+        # Not to the output, which the app reads.
+        print("Installing age, which encrypts the backups", file=sys.stderr, flush=True)
+        brew = [str(self.bin / "brew"), "install", "age"]
+        done = subprocess.run(brew, stdout=sys.stderr, check=False)  # noqa: S603
         if done.returncode or not all((self.bin / name).exists() for name in needed):
             raise BackupError("no_age", "Homebrew could not install age. Its message is above.")
 
@@ -237,9 +262,12 @@ def new_words() -> str:
 # --- Turning backups on and off --------------------------------------------------------------
 
 
-def turn_on(layout: Layout, chosen: Path, *, keep_words: bool = False) -> str:
-    """Make a key, and a backup folder in `chosen`. Returns the words that open it."""
-    if target := read_target(layout):
+def turn_on(
+    layout: Layout, chosen: Path, *, keep_words: bool = False, instead: bool = False
+) -> str:
+    """Make a key, and a backup folder in `chosen`. Returns the words that open it.
+    `instead`: also when backups are on. The old ones stay, with their own words."""
+    if (target := read_target(layout)) and not instead:
         raise BackupError("already_on", f"Backups already go to {target.folder}")
     chosen = chosen.expanduser().resolve()
     if not chosen.is_dir():
@@ -262,9 +290,22 @@ def turn_on(layout: Layout, chosen: Path, *, keep_words: bool = False) -> str:
         place(README.encode(), folder / "README.txt")
         if keep_words:
             place(f"{words}\n".encode(), folder / "recovery-words.txt")
+    save_words(layout, target, words)
     save_status(layout, Status())
     write_target(layout, target)
     return words
+
+
+def keep_with_backup(layout: Layout) -> None:
+    """Put the words in the backup folder, for a person who would lose them."""
+    target = read_target(layout)
+    if target is None:
+        raise BackupError("off", "Backups are off.")
+    with explained(target):
+        words = saved_words(layout, target)
+        if words is None:
+            raise BackupError("no_words", "The words of this backup are not on this Mac.")
+        place(f"{words}\n".encode(), target.folder / "recovery-words.txt")
 
 
 def turn_off(layout: Layout) -> Path | None:
@@ -448,7 +489,26 @@ def show_status(layout: Layout) -> None:
         print(f"The last try: {status.code}")
 
 
-def command(layout: Layout, action: str, folder: Path | None, *, keep_words: bool) -> int:
+def turn_on_for_app(layout: Layout, folder: Path) -> int:
+    """`on --json`: only makes the key and the folder, so the app can show the words at once.
+    It then runs `tether-mac backup` itself."""
+    answer: dict[str, str]
+    try:
+        answer = {"words": turn_on(layout, folder, instead=True)}
+    except BackupError as error:
+        answer = {"code": error.code, "text": str(error)}
+    print(json.dumps(answer))
+    return 0 if "words" in answer else 1
+
+
+def command(
+    layout: Layout,
+    action: str,
+    folder: Path | None,
+    *,
+    keep_words: bool = False,
+    as_json: bool = False,
+) -> int:
     if action == "status":
         show_status(layout)
         return 0
@@ -456,10 +516,24 @@ def command(layout: Layout, action: str, folder: Path | None, *, keep_words: boo
         left = turn_off(layout)
         print(f"Backups are off. Those already made are in {left}" if left else "They were off.")
         return 0
+    if action == "words":
+        target = read_target(layout)
+        words = saved_words(layout, target) if target else None
+        print(words.replace("-", " ") if words else "There are no recovery words on this Mac.")
+        return 0 if words else 1
+    if action == "keep-words":
+        try:
+            keep_with_backup(layout)
+        except BackupError as error:
+            print(error)
+            return 1
+        return 0
     if action == "on":
         if folder is None:
             print("Say where: tether-mac backup on <folder>")
             return 2
+        if as_json:
+            return turn_on_for_app(layout, folder)
         try:
             words = turn_on(layout, folder, keep_words=keep_words)
         except BackupError as error:
@@ -467,8 +541,11 @@ def command(layout: Layout, action: str, folder: Path | None, *, keep_words: boo
             return 1
         print("Your recovery words:\n")
         print(f"  {words.replace('-', ' ')}\n")
-        print("They open the backup on another Mac. Save them somewhere other than this one now:")
-        print("they are not shown again, and nobody can open the backup without them.\n")
+        print(
+            "They open the backup on another Mac. Save them somewhere other than this one: if you"
+        )
+        print("lose it, nobody can open the backup without them.")
+        print("To see them again: tether-mac backup words\n")
         if keep_words:
             print("They are also in the backup folder, so anyone who can open it can read it.\n")
     return run_backup(layout)

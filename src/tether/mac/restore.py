@@ -27,6 +27,7 @@ from tether.mac.backup import (
     known_words,
     read_target,
     recordings,
+    save_words,
     working_folder,
     write_target,
 )
@@ -105,6 +106,7 @@ def restore(
                     result.damaged.append(name)
         if not here:
             use_settings(layout, read_kept(age, key, folder), ctl, up)
+        save_words(layout, target, words)
         if read_target(layout) is None:
             write_target(layout, target)
     return result

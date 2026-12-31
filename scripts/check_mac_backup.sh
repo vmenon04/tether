@@ -16,8 +16,10 @@ words="$(awk 'found && NF { $1 = $1; gsub(" ", "-"); print; exit } /^Your recove
 [ "$(tr '-' '\n' <<<"$words" | wc -l)" -eq 10 ]
 "$mac" backup status
 folder="$(ls -d "$disk/Tether Backup"/*)"
-if grep -r "$words" "$root" "$folder"; then exit 1; fi
-echo "ok: a recording is backed up, and the words are kept nowhere"
+if grep -r "$words" "$folder"; then exit 1; fi
+[ "$("$mac" backup words)" = "$(tr '-' ' ' <<<"$words")" ]
+[ "$(stat -f %Lp "$root/recovery-words/"*)" = 600 ]
+echo "ok: a recording is backed up, and the words are not in the backup"
 
 export PATH="/opt/homebrew/bin:$PATH"
 AGE_PASSPHRASE="$words" age -d -j batchpass "$folder/key.age" >"$disk/key"
