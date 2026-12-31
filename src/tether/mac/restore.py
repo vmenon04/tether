@@ -53,15 +53,15 @@ def find_backups(chosen: Path) -> list[Path]:
 
 
 def read_words(text: str) -> str:
-    """The words as age wants them, from however they were typed. Four letters are enough."""
+    """The words as age wants them, from however they were typed. The start of a word
+    is enough, but a word that isn't in the list is not swapped for a similar one."""
     known = known_words()
-    by_start = {word[:4]: word for word in known}
     words = []
     for number, typed in enumerate(re.findall(r"[a-z]+", text.lower()), 1):
-        word = typed if typed in known else by_start.get(typed[:4])
-        if word is None:
+        fitting = [typed] if typed in known else [w for w in known if w.startswith(typed)]
+        if len(fitting) != 1:
             raise BackupError("wrong_words", f"Word {number}, {typed}, is not a recovery word.")
-        words.append(word)
+        words += fitting
     if len(words) != WORDS:
         raise BackupError("wrong_words", f"There are {WORDS} recovery words, not {len(words)}.")
     return "-".join(words)
@@ -83,6 +83,7 @@ def restore(
     *,
     ctl: Launchctl = launchctl,
     up: Callable[[str], bool] = wait_until_up,
+    progress: Callable[[int, int], None] = lambda done, total: None,
 ) -> Restored:
     age = Age(layout)
     age.install()
@@ -93,17 +94,18 @@ def restore(
         names = sorted(backed_up(target))
         result = Restored(already=len(here.intersection(names)))
         with working_folder(layout, "restore-work") as work:
-            for name in names:
-                if name in here:
-                    continue
+            missing = [name for name in names if name not in here]
+            for number, name in enumerate(missing):
+                progress(number, len(missing))
                 # Moved into place whole, so the worker never reads half a recording.
-                own = work / f"{len(result.added) + len(result.damaged)}"
+                own = work / str(number)
                 own.mkdir()
                 if unpack(age, key, target.captures / f"{name}{SUFFIX}", own, name):
                     (own / name).rename(layout.captures / name)
                     result.added.append(name)
                 else:
                     result.damaged.append(name)
+            progress(len(missing), len(missing))
         if not here:
             use_settings(layout, read_kept(age, key, folder), ctl, up)
         save_words(layout, target, words)
@@ -170,7 +172,35 @@ def use_settings(
         raise BackupError("failed", f"Tether did not start again. See the logs in {layout.logs}")
 
 
-def command(layout: Layout, chosen: Path, ask: Ask) -> int:
+def restore_for_app(layout: Layout, folder: Path, ask: Ask) -> int:
+    """`--json`: the words come as a line of input unless the backup has them. Each line of
+    output is an object: how far it is, and at the end what came back or what went wrong."""
+
+    def tell(**line: object) -> None:
+        print(json.dumps(line), flush=True)
+
+    try:
+        words = read_words(kept_words(folder) or ask(""))
+        result = restore(
+            layout, folder, words, progress=lambda done, total: tell(done=done, total=total)
+        )
+    except BackupError as error:
+        tell(code=error.code, text=str(error))
+        return 1
+    tell(added=len(result.added), already=result.already, damaged=len(result.damaged))
+    return 0
+
+
+def kept_words(folder: Path) -> str | None:
+    try:
+        return (folder / "recovery-words.txt").read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+
+
+def command(layout: Layout, chosen: Path, ask: Ask, *, as_json: bool = False) -> int:
+    if as_json:
+        return restore_for_app(layout, chosen, ask)
     found = find_backups(chosen.expanduser())
     if not found:
         print(f"There is no Tether backup in {chosen}")
@@ -181,13 +211,8 @@ def command(layout: Layout, chosen: Path, ask: Ask) -> int:
             print(f"  {folder}")
         return 2
     folder = found[0]
-    kept = folder / "recovery-words.txt"
     try:
-        words = read_words(
-            kept.read_text(encoding="utf-8")
-            if kept.is_file()
-            else ask("Type your ten recovery words: ")
-        )
+        words = read_words(kept_words(folder) or ask("Type your ten recovery words: "))
         print("Bringing your recordings back", flush=True)
         result = restore(layout, folder, words)
     except BackupError as error:

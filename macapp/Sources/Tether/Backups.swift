@@ -95,6 +95,12 @@ final class Backups: NSObject, ObservableObject {
 
     private var savedElsewhere: Bool { UserDefaults.standard.bool(forKey: Self.saved) || keptWithBackup }
 
+    /// The person has the words: they just used them.
+    static func restored() {
+        UserDefaults.standard.set(Date(), forKey: turnedOn)
+        UserDefaults.standard.set(true, forKey: saved)
+    }
+
     func decline() {
         UserDefaults.standard.set(true, forKey: Self.declined)
         changed()
@@ -168,7 +174,7 @@ final class Backups: NSObject, ObservableObject {
     private static let cloud = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
 
-    private static func places() -> [BackupSetup.Place] {
+    static func places() -> [BackupSetup.Place] {
         var found: [BackupSetup.Place] = []
         let files = FileManager.default
         if files.fileExists(atPath: cloud.path) { found.append(.init(.iCloud, cloud)) }

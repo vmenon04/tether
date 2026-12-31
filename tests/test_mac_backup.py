@@ -475,8 +475,9 @@ def test_words_can_be_typed_loosely() -> None:
     words = "abandon-ability-able-about-above-absent-absorb-abstract-absurd-zoo"
     assert read_words(words) == words
     assert read_words("1 Abandon  2. abil, ABLE about abov absen absorb abst absu zoo\n") == words
-    with pytest.raises(BackupError, match="Word 2, xylo,"):
-        read_words("abandon xylo")
+    for wrong in ("xylo", "ab", "abilities"):
+        with pytest.raises(BackupError, match=f"Word 2, {wrong},"):
+            read_words(f"abandon {wrong}")
     with pytest.raises(BackupError, match="not 2"):
         read_words("abandon zoo")
 
@@ -495,3 +496,40 @@ def test_the_restore_command(
     shutil.copytree(target.folder, target.folder.with_name("second"))
     assert cli.main(["restore", str(disk)]) == 2
     assert "more than one" in capsys.readouterr().out
+
+
+def test_restoring_for_the_app(
+    layout: Layout,
+    disk: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    words = turn_on(layout, disk)
+    target = read_target(layout)
+    assert target is not None
+    record(layout, "20261220-080000-drain")
+    record(layout, "20261221-080000-drain")
+    back_up(layout, target)
+    other = another_mac(layout, tmp_path)
+    record(other, "20261220-080000-drain")
+    monkeypatch.setattr(cli, "Layout", lambda home: other)
+
+    def run(typed: str) -> tuple[int, list[dict[str, object]]]:
+        monkeypatch.setattr("builtins.input", lambda prompt: typed)
+        code = cli.main(["restore", str(target.folder), "--json"])
+        return code, [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+
+    code, (problem,) = run(new_words())
+    assert (code, problem["code"]) == (1, "wrong_words")
+    assert run(words) == (
+        0,
+        [
+            {"done": 0, "total": 1},
+            {"done": 1, "total": 1},
+            {"added": 1, "already": 1, "damaged": 0},
+        ],
+    )
+    (target.folder / "recovery-words.txt").write_text(words)
+    code, lines = run("not asked for")
+    assert (code, lines[-1]["added"]) == (0, 0)

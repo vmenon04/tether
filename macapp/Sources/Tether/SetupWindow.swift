@@ -29,6 +29,7 @@ final class SetupWindow: NSWindow {
             },
             privacy: { NSWorkspace.shared.open(URL(string: "https://docs.vasumenon.com/tether/privacy/")!) },
             backUp: { [weak model] in model?.openBackup() },
+            restore: { [weak model] in model?.openRestore() },
             fix: { [weak model] in model?.fix($0) })
         let host = NSHostingController(rootView: SetupHost(model: model, actions: actions))
         host.sizingOptions = .preferredContentSize

@@ -45,6 +45,7 @@ grep -q '^HR_MAX_ESTIMATE=180$' "$root/tether.env"
 "$mac" status | tee "$disk/status"
 if grep -q "not loaded" "$disk/status"; then exit 1; fi
 "$mac" backup
+"$mac" restore "$disk/Tether Backup/"* --json <<<"$words" | tail -n 1 | grep -q '"added": 0' # as the app does
 echo "ok: a restore brings the recordings and settings back, and backups go on"
 
 "$mac" backup off
