@@ -19,7 +19,7 @@
   {% for ring in home.rings %}
   <div class="ring">
     <svg viewBox="0 0 100 100" role="img" aria-label="{{ ring.label }}: {{ ring.value }}">
-      <circle class="track" cx="50" cy="50" r="44" fill="none" stroke-width="3.5"/>
+      <circle class="track{{ ' low' if ring.tone == 'low' and not ring.keys }}" cx="50" cy="50" r="44" fill="none" stroke-width="3.5"/>
       {% for seg in ring_svg(ring) %}
       <circle class="fill {{ ring.tone }} {{ seg.shade }}" cx="50" cy="50" r="44" fill="none" stroke-width="3.5"
               stroke-dasharray="{{ seg.length }} {{ seg.circumference }}" stroke-dashoffset="0"
@@ -40,7 +40,7 @@
   {% for x, y, v in c.strain %}<rect class="bar" x="{{ x - 6 }}" y="{{ y }}" width="12" height="{{ 96 - y }}" rx="1.5"/>{% endfor %}
   <line x1="12" x2="288" y1="96" y2="96" stroke="var(--hair)"/>
   {% if c.recovery_line %}<polyline class="rl" pathLength="1" points="{{ c.recovery_line }}"/>{% endif %}
-  {% for x, y, v in c.recovery %}{% set col = 'var(--up)' if v >= 66.7 else 'var(--warn)' if v >= 33.3 else 'var(--down)' %}
+  {% for x, y, v in c.recovery %}{% set col = 'var(--down)' if v < c.recovery_low else 'var(--up)' %}
   <circle cx="{{ x }}" cy="{{ y }}" r="3.2" fill="{{ col }}"/>
   <text class="val" x="{{ x }}" y="{{ y - 7 }}" text-anchor="middle" fill="{{ col }}">{{ v|round|int }}</text>{% endfor %}
   {% for x, label in c.labels %}<text class="lab" x="{{ x }}" y="112" text-anchor="middle">{{ label }}</text>{% endfor %}

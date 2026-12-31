@@ -1,4 +1,4 @@
-"""Recovery, Strain and the other derived metrics (migrations 0011, 0013, 0014, 0019), and the
+"""Recovery, Strain and the other derived metrics (migrations 0011 to 0020), and the
 maximum heart rate. Synthetic data only."""
 
 from __future__ import annotations
@@ -62,11 +62,12 @@ async def derived(session_factory: SessionFactory, metric: str) -> dict[date, fl
         return {row.day: row.value for row in rows}
 
 
-async def test_recovery_is_hrv_against_the_previous_seven_nights(
+async def test_recovery_is_hrv_against_the_previous_ten_nights(
     session_factory: SessionFactory,
 ) -> None:
-    hrv = [60, 62, 58, 61, 59, 63, 60, 45]  # 3 to 10 June: the last night is low
-    days = [date(2026, 6, 3) + timedelta(days=i) for i in range(8)]
+    # 30 May to 10 June. The first is too old to count, the last is low.
+    hrv = [90, 57, 64, 62, 60, 62, 58, 61, 59, 63, 60, 45]
+    days = [date(2026, 5, 30) + timedelta(days=i) for i in range(12)]
     async with session_factory() as session, session.begin():
         for day, value in zip(days, hrv, strict=True):
             session.add(
@@ -80,10 +81,11 @@ async def test_recovery_is_hrv_against_the_previous_seven_nights(
                 )
             )
     recovery = await derived(session_factory, "recovery")
-    baseline = [math.log(v) for v in hrv[:7]]
+    baseline = [math.log(v) for v in hrv[1:11]]
     expected = (math.log(45) - statistics.fmean(baseline)) / statistics.stdev(baseline)
     assert recovery[date(2026, 6, 10)] == pytest.approx(expected)
-    assert date(2026, 6, 7) not in recovery  # only 4 nights before it
+    assert date(2026, 6, 4) in recovery  # 5 nights before it are enough
+    assert date(2026, 6, 3) not in recovery  # 4 are not
 
 
 async def test_strain_scores_minutes_by_zone_between_wake_ups(

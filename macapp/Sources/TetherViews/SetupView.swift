@@ -268,7 +268,8 @@ public struct SetupView: View {
     private func ring(_ row: Summary.Row, _ fill: Double, _ note: String, delay: Double) -> some View {
         VStack(spacing: 10) {
             ZStack {
-                Circle().stroke(.primary.opacity(0.09), lineWidth: 5)
+                // A score of 0 draws no ring, but must not look like missing data.
+                Circle().stroke(row.tone == .low ? Palette.colour(.low).opacity(0.3) : .primary.opacity(0.09), lineWidth: 5)
                 Circle().trim(from: 0, to: drawn || moment != nil ? fill : 0)
                     .stroke(Palette.colour(row.tone), lineWidth: 5)
                     .rotationEffect(.degrees(-90))

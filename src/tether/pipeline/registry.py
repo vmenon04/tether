@@ -61,8 +61,8 @@ DERIVED: tuple[Metric, ...] = (
         "z",
         "published",
         "headline",
-        "Last night's ln RMSSD against the previous 7 nights (at least 5), as a z-score: "
-        "the rolling-baseline approach of HRV-guided monitoring (Plews et al. 2013)",
+        "Last night's ln RMSSD against the previous 10 nights (at least 5), as a z-score: "
+        "the daily rule of HRV-guided training (Kiviniemi et al. 2007, da Silva et al. 2019)",
         None,
         whoop="recovery_score",
         decimals=2,

@@ -23,9 +23,9 @@ How each one is computed, with sources: [Methods](https://docs.vasumenon.com/tet
 
 Against WHOOP's own figures, for one person:
 
-- HRV: correlation 0.96 over 21 nights, average difference -3.9 ms.
-- Resting heart rate: correlation 0.95 over 21 nights, average difference +0.2 bpm.
-- Strain: correlation 0.95 over 19 days.
+- HRV: correlation 0.85 over 26 nights (0.96 without one night of poor readings), average difference -2.8 ms.
+- Resting heart rate: correlation 0.91 over 26 nights, average difference +0.1 bpm.
+- Strain: correlation 0.93 over 24 days.
 
 [Full comparison](docs/whoop-comparison.md).
 

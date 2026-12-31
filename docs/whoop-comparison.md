@@ -17,16 +17,18 @@ Three cautions. WHOOP is a yardstick, not ground truth: where the two disagree, 
 <!-- comparison:start -->
 | Metric | Nights | Average difference | 95% of differences within | Correlation | Same direction night to night |
 | --- | --- | --- | --- | --- | --- |
-| Recovery | 16 | different scale | different scale | 0.81 | 13 of 15 |
-| Strain | 19 | different scale | different scale | 0.95 | 17 of 18 |
-| Sleep | 21 | -0.4 h | -1.0 to +0.3 h | 0.95 | 19 of 20 |
-| HRV | 21 | -3.9 ms | -26.8 to +18.9 ms | 0.96 | 18 of 20 |
-| Sleep efficiency | 21 | -6 % | -16 to +4 % | 0.28 | 11 of 20 |
-| Resting heart rate | 21 | +0.2 bpm | -2.1 to +2.5 bpm | 0.95 | 19 of 19 |
-| Respiratory rate | 21 | -1.7 /min | -2.3 to -1.0 /min | 0.88 | 16 of 20 |
-| Skin temperature | 21 | -0.15 C | -0.64 to +0.34 C | 0.87 | 18 of 20 |
-| Blood oxygen | 21 | -0.0 % | -0.6 to +0.6 % | 0.98 | 20 of 20 |
+| Recovery | 21 | different scale | different scale | 0.78 | 17 of 20 |
+| Strain | 24 | different scale | different scale | 0.93 | 22 of 23 |
+| Sleep | 26 | -0.4 h | -1.0 to +0.3 h | 0.94 | 23 of 25 |
+| HRV | 26 | -2.8 ms | -34.0 to +28.4 ms | 0.85 | 22 of 25 |
+| Sleep efficiency | 26 | -6 % | -17 to +4 % | 0.20 | 13 of 25 |
+| Resting heart rate | 26 | +0.1 bpm | -2.6 to +2.8 bpm | 0.91 | 23 of 23 |
+| Respiratory rate | 26 | -1.8 /min | -2.8 to -0.7 /min | 0.69 | 20 of 25 |
+| Skin temperature | 26 | -0.13 C | -0.60 to +0.34 C | 0.88 | 22 of 25 |
+| Blood oxygen | 26 | -0.0 % | -0.6 to +0.5 % | 0.98 | 25 of 25 |
 <!-- comparison:end -->
+
+One night lowers HRV's correlation: without it, it is 0.96. On that night 15% of the intervals between beats had to be corrected, the most of any night, and HRV read far above WHOOP's. The usual limit is 5%.
 
 ## Workouts
 
@@ -44,6 +46,7 @@ Each change below was chosen from published methods before comparing, then compa
 - **Sleep: the band's own sleep label, replaced by GGIR's published methods** (ble-nightly-2 to -3). The band reports getting up in the night as a separate state, and the old rule ended the night there and kept the longest part: 9 of 18 nights ended 45 minutes to 4.4 hours before WHOOP's. With GGIR's HDCZA and sustained inactivity bouts, the sleep period started a median of 2 minutes before WHOOP's and ended 2 minutes after; two nights still ended about an hour early. Measured only while asleep, resting heart rate's typical difference fell from 1.0 to 0.8 bpm and skin temperature's from 0.30 to 0.22 °C.
 - **Respiratory rate: a reverse-engineering project's spectral function, replaced by Count-adv** (ble-nightly-3). The old function read 0.6 breaths a minute above WHOOP with a correlation of 0.75; Count-adv reads a steady 1.6 below, but follows WHOOP's changes more closely (0.89). Which is nearer the true rate is unknown: neither was checked against a measured breathing signal.
 - **Recovery and Strain, added**, as published analogues of WHOOP's unpublished scores: HRV against a 7-night personal baseline, and Edwards's TRIMP from one wake-up to the next.
+- **Recovery: the previous 7 nights, replaced by the previous 10.** No published method we found uses 7 nights this way; most studies that judge one day at a time use the previous 10. Over the 21 nights both versions scored, the correlation with WHOOP went from 0.75 to 0.78, too small a difference to mean anything.
 
 The methods themselves, with their sources, are on the [overview](index.md).
 
