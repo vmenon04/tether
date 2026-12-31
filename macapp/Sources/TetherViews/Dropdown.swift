@@ -15,17 +15,19 @@ enum Palette {
 }
 
 public struct Actions {
-    let open, dashboards, retry, quit, readBand, setUp, stopReading: () -> Void
+    let open, dashboards, retry, quit, readBand, setUp, stopReading, backUp, showWords: () -> Void
     let fix: (Warning.Fix) -> Void
 
     public init(
         open: @escaping () -> Void = {}, dashboards: @escaping () -> Void = {},
         retry: @escaping () -> Void = {}, quit: @escaping () -> Void = {},
         readBand: @escaping () -> Void = {}, setUp: @escaping () -> Void = {},
-        stopReading: @escaping () -> Void = {},
+        stopReading: @escaping () -> Void = {}, backUp: @escaping () -> Void = {},
+        showWords: @escaping () -> Void = {},
         fix: @escaping (Warning.Fix) -> Void = { _ in }
     ) {
         (self.readBand, self.setUp, self.stopReading, self.fix) = (readBand, setUp, stopReading, fix)
+        (self.backUp, self.showWords) = (backUp, showWords)
         (self.open, self.dashboards, self.retry, self.quit) = (open, dashboards, retry, quit)
     }
 }
@@ -40,6 +42,14 @@ public struct Screen: Equatable, Sendable {
     public var note: String?
     /// Until then the dropdown offers the setup.
     public var everRead = true
+    public var backup = Backup.unknown
+    /// The recovery words were never saved outside this Mac, and today is a day to say so.
+    public var remindWords = false
+
+    public enum Backup: Equatable, Sendable {
+        case unknown, off
+        case on(String)
+    }
 
     public init() {}
 }
@@ -58,6 +68,7 @@ public struct Dropdown: View {
             if !screen.warnings.isEmpty { warnings }
             content
             if screen.status != .notInstalled { band.padding(.top, 10) }
+            backup
             Divider().padding(.top, 14)
             footer.padding(.top, 10)
         }
@@ -129,6 +140,29 @@ public struct Dropdown: View {
                     }
                 }
             }
+        }
+    }
+
+    @ViewBuilder private var backup: some View {
+        switch screen.backup {
+        case .off where screen.everRead:
+            link("Back up your nights", action: actions.backUp).padding(.top, 8)
+        case .on(let words):
+            VStack(alignment: .leading, spacing: 6) {
+                if screen.remindWords {
+                    Text("Your recovery words are only on this Mac. If you lose it, the backup can't be opened.")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack {
+                    Text(words).foregroundStyle(.secondary)
+                    Spacer()
+                    link("Recovery words", action: actions.showWords)
+                        .foregroundStyle(screen.remindWords ? .primary : .secondary)
+                }
+            }
+            .font(.system(size: 12))
+            .padding(.top, 8)
+        default: EmptyView()
         }
     }
 

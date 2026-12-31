@@ -358,6 +358,27 @@ def test_the_command(
     assert "Backups are off." in capsys.readouterr().out
 
 
+def test_what_the_app_uses(
+    layout: Layout, disk: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(cli, "Layout", lambda home: layout)
+    assert cli.main(["backup", "on", str(disk / "gone"), "--json"]) == 1
+    assert json.loads(capsys.readouterr().out)["code"] == "folder_missing"
+    assert cli.main(["backup", "on", str(disk), "--json"]) == 0
+    words = json.loads(capsys.readouterr().out)["words"]
+    target = read_target(layout)
+    assert target is not None
+    assert backed_up(target) == set()  # the app starts the first backup itself
+
+    kept = target.folder / "recovery-words.txt"
+    monkeypatch.setattr("sys.stdin", io.StringIO("not-the-words\n"))
+    assert cli.main(["backup", "keep-words"]) == 1
+    assert not kept.exists()
+    monkeypatch.setattr("sys.stdin", io.StringIO(f"{words}\n"))
+    assert cli.main(["backup", "keep-words"]) == 0
+    assert kept.read_text() == f"{words}\n"
+
+
 # --- Restoring -------------------------------------------------------------------------------
 
 

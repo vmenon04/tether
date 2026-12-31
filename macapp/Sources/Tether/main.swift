@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var item: NSStatusItem?
     private var pages: PagesWindow?
     private var setup: SetupWindow?
+    private var backup: BackupWindow?
 
     init(folder: Folder) { model = Model(folder: folder) }
 
@@ -28,6 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             readBand: { [weak self] in self?.model.run(.now) },
             setUp: { [weak self] in self?.openSetup() },
             stopReading: { [weak self] in self?.model.stopReading() },
+            backUp: { [weak self] in self?.openBackup() },
+            showWords: { [weak self] in self?.showWords() },
             fix: { [weak self] in self?.model.fix($0) })
         let host = NSHostingController(rootView: DropdownHost(model: model, actions: actions))
         host.sizingOptions = .preferredContentSize
@@ -44,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(woke), name: NSWorkspace.didWakeNotification, object: nil)
         NSApp.mainMenu = menu()
+        model.openBackup = { [weak self] in self?.openBackup() }
         model.start()
         openAtLogin()
         let shown = "setupShown"
@@ -84,6 +88,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let window = setup ?? SetupWindow(model: model) { [weak self] in self?.openPages() }
         setup = window
         window.show()
+    }
+
+    private func openBackup() {
+        popover.performClose(nil)
+        model.backups.begin()
+        showBackup(again: false)
+    }
+
+    private func showWords() {
+        popover.performClose(nil)
+        Task { if await model.backups.unlock() { showBackup(again: true) } }
+    }
+
+    private func showBackup(again: Bool) {
+        backup?.close()
+        backup = BackupWindow(backups: model.backups, again: again)
+        backup?.show()
     }
 
     private func openPages() {

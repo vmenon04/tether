@@ -118,10 +118,10 @@ On 2026-12-31, on macOS 14.4.1, with 71 recordings made over 40 days and a tempo
 | Does it come back the same? | Yes, every file |
 | What about a damaged file, or the wrong key? | Both are refused, even for one missing byte or one changed bit |
 | Can ten words lock the key? | Yes, and wrong words are refused |
+| Can the app keep the words in the keychain? | Yes, and another program can't read them. That an update still can is checked by CI's Mac job, with two builds signed by one certificate |
 
 ## Not tested
 
-- Keeping the words in the keychain with a self-signed app, and reading them after an update.
 - Reading a dropped card.
 - How long it takes to compute a year of nights again.
 - Whether macOS asks again for the folder after an update of the app, and on macOS 15.

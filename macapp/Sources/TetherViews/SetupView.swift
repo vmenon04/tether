@@ -5,22 +5,23 @@ public struct SetupActions {
     let request: (DrainRequest) -> Void
     let whoopApp: (Bool) -> Void
     let go: (Setup.Step) -> Void
-    let stop, finish, privacy: () -> Void
+    let stop, finish, privacy, backUp: () -> Void
     let fix: (Warning.Fix) -> Void
 
     public init(
         request: @escaping (DrainRequest) -> Void = { _ in },
         whoopApp: @escaping (Bool) -> Void = { _ in }, go: @escaping (Setup.Step) -> Void = { _ in },
         stop: @escaping () -> Void = {}, finish: @escaping () -> Void = {}, privacy: @escaping () -> Void = {},
+        backUp: @escaping () -> Void = {},
         fix: @escaping (Warning.Fix) -> Void = { _ in }
     ) {
         (self.request, self.whoopApp, self.go, self.fix) = (request, whoopApp, go, fix)
-        (self.stop, self.finish, self.privacy) = (stop, finish, privacy)
+        (self.stop, self.finish, self.privacy, self.backUp) = (stop, finish, privacy, backUp)
     }
 }
 
 /// One thing at a time, in a window that keeps its size.
-public struct SetupView: View {
+public struct SetupView: View, Page {
     public static let size = CGSize(width: 480, height: 540)
 
     let setup: Setup
@@ -224,6 +225,7 @@ public struct SetupView: View {
             }
             Spacer()
             button("Open Tether", action: actions.finish).opacity(setup.waiting ? 0 : 1).disabled(setup.waiting)
+            if setup.today != nil { link("Back up your nights", action: actions.backUp).padding(.top, 14) }
             soft(
                 setup.whoopApp
                     ? "To read the band again, click the Tether icon in the menu bar."
@@ -315,30 +317,6 @@ public struct SetupView: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func choice(_ name: String, _ detail: String, chosen: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Image(systemName: chosen ? "largecircle.fill.circle" : "circle")
-                    .font(.system(size: 14)).foregroundStyle(chosen ? .primary : .secondary)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(name).font(.system(size: 14))
-                    Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).lineSpacing(1)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 14).padding(.vertical, 11)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.primary.opacity(chosen ? 0.05 : 0)))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(.primary.opacity(chosen ? 0.45 : 0.13)))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(chosen ? .isSelected : [])
-    }
-
     @ViewBuilder private var problem: some View {
         if let problem = setup.problem {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -358,46 +336,5 @@ public struct SetupView: View {
         case .readMore: "Read more"
         default: "Try again"
         }
-    }
-
-    private func title(_ words: String) -> some View {
-        Text(words).font(.system(size: 23, weight: .light)).multilineTextAlignment(.center)
-            .accessibilityAddTraits(.isHeader)
-    }
-
-    private func text(_ words: String) -> some View {
-        Text(words).font(.system(size: 13)).lineSpacing(2).multilineTextAlignment(.center)
-            .frame(maxWidth: 340).fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func soft(_ words: String) -> some View {
-        Text(words).font(.system(size: 12)).lineSpacing(2).foregroundStyle(.secondary)
-            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func caption(_ words: String) -> some View {
-        Text(words.uppercased()).font(.system(size: 10)).tracking(1.8).foregroundStyle(.secondary)
-    }
-
-    private func link(_ words: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Text(words).underline() }.buttonStyle(.plain).font(.system(size: 12))
-    }
-
-    private func button(_ words: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Text(words).frame(minWidth: 130) }.buttonStyle(Pill()).disabled(!enabled)
-            .keyboardShortcut(.defaultAction)
-    }
-}
-
-/// Like the day and range buttons of the web pages.
-private struct Pill: ButtonStyle {
-    @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 14))
-            .padding(.horizontal, 20).padding(.vertical, 8)
-            .foregroundStyle(Color(nsColor: .windowBackgroundColor))
-            .background(Capsule().fill(.primary))
-            .opacity(!enabled ? 0.3 : configuration.isPressed ? 0.7 : 1)
     }
 }

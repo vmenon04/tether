@@ -11,11 +11,13 @@ public enum Warning: Equatable, Sendable {
     case nothingRecorded(since: Date)
     case notRead(days: Int)
     case battery(Int)
+    /// Nil: none was ever finished.
+    case backupFull, notBackedUp(since: Date?, folderGone: Bool)
     case versionsDiffer
 
     public enum Fix: Equatable, Sendable {
         case run(DrainRequest)
-        case openPrivacySettings, openBluetoothSettings, readMore, restartServer, restartApp
+        case openPrivacySettings, openBluetoothSettings, readMore, restartServer, restartApp, setUpBackup
 
         public var usesBand: Bool {
             if case .run = self { return true }
@@ -26,7 +28,7 @@ public enum Warning: Equatable, Sendable {
     /// Everything that applies now.
     public static func all(
         drain: DrainState, today: Today?, serverDownSince: Date?, appVersion: String?,
-        serverVersion: String?, now: Date
+        serverVersion: String?, backup: BackupState? = nil, now: Date
     ) -> [Warning] {
         var found: [Warning] = []
         switch drain.lastOutcomeCode {
@@ -51,8 +53,17 @@ public enum Warning: Equatable, Sendable {
             if hours >= 48 { found.append(.notRead(days: Int(hours / 24))) }
         }
         if let percent = today?.band.batteryPercent, percent <= 15 { found.append(.battery(percent)) }
+        if let backup { found += Self.backup(backup, now: now) }
         if let appVersion, let serverVersion, appVersion != serverVersion { found.append(.versionsDiffer) }
         return found
+    }
+
+    /// A disk that is unplugged for a day or two is no reason for a warning.
+    private static func backup(_ state: BackupState, now: Date) -> [Warning] {
+        guard let code = state.code, code != "running", code != "done" else { return [] }
+        if code == "no_space" { return [.backupFull] }
+        if let last = state.lastSuccess, now.timeIntervalSince(last) < 3 * 86400 { return [] }
+        return [.notBackedUp(since: state.lastSuccess, folderGone: code == "folder_missing")]
     }
 
     /// The same for every occurrence, so that a notification isn't repeated for a new number.
@@ -66,6 +77,7 @@ public enum Warning: Equatable, Sendable {
         case .nothingRecorded: "recording"
         case .notRead: "missing"
         case .battery: "battery"
+        case .backupFull, .notBackedUp: "backup"
         case .versionsDiffer: "version"
         }
     }
@@ -90,6 +102,18 @@ public enum Warning: Equatable, Sendable {
                 + "wearing it, its clock may need setting."
         case .notRead(let days): return "Not read for \(days) days. Bring the band near this Mac."
         case .battery(let percent): return "Band battery \(percent)%."
+        case .backupFull: return "The backup folder is full."
+        case .notBackedUp(let since, let gone):
+            var text = "Your nights are not backed up."
+            if let since {
+                let formatter = DateFormatter()
+                formatter.locale = Locale(identifier: "en_US_POSIX")
+                formatter.calendar = calendar
+                formatter.timeZone = calendar.timeZone
+                formatter.dateFormat = "EEEE d MMMM"
+                text = "Not backed up since \(formatter.string(from: since))."
+            }
+            return gone ? text + " The backup folder can't be found. Is the disk connected?" : text
         case .versionsDiffer: return "Restart Tether to finish updating."
         }
     }
@@ -103,6 +127,7 @@ public enum Warning: Equatable, Sendable {
         case .serverDown: ("Restart", .restartServer)
         case .nothingRecorded: ("Check the clock", .run(.clock))
         case .notRead, .battery: nil  // the button to read the band is below
+        case .backupFull, .notBackedUp: ("Back up somewhere else", .setUpBackup)
         case .versionsDiffer: ("Restart", .restartApp)
         }
     }

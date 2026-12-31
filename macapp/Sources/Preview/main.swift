@@ -15,6 +15,28 @@ func summary(_ name: String, hoursLater: Double = 1) throws -> Status {
     return .ready(Summary(today, lastDrain: nil, now: now), today)
 }
 
+/// In a window: an image alone can't show a text field.
+@MainActor
+func draw<Content: View>(_ views: [(String, Content, String)], dark: Bool = true) throws {
+    for (name, view, title) in views {
+        for (look, scheme) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] where dark || scheme == "light" {
+            let host = NSHostingView(rootView: view)
+            let window = NSWindow(
+                contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.titled, .closable],
+                backing: .buffered, defer: false)
+            window.title = title
+            window.appearance = NSAppearance(named: look)
+            window.contentView = host
+            guard let frame = host.superview, let bitmap = frame.bitmapImageRepForCachingDisplay(in: frame.bounds)
+            else { fatalError("could not draw \(name)") }
+            frame.layoutSubtreeIfNeeded()
+            frame.cacheDisplay(in: frame.bounds, to: bitmap)
+            try bitmap.representation(using: .png, properties: [:])?
+                .write(to: out.appendingPathComponent("\(name)-\(scheme).png"))
+        }
+    }
+}
+
 MainActor.assumeIsolated {
     do {
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -40,6 +62,12 @@ MainActor.assumeIsolated {
         add("clock", old) {
             guard case .ready(_, let data) = old, let newest = data.band.newestDataAt else { return }
             $0.warnings = [.nothingRecorded(since: newest)]
+        }
+        add("backup-on", today) { $0.backup = .on("Backed up 2 hours ago") }
+        add("backup-off", today) { $0.backup = .off }
+        add("backup-remind", today) {
+            $0.backup = .on("Backed up 2 hours ago")
+            $0.remindWords = true
         }
         add("down", .down) { $0.warnings = [.serverDown] }
         guard case .ready(_, let night) = today, case .ready(_, let none) = empty else { fatalError("samples") }
@@ -81,25 +109,38 @@ MainActor.assumeIsolated {
             (setup.step, setup.pairing) = (.pair, .looking)
             setups.append((String(format: "tapping-%02d", frame), setup, false, Double(frame) / 15))
         }
+        // Not anybody's words.
+        guard let words = RecoveryWords("harbor-violin-maple-orbit-candle-river-anchor-velvet-pepper-summit")
+        else { fatalError("words") }
+        let home = URL(fileURLWithPath: "/Users/you"), cloud = BackupSetup.Place(.iCloud, home)
+        var backups: [(String, BackupView)] = []
+        @MainActor func add(
+            _ name: String, _ step: BackupSetup.Step, again: Bool = false, asking: Bool = false,
+            _ change: (inout BackupSetup) -> Void = { _ in }
+        ) {
+            var setup = BackupSetup(places: [cloud, .init(.disk, URL(fileURLWithPath: "/Volumes/Backup disk"))])
+            (setup.step, setup.words) = (step, words)
+            change(&setup)
+            backups.append((name, BackupView(setup: setup, again: again, asking: asking, actions: BackupActions())))
+        }
+        add("backup-1-place", .place)
+        add("backup-1-folder", .place) { $0.add(.init(.folder, home.appendingPathComponent("Documents"), onlyHere: true)) }
+        add("backup-1-problem", .place) { $0.problem = "Tether may not write to this folder." }
+        add("backup-2-words", .words)
+        add("backup-2-asking", .words, asking: true)
+        add("backup-2-again", .words, again: true)
+        add("backup-3-copying", .done) { $0.state = BackupState(code: "running", copied: 23, total: 71) }
+        add("backup-3-done", .done) {
+            $0.state = BackupState(code: "done", copied: 71, total: 71)
+            $0.saved = true
+        }
+        add("backup-3-failed", .done) { $0.state = BackupState(code: "no_access", copied: 0, total: 71) }
+        guard let card = RecoveryCard(words: words).pdf() else { fatalError("card") }
+        try card.write(to: out.appendingPathComponent("card.pdf"))
+        try draw(backups.map { ($0.0, $0.1, "Back up Tether") })
         for (name, setup, older, moment) in setups {
-            // In a window: an image alone can't show the text field.
-            for (look, scheme) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")]
-            where scheme == "light" || !name.hasPrefix("tapping") {
-                let host = NSHostingView(rootView: SetupView(setup: setup, actions: SetupActions(), older: older, moment: moment))
-                let window = NSWindow(
-                    contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.titled, .closable],
-                    backing: .buffered, defer: false)
-                window.title = "Set up Tether"
-                window.appearance = NSAppearance(named: look)
-                window.contentView = host
-                guard let frame = host.superview,
-                    let bitmap = frame.bitmapImageRepForCachingDisplay(in: frame.bounds)
-                else { fatalError("could not draw \(name)") }
-                frame.layoutSubtreeIfNeeded()
-                frame.cacheDisplay(in: frame.bounds, to: bitmap)
-                try bitmap.representation(using: .png, properties: [:])?
-                    .write(to: out.appendingPathComponent("\(name)-\(scheme).png"))
-            }
+            let view = SetupView(setup: setup, actions: SetupActions(), older: older, moment: moment)
+            try draw([(name, view, "Set up Tether")], dark: !name.hasPrefix("tapping"))
         }
         for (name, screen) in states {
             for (scheme, colour) in [(ColorScheme.light, Color.white), (.dark, Color(white: 0.16))] {
