@@ -36,7 +36,7 @@ Tether's own pages load nothing from other sites, and there are no usage statist
 
 | When | To | What is sent |
 | --- | --- | --- |
-| You install or update | GitHub, Homebrew and the Python package index | Ordinary download requests. Homebrew also collects [its own statistics](https://docs.brew.sh/Analytics), which `brew analytics off` stops. |
+| You install or update | GitHub, Homebrew, the Python package index and grafana.com | Ordinary download requests. Homebrew also collects [its own statistics](https://docs.brew.sh/Analytics), which `brew analytics off` stops. |
 | You run `tether-mac update` | GitHub | A request for the newest version |
 | You open a link | That site | An ordinary web request |
 

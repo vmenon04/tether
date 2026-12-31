@@ -82,6 +82,20 @@ install_packages() {
     done
 }
 
+# Grafana 13 no longer contains its Postgres plugin. It would download that when it starts, with
+# twenty others and newer versions later, so Tether turns that off and gets this one here.
+install_plugin() {
+    local folder="$root/grafana/plugins" name=grafana-postgresql-datasource wanted=14.1.0
+    if grep -qs "\"version\": *\"$wanted\"" "$folder/$name/plugin.json"; then return; fi
+    echo "Installing Grafana's Postgres plugin"
+    mkdir -p "$folder"
+    /opt/homebrew/opt/grafana/bin/grafana cli --homepath /opt/homebrew/opt/grafana/share/grafana \
+        --pluginsDir "$folder" plugins install "$name" "$wanted" </dev/null >"$work/plugin.log" 2>&1 || {
+        cat "$work/plugin.log" >&2
+        fail "Grafana's Postgres plugin could not be downloaded. Check the connection and run this again."
+    }
+}
+
 install_program() { # <archive or empty>
     local folder="$root/releases/$version" archive="$1" log="$HOME/Library/Logs/tether/install.log"
     mkdir -p "$root/releases" "$HOME/Library/Logs/tether"
@@ -191,6 +205,7 @@ TEXT
     trap 'rm -rf "${work:?}"' EXIT
     install_packages
     install_program "$archive"
+    install_plugin
 
     cd "$root/releases/$version"
     if [ -n "$installed" ] && [ "$installed" != "$version" ]; then

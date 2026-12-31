@@ -596,6 +596,12 @@ def test_the_questions_and_what_becomes_of_the_answers(dist: Path, tmp_path: Pat
     script(tmp_path / "fakes" / "uv", "exit 0")
     python = tmp_path / "tether-1.2.3" / ".venv" / "bin" / "python"
     script(python, f'printf "%s\\n" "$@" > "{tmp_path}/given"')
+    # There already, in the wanted version, so it is not downloaded.
+    wanted = re.search(r"name=(\S+) wanted=(\S+)\n", (dist / "install_mac.sh").read_text())
+    assert wanted
+    plugin = Layout(tmp_path).grafana / "plugins" / wanted[1] / "plugin.json"
+    plugin.parent.mkdir(parents=True)
+    plugin.write_text(json.dumps({"info": {"version": wanted[2]}}, indent=2))
     archive = tmp_path / "tether-1.2.3.tar.gz"
     subprocess.run(  # noqa: S603
         ["/usr/bin/env", "tar", "-czf", str(archive), "-C", str(tmp_path), "tether-1.2.3"],
