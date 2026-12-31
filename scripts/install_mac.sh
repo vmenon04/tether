@@ -157,7 +157,8 @@ This installs Tether $version on this Mac:
   - the command ~/.local/bin/tether-mac
 
 Its pages have no login. Only this Mac can open them, but that includes other
-accounts on it.
+accounts on it. Your data stays on this Mac:
+https://docs.vasumenon.com/tether/privacy/
 
 TEXT
             ask "Continue? [y/N]" n

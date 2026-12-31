@@ -4,16 +4,17 @@ import TetherCore
 public struct SetupActions {
     let request: (DrainRequest) -> Void
     let whoopApp: (Bool) -> Void
-    let stop, finish: () -> Void
+    let stop, finish, privacy: () -> Void
     let fix: (Warning.Fix) -> Void
 
     public init(
         request: @escaping (DrainRequest) -> Void = { _ in },
         whoopApp: @escaping (Bool) -> Void = { _ in }, stop: @escaping () -> Void = {},
-        finish: @escaping () -> Void = {}, fix: @escaping (Warning.Fix) -> Void = { _ in }
+        finish: @escaping () -> Void = {}, privacy: @escaping () -> Void = {},
+        fix: @escaping (Warning.Fix) -> Void = { _ in }
     ) {
         (self.request, self.whoopApp, self.fix) = (request, whoopApp, fix)
-        (self.stop, self.finish) = (stop, finish)
+        (self.stop, self.finish, self.privacy) = (stop, finish, privacy)
     }
 }
 
@@ -166,11 +167,16 @@ public struct SetupView: View {
                 Button(action: actions.stop) { Text("Stop").underline() }
                     .buttonStyle(.plain).font(.system(size: 13))
             } else {
+                if setup.step == .pair {
+                    Text("Your data stays on this Mac.").foregroundStyle(.secondary)
+                    Button(action: actions.privacy) { Text("Privacy").underline() }.buttonStyle(.plain)
+                }
                 Spacer()
                 Button(action: action) { Text(label) }.buttonStyle(Pill()).disabled(!enabled)
                     .keyboardShortcut(.defaultAction)
             }
         }
+        .font(.system(size: 12))
         .frame(height: 30)
         .padding(.top, 14)
     }

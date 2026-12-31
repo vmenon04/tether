@@ -65,6 +65,7 @@ Recovery, sleep, cycles and workouts from the WHOOP API, collected while the own
 | [operations.md](operations.md) | Logs, updates, backups and restore, notifications, uptime |
 | [CONTRIBUTING](../CONTRIBUTING.md) | Development, CI and releases |
 | [band.md](band.md) | Reading the band over Bluetooth: drains, captures, the clock, automatic drains |
+| [privacy.md](privacy.md) | What happens to a user's data |
 | [firmware.md](firmware.md) | Inspecting firmware images, and the owner-gated staging and install procedure |
 | [history-authorization.md](history-authorization.md) | The record of when the band withheld history, December 2026 |
 | [whoop-comparison.md](whoop-comparison.md) | The band's metrics compared with WHOOP's |
