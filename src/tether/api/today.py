@@ -28,6 +28,7 @@ async def build_today(
     home = await build_home(session, None, now, settings.band_stale_hours)
     numbers = home.numbers
     tones = {ring.label.lower(): ring.tone for ring in home.rings}
+    fills = {ring.label.lower(): ring.fraction for ring in home.rings}
     return {
         "schema": SCHEMA,
         "version": version("tether"),
@@ -41,6 +42,8 @@ async def build_today(
             "recovery": _rounded(numbers.recovery),
         },
         "tones": {name: tones.get(name, "none") for name in ("sleep", "recovery")},
+        # How much of each ring on the home page is filled, 0 to 1.
+        "fills": {name: round(fills.get(name, 0.0), 3) for name in ("sleep", "recovery")},
         "yesterday": {
             "strain": _rounded(numbers.strain_yesterday),
             "steps": _rounded(numbers.steps_yesterday, 0),

@@ -144,6 +144,7 @@ def test_the_app_accepts_the_environment_it_gets(
     assert settings.db_url.host == str(layout.run)
     assert database_url_from_env(env) == settings.db_url
     assert settings.captures_dir == layout.captures
+    assert (settings.capture_poll_minutes, settings.capture_settle_seconds) == (1, 20)
     assert settings.hosts is not None
     assert "evil.example" not in settings.hosts
 

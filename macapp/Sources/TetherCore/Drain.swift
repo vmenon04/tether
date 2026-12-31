@@ -22,21 +22,34 @@ public struct DrainProgress: Decodable, Equatable, Sendable {
     public let phase: String
     public let startedAt: Date
     public let pagesPending: Int?
+    public let refused: Bool?
 
     /// A day of history is about 5,000 pages and takes about 6.5 minutes.
     static let secondsPerPage = 0.075
 
+    public func fraction(now: Date) -> Double? {
+        if phase == "restoring" { return 1 }
+        guard phase == "reading", let pages = pagesPending, pages > 0 else { return nil }
+        return min(max(now.timeIntervalSince(startedAt) / (Double(pages) * Self.secondsPerPage), 0), 0.98)
+    }
+
+    public func minutesLeft(now: Date) -> Int? {
+        guard phase == "reading", let pages = pagesPending else { return nil }
+        let left = Double(pages) * Self.secondsPerPage - now.timeIntervalSince(startedAt)
+        return max(Int((left / 60).rounded(.up)), 1)
+    }
+
     public func text(now: Date) -> String {
         switch phase {
         case "reading":
-            guard let pages = pagesPending else { return "Reading the band" }
-            let left = Double(pages) * Self.secondsPerPage - now.timeIntervalSince(startedAt)
-            let minutes = Int((left / 60).rounded(.up))
+            guard let minutes = minutesLeft(now: now) else { return "Reading the band" }
             if minutes <= 1 { return "Reading the band, almost done" }
             if minutes < 90 { return "Reading the band, about \(minutes) min left" }
-            return "Reading the band, about \(Int((left / 3600).rounded())) h left"
+            return "Reading the band, about \(Int((Double(minutes) / 60).rounded())) h left"
         case "connecting": return "Connecting to the band"
         case "restoring": return "Finishing"
+        case "found", "pairing": return "Pairing with the band"
+        case "permission": return "Waiting for Bluetooth permission"
         default: return "Looking for the band"
         }
     }
@@ -72,6 +85,8 @@ extension Folder {
 /// What the app can start with scripts/auto_drain.py. It has no other way to reach the band.
 public enum DrainRequest: Equatable, Sendable {
     case scheduled, now, restore, clock
+    /// Goes on for five minutes, until the band is in pairing mode.
+    case pair
     /// With older nights that were handed over before. `confirmation` is what the person typed:
     /// scripts/band.py checks the word, not the app.
     case reread(weeks: Int, confirmation: String)
@@ -83,6 +98,7 @@ public enum DrainRequest: Equatable, Sendable {
             case .now: ["--now"]
             case .restore: ["--restore"]
             case .clock: ["--clock"]
+            case .pair: ["--pair"]
             case .reread(let weeks, _): ["--now", "--reread-hours", "\(weeks * 7 * 24)"]
             }
         return ["scripts/auto_drain.py"] + options

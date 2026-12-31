@@ -7,6 +7,7 @@ copied to the server change.
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -128,7 +129,8 @@ class CaptureWatcher:
     reaches the server by a deploy, which restarts the worker.
     """
 
-    def __init__(self, root: Path, days: int, tz: ZoneInfo) -> None:
+    def __init__(self, root: Path, days: int, tz: ZoneInfo, settle_seconds: float = 0.0) -> None:
+        self.settle_seconds = settle_seconds
         self.root = root
         self.days = days
         self.tz = tz
@@ -140,6 +142,9 @@ class CaptureWatcher:
         if not self.root.is_dir():
             return None
         found = captures_by_time(self.root, self.tz)
+        if self.settle_seconds:
+            settled = time.time() - self.settle_seconds
+            found = [(taken, path) for taken, path in found if path.stat().st_mtime <= settled]
         if not found:
             return None
         stamps = {path: stamp(path) for _, path in found}  # before reading: a later change shows

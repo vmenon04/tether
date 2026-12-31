@@ -252,38 +252,116 @@ final class DrainFilesTests: XCTestCase {
 }
 
 final class SetupTests: XCTestCase {
-    func testPairThenRead() {
+    private let start = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func progress(_ phase: String, refused: Bool = false, pages: Int? = nil) throws -> DrainProgress {
+        let json = """
+            {"pid": 1, "phase": "\(phase)", "started_at": "2027-01-15T08:00:00+00:00",
+             "pages_pending": \(pages.map(String.init) ?? "null"), "refused": \(refused)}
+            """
+        return try decoder().decode(DrainProgress.self, from: Data(json.utf8))
+    }
+
+    private func today(newest: Date?, night: Bool) throws -> Today {
+        let name = night ? "today.json" : "today_empty.json"
+        var json = try String(contentsOf: samples.appendingPathComponent(name), encoding: .utf8)
+        let value = newest.map { "\"\(ISO8601DateFormatter().string(from: $0))\"" } ?? "null"
+        json = json.replacingOccurrences(
+            of: #""newest_data_at": [^,]*"#, with: "\"newest_data_at\": \(value)", options: .regularExpression)
+        return try Today.decode(Data(json.utf8))
+    }
+
+    private func read() -> Setup {
         var setup = Setup()
-        setup.whoopApp = true
-        setup.busy = "Looking"
-        setup.ended(.clock, code: "unreachable")
+        setup.step = .read
+        setup.started(.now)
+        setup.ended(.now, code: "drained", now: start)
+        return setup
+    }
+
+    func testPairing() throws {
+        var setup = Setup()
+        setup.step = .pair
+        setup.started(.pair)
+        XCTAssertEqual(setup.pairing, .looking)
+        func after(_ seconds: Double, _ phase: String, refused: Bool = false) throws -> Setup.Pairing? {
+            setup.follow(try progress(phase, refused: refused), now: start.addingTimeInterval(seconds))
+            return setup.pairing
+        }
+        XCTAssertEqual(try after(5, "scanning"), .looking)
+        XCTAssertEqual(try after(31, "scanning"), .stillLooking)
+        XCTAssertEqual(try after(33, "found"), .found)
+        XCTAssertEqual(try after(34, "pairing"), .accepting)
+        XCTAssertEqual(try after(36, "scanning", refused: true), .refused)
+        XCTAssertEqual(try after(38, "permission", refused: true), .permission)
+        setup.ended(.pair, code: "unreachable", now: start)
         XCTAssertEqual(setup.step, .pair)
-        XCTAssertNil(setup.busy)
-        XCTAssertEqual(setup.problem?.text, note(on: "unreachable"))
-        setup.ended(.clock, code: "no_permission")
-        XCTAssertEqual(setup.problem?.fix, .openPrivacySettings)
-        setup.ended(.clock, code: "clock_set")
-        XCTAssertEqual(setup.step, .read)
+        XCTAssertFalse(setup.running)
+        XCTAssertNotNil(setup.problem)
+        setup.started(.pair)
         XCTAssertNil(setup.problem)
-        setup.ended(.reread(weeks: 1, confirmation: "reread"), code: "incomplete")
+        setup.ended(.pair, code: "clock_set", now: start)
+        XCTAssertEqual(setup.step, .read)
+    }
+
+    func testStoppingThePairingIsNoProblem() {
+        var setup = Setup()
+        setup.step = .pair
+        setup.started(.pair)
+        setup.ended(.pair, code: "stopped", now: start)
+        XCTAssertEqual(setup.step, .pair)
+        XCTAssertNil(setup.problem)
+    }
+
+    func testReading() throws {
+        var setup = Setup()
+        setup.step = .read
+        setup.started(.reread(weeks: 3, confirmation: "reread"))
+        setup.follow(try progress("reading", pages: 8000), now: start.addingTimeInterval(300))  // of 600
+        XCTAssertEqual(setup.reading, Setup.Reading(fraction: 0.5, minutesLeft: 5))
+        setup.follow(try progress("reading", pages: 8000), now: start.addingTimeInterval(900))
+        XCTAssertEqual(setup.reading, Setup.Reading(fraction: 0.98, minutesLeft: 1))
+        setup.ended(.reread(weeks: 3, confirmation: "reread"), code: "incomplete", now: start)
         XCTAssertEqual(setup.step, .read)
         XCTAssertNotNil(setup.problem)
-        setup.ended(.now, code: "drained")
-        XCTAssertEqual(setup.step, .done)
-        XCTAssertTrue(setup.whoopApp)
+    }
+
+    func testTheFirstNightIsTheOneJustRead() throws {
+        var setup = read()
+        XCTAssertTrue(setup.waiting)
+        // An earlier import: older numbers are not the first night.
+        setup.received(try today(newest: start.addingTimeInterval(-86400), night: true), now: start)
+        XCTAssertTrue(setup.waiting)
+        setup.received(try today(newest: start.addingTimeInterval(-600), night: true), now: start)
+        XCTAssertNotNil(setup.today)
+        XCTAssertFalse(setup.waiting)
+    }
+
+    func testWithoutANightItDoesNotWaitForEver() throws {
+        var setup = read()
+        setup.received(try today(newest: start.addingTimeInterval(-600), night: false), now: start)
+        XCTAssertTrue(setup.noNight)
+        setup = read()
+        setup.received(try today(newest: nil, night: false), now: start.addingTimeInterval(60))
+        XCTAssertTrue(setup.waiting)
+        setup.gaveUp(now: start.addingTimeInterval(7 * 60))
+        XCTAssertTrue(setup.noNight)
+    }
+
+    func testOnlyTheSetupsOwnRequestsMoveIt() {
+        var setup = Setup()
+        setup.started(.now)  // the dropdown's button, with the setup still at its first step
+        setup.ended(.now, code: "drained", now: start)
+        XCTAssertEqual(setup, Setup())
     }
 
     func testEveryEndingSaysSomething() {
         for code in ["error", "busy", "stale_bond", "no_transfer", "restore_failed", "unknown", nil] {
             var setup = Setup()
-            setup.ended(.now, code: code)
+            setup.step = .read
+            setup.started(.now)
+            setup.ended(.now, code: code, now: start)
             XCTAssertFalse(setup.problem?.text.isEmpty ?? true, code ?? "nil")
         }
-    }
-
-    func testDuration() {
-        XCTAssertEqual(Setup.duration(weeks: 1), "about 45 minutes")
-        XCTAssertEqual(Setup.duration(weeks: 2), "about 1½ hours")
-        XCTAssertEqual(Setup.duration(weeks: 3), "about 2½ hours")
     }
 }

@@ -48,7 +48,12 @@ def build_scheduler(ctx: WorkerContext) -> AsyncIOScheduler:
         minute=7,
         id="band_freshness",
     )
-    watcher = CaptureWatcher(settings.captures_dir, settings.capture_import_days, settings.tz)
+    watcher = CaptureWatcher(
+        settings.captures_dir,
+        settings.capture_import_days,
+        settings.tz,
+        settings.capture_settle_seconds,
+    )
 
     async def import_captures(ctx: WorkerContext) -> bool:
         return await jobs.import_captures_job(ctx, watcher)

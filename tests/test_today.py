@@ -117,5 +117,5 @@ async def test_the_apps_samples_are_what_the_server_sends(
         for key, value in full.items():
             if isinstance(value, dict):
                 assert sample[key].keys() == value.keys()
-    for section in ("night", "tones", "today", "band"):
+    for section in ("night", "tones", "fills", "today", "band"):
         assert shape(samples["today.json"][section]) == shape(full[section])

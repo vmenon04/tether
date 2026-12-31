@@ -26,6 +26,7 @@ import asyncio
 import json
 import logging
 import re
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timedelta
@@ -66,6 +67,7 @@ class Outcome(Enum):
 # Text the drain script prints in these cases (scripts/band.py).
 STALE_BOND_MARK = "still holds a bond the band has since deleted"
 RESTORE_FAILED_MARK = "could NOT be put back"
+NOT_FOUND_MARK = "No WHOOP band found."
 NOT_CONFIRMED_MARK = "Not re-reading."
 CLOCK_SET_MARK = "The band's clock is set"
 
@@ -273,14 +275,19 @@ RESTORING_LINE = "Putting the band's sync position back"
 class Progress:
     """How far a run has got, read from what the drain script prints: counts only."""
 
-    phase: str = "scanning"  # then "connecting", "reading", "restoring", "copying"
+    # A drain: then "connecting", "reading", "restoring", "copying".
+    # Pairing: then "found", "pairing", and "scanning" again if that failed; or "permission".
+    phase: str = "scanning"
     pages_pending: int | None = None  # on the band when the drain began
     chunks: int = 0
     megabytes: float = 0.0
+    refused: bool = False  # pairing: the band was there, but not in pairing mode
     pages_reread: int = 0  # older ones asked for on top, already counted in `pages_pending`
+    pairing: bool = False  # this run pairs
 
     def start(self, command: list[str]) -> None:
         """A command of the run is about to start."""
+        self.pairing = "clock" in command
         if "drain" in command:
             self.phase = "connecting"
             if "--reread-hours" in command:
@@ -289,8 +296,22 @@ class Progress:
         elif "./scripts/push_ble.sh" in command:
             self.phase = "copying"
 
+    def _read_pairing(self, line: str) -> None:
+        if line.startswith("Scanning for"):
+            self.phase = "scanning"
+        elif line.startswith("Found "):
+            self.phase = "found"
+        elif line.startswith("Subscribing to"):
+            self.phase = "pairing"
+        elif line.startswith(("Could not connect", "Could not subscribe")):
+            self.phase, self.refused = "scanning", True
+        elif line.startswith(("Bluetooth did not answer", "Bluetooth is not available")):
+            self.phase = "permission"
+
     def read(self, line: str) -> None:
-        if found := BACKLOG_LINE.match(line):
+        if self.pairing:
+            self._read_pairing(line)
+        elif found := BACKLOG_LINE.match(line):
             if self.pages_pending is None:  # it is printed again after the drain
                 # A re-read starts that far behind the newest page, so it includes the backlog.
                 self.pages_pending = max(int(found[1]), self.pages_reread)
@@ -461,7 +482,42 @@ async def check_clock(config: Config, run: Runner) -> Outcome:
     """Set the band's clock if it is wrong: after a flat battery the band records nothing
     until then."""
     command = band_command(config, "clock", "--no-prompt", "--attempts", "2")
-    code, output = await run(command, config.repo, band_env(config))
+    return classify_clock(*await run(command, config.repo, band_env(config)))
+
+
+PAIR_SECONDS = 300.0  # how long to go on looking for a band in pairing mode
+PERMISSION_SECONDS = 60.0  # how long somebody has to answer macOS's question
+PAIR_PAUSE_SECONDS = 2.0
+
+
+async def pair(
+    config: Config,
+    run: Runner,
+    *,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> Outcome:
+    """`check_clock`, tried again until the band accepts this computer, so that somebody can
+    start this first and then tap the band until it flashes blue. A band that is not in
+    pairing mode drops the connection, which changes nothing on it."""
+    started = clock()
+    command = band_command(config, "clock", "--no-prompt", "--attempts", "1", "--timeout", "20")
+    while True:
+        code, output = await run(command, config.repo, band_env(config))
+        outcome = classify_clock(code, output)
+        if outcome == Outcome.UNREACHABLE and NOT_FOUND_MARK in output:
+            outcome = Outcome.OUT_OF_RANGE
+        limits = {
+            Outcome.UNREACHABLE: PAIR_SECONDS,
+            Outcome.OUT_OF_RANGE: PAIR_SECONDS,
+            Outcome.NO_PERMISSION: PERMISSION_SECONDS,
+        }
+        if clock() - started >= limits.get(outcome, 0.0):
+            return outcome
+        await sleep(PAIR_PAUSE_SECONDS)
+
+
+def classify_clock(code: int, output: str) -> Outcome:
     if code == 0:
         return Outcome.CLOCK_SET if CLOCK_SET_MARK in output else Outcome.CLOCK_RIGHT
     if code in (3, 5):  # not reached, or no permission: as for a drain

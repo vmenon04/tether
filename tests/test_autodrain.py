@@ -14,6 +14,9 @@ from tether.band import autodrain
 from tether.band.autodrain import (
     CLOCK_SET_MARK,
     NOT_CONFIRMED_MARK,
+    NOT_FOUND_MARK,
+    PAIR_SECONDS,
+    PERMISSION_SECONDS,
     RESTORE_FAILED_MARK,
     STALE_BOND_MARK,
     Alert,
@@ -25,6 +28,7 @@ from tether.band.autodrain import (
     classify_drain,
     classify_scan,
     drain_command,
+    pair,
     put_back,
     run_once,
     scan_command,
@@ -511,7 +515,21 @@ def test_the_marks_are_what_the_band_script_prints() -> None:
     assert NOT_CONFIRMED_MARK in (source / "drain.py").read_text()
     assert CLOCK_SET_MARK in (source / "stages.py").read_text()
     assert RESTORE_FAILED_MARK in (source / "drain.py").read_text()
-    assert STALE_BOND_MARK in (source / "connection.py").read_text()
+    connection = (source / "connection.py").read_text()
+    assert STALE_BOND_MARK in connection
+    assert NOT_FOUND_MARK in connection
+    # What `Progress` reads while pairing.
+    printed = connection + (source / "session.py").read_text()
+    for start in (
+        "Scanning for",
+        "Found ",
+        "Subscribing to",
+        "Could not connect",
+        "Could not subscribe",
+        "Bluetooth did not answer",
+        "Bluetooth is not available",
+    ):
+        assert re.search(rf'"{start}|^{start}', printed, re.M), start
 
 
 def test_the_app_knows_only_outcomes_that_exist() -> None:
@@ -524,7 +542,7 @@ def test_the_app_knows_only_outcomes_that_exist() -> None:
         if line.strip().startswith('case "')
     ]
     used = set(re.findall(r'"([a-z_]+)"', " ".join(line.split(":")[0] for line in cases)))
-    phases = {"reading", "connecting", "restoring"}
+    phases = {"reading", "connecting", "restoring", "found", "pairing", "permission"}
     assert phases < used
     assert used - phases - {"busy"} <= {outcome.name.lower() for outcome in Outcome}
 
@@ -560,3 +578,81 @@ def test_progress_counts_the_pages_of_a_reread() -> None:
     progress.start(drain_command(CONFIG))
     progress.read("  unsynced backlog 400 pages; newest page written now")
     assert progress.pages_pending == 400
+
+
+async def paired(*answers: tuple[int, str]) -> tuple[Outcome, list[list[str]], float]:
+    """`pair` against a band that answers in turn, the last answer for ever; each try takes
+    10 seconds. The outcome, the commands and how long it took."""
+    commands: list[list[str]] = []
+    now = 0.0
+
+    async def run(command: list[str], cwd: Path, env: dict[str, str]) -> tuple[int, str]:
+        nonlocal now
+        now += 10
+        commands.append(command)
+        return answers[min(len(commands), len(answers)) - 1]
+
+    async def sleep(seconds: float) -> None:
+        nonlocal now
+        now += seconds
+
+    outcome = await pair(CONFIG, run, clock=lambda: now, sleep=sleep)
+    return outcome, commands, now
+
+
+async def test_pairing_waits_for_the_band() -> None:
+    missing, refused = (3, NOT_FOUND_MARK), (3, "")
+    outcome, commands, _ = await paired(missing, refused, refused, (0, CLOCK_SET_MARK))
+    assert outcome == Outcome.CLOCK_SET
+    assert len(commands) == 4
+    # Nothing but the clock command, which this could already send.
+    assert {" ".join(command[command.index("scripts/band.py") + 1 :]) for command in commands} == {
+        "clock --no-prompt --attempts 1 --timeout 20"
+    }
+
+
+async def test_pairing_gives_up_in_the_end_and_says_why() -> None:
+    outcome, _, took = await paired((3, NOT_FOUND_MARK))
+    assert outcome == Outcome.OUT_OF_RANGE
+    assert PAIR_SECONDS <= took < PAIR_SECONDS + 15
+    assert (await paired((3, "")))[0] == Outcome.UNREACHABLE
+    outcome, _, took = await paired((5, ""))
+    assert outcome == Outcome.NO_PERMISSION
+    assert took < PERMISSION_SECONDS + 15
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"), [((3, STALE_BOND_MARK), Outcome.STALE_BOND), ((6, ""), Outcome.ERROR)]
+)
+async def test_pairing_stops_at_once_when_trying_again_is_no_use(
+    answer: tuple[int, str], expected: Outcome
+) -> None:
+    outcome, commands, _ = await paired(answer)
+    assert (outcome, len(commands)) == (expected, 1)
+
+
+def test_progress_follows_the_pairing() -> None:
+    progress = Progress()
+    progress.start(["python", "scripts/band.py", "clock"])
+    seen = []
+    for line in (
+        "Scanning for up to 20 s ...",
+        "Found WHOOP 1",
+        "Connected",
+        "Subscribing to the data channels. Accept a pairing prompt if one appears ...",
+        "Could not subscribe: BleakError: disconnected",
+        "Bluetooth did not answer. macOS is probably waiting for permission, or refused it.",
+    ):
+        progress.read(line)
+        seen.append((progress.phase, progress.refused))
+    assert seen == [
+        ("scanning", False),
+        ("found", False),
+        ("found", False),
+        ("pairing", False),
+        ("scanning", True),
+        ("permission", True),
+    ]
+    progress.start(drain_command(CONFIG))
+    progress.read("Found WHOOP 1")
+    assert progress.phase == "connecting"  # a drain says so in its own way

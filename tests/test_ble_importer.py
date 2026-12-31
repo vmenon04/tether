@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 from datetime import UTC, date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -54,6 +55,19 @@ async def test_imports_only_when_captures_change(
     third = await watcher.check(session_factory, NOW)
     assert third is not None
     assert names(third.files) == ["20260610-080000-drain", "20260611-080000-drain"]
+
+
+async def test_a_capture_still_being_written_is_left_alone(
+    tmp_path: Path, session_factory: SessionFactory
+) -> None:
+    capture(tmp_path, "20260610-080000-drain")
+    path = tmp_path / "20260610-080000-drain" / NOTIFICATIONS_FILE
+    watcher = CaptureWatcher(tmp_path, days=3, tz=NY, settle_seconds=20)
+    assert await watcher.check(session_factory, NOW) is None
+    os.utime(path, (time.time() - 30,) * 2)
+    settled = await watcher.check(session_factory, NOW)
+    assert settled is not None
+    assert names(settled.files) == ["20260610-080000-drain"]
 
 
 async def test_a_capture_that_arrives_late_is_imported(

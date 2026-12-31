@@ -31,6 +31,9 @@ def app_env(layout: Layout, settings: Mapping[str, str]) -> dict[str, str]:
     layout, which wins."""
     grafana = f"http://localhost:{settings['GRAFANA_PORT']}/grafana/"
     return {
+        # Captures are written on this Mac, so new nights can appear within a minute or two.
+        "CAPTURE_POLL_MINUTES": "1",
+        "CAPTURE_SETTLE_SECONDS": "20",
         **settings,
         "POSTGRES_HOST": str(layout.run),
         "POSTGRES_USER": DATABASE,

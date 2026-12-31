@@ -19,6 +19,12 @@ public struct Today: Decodable, Equatable, Sendable {
         public let recovery: Tone
     }
 
+    /// How much of each ring is filled, 0 to 1.
+    public struct Fills: Decodable, Equatable, Sendable {
+        public let sleep: Double
+        public let recovery: Double
+    }
+
     public struct Yesterday: Decodable, Equatable, Sendable {
         public let strain: Double?
         public let steps: Double?
@@ -41,6 +47,7 @@ public struct Today: Decodable, Equatable, Sendable {
     public let isToday: Bool
     public let night: Night
     public let tones: Tones
+    public let fills: Fills?  // not before 0.23
     public let yesterday: Yesterday
     public let today: SoFar
     public let band: Band
