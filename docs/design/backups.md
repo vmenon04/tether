@@ -92,7 +92,18 @@ tar -xzf recording.tar.gz
 
 ## How it runs
 
-`tether-mac backup` does the work, with Python's standard library and `age`. The app starts it after each drain and once a day, so macOS asks for access to the folder in Tether's name. It uses its own lock and doesn't touch the band.
+`tether-mac backup` does the work, with Python's standard library and `age`.
+
+| Command | |
+| --- | --- |
+| `tether-mac backup on <folder>` | Makes the key, shows the words once, and makes the first backup. With `--keep-words`, the words go in the folder too |
+| `tether-mac backup` | Copies what is new |
+| `tether-mac backup status` | Where backups go, and how the last one went |
+| `tether-mac backup off` | Stops. The backups made so far stay |
+
+In Terminal the words are shown once and not kept. The app is what keeps them in the keychain.
+
+The app starts it after each drain and once a day, so macOS asks for access to the folder in Tether's name. `backup-config.json` says where backups go, and `backup-state.json` how the last one went, for the app. It uses its own lock and doesn't touch the band.
 
 A drain that is due goes ahead during a backup. An update waits for a backup to finish, as it does for a drain.
 
@@ -103,7 +114,7 @@ On 2026-12-31, on macOS 14.4.1, with 71 recordings made over 40 days and a tempo
 | Question | Result |
 | --- | --- |
 | How big is a backup? | 1.2 GB became 205 MB, a sixth. At 10 GB of recordings a year, that is under 2 GB. |
-| How long does it take? | 6 seconds for everything; 4 seconds to get it back |
+| How long does it take? | 6 seconds for everything with `tar` and `age` alone, 4 seconds to get it back. `tether-mac backup` took 24 seconds, on a busy Mac |
 | Does it come back the same? | Yes, every file |
 | What about a damaged file, or the wrong key? | Both are refused |
 | Can ten words lock the key? | Yes, and wrong words are refused |

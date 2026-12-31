@@ -1,0 +1,327 @@
+"""Backups of a Mac install, with a stand-in for age. scripts/check_mac_backup.sh, run by the
+`mac` job in ci.yml, uses the real one."""
+
+from __future__ import annotations
+
+import fcntl
+import io
+import json
+import os
+import shutil
+import sys
+import tarfile
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from tether.mac import __main__ as cli
+from tether.mac import backup
+from tether.mac.backup import (
+    BUSY,
+    SUFFIX,
+    BackupError,
+    Target,
+    back_up,
+    backed_up,
+    new_words,
+    read_status,
+    read_target,
+    run_backup,
+    turn_off,
+    turn_on,
+)
+from tether.mac.layout import Layout
+from tether.mac.update import no_backup
+
+# "Encrypts" by writing who can open the data in front of it.
+AGE = f"""#!{sys.executable}
+import os, sys
+args = sys.argv[1:]
+data = sys.stdin.buffer.read()
+if "batchpass" in args:
+    who = os.read(int(os.environ["AGE_PASSPHRASE_FD"]), 1000)
+else:
+    who = args[args.index("-r") + 1].encode()
+if "-d" in args:
+    owner, _, data = data.partition(b"|")
+    if owner != who:
+        sys.exit("incorrect passphrase")
+    sys.stdout.buffer.write(data)
+else:
+    sys.stdout.buffer.write(who + b"|" + data)
+"""
+KEYGEN = f"""#!{sys.executable}
+import sys
+print("age1public" if "-y" in sys.argv else "AGE-SECRET-KEY-1")
+"""
+
+
+@pytest.fixture
+def layout(tmp_path: Path) -> Layout:
+    layout = Layout(tmp_path / "home", brew=tmp_path / "brew")
+    layout.captures.mkdir(parents=True)
+    layout.settings.write_text(
+        "POSTGRES_PASSWORD=secret\nLOCAL_TIMEZONE=Europe/Paris\nHR_MAX_ESTIMATE=180\n"
+    )
+    layout.drain_config.write_text('{"restore": false}')
+    programs = layout.brew / "bin"
+    programs.mkdir(parents=True)
+    for name, text in (("age", AGE), ("age-keygen", KEYGEN), ("age-plugin-batchpass", AGE)):
+        (programs / name).write_text(text)
+        (programs / name).chmod(0o755)
+    return layout
+
+
+@pytest.fixture
+def disk(tmp_path: Path) -> Path:
+    disk = tmp_path / "disk"
+    disk.mkdir()
+    return disk
+
+
+def record(layout: Layout, name: str, text: str = "beats", age: float = 3600) -> Path:
+    folder = layout.captures / name
+    folder.mkdir()
+    (folder / "notifications.jsonl").write_text(text)
+    for path in (folder / "notifications.jsonl", folder):
+        os.utime(path, (time.time() - age, time.time() - age))
+    return folder
+
+
+def on(layout: Layout, disk: Path, *, keep_words: bool = False) -> Target:
+    turn_on(layout, disk, keep_words=keep_words)
+    target = read_target(layout)
+    assert target is not None
+    return target
+
+
+def opened(path: Path) -> bytes:
+    owner, _, data = path.read_bytes().partition(b"|")
+    assert owner == b"age1public"
+    return data
+
+
+def test_a_recording_is_copied_once_and_can_be_opened(layout: Layout, disk: Path) -> None:
+    target = on(layout, disk)
+    source = record(layout, "20261220-080000-drain")
+    (source / ".DS_Store").write_text("x")
+    os.utime(source / ".DS_Store", (0, 0))
+    os.utime(source, (0, 0))
+    status = back_up(layout, target)
+    assert (status.code, status.copied, status.total) == ("done", 1, 1)
+    assert status.last_success is not None
+    made = target.captures / f"20261220-080000-drain{SUFFIX}"
+    with tarfile.open(fileobj=io.BytesIO(opened(made))) as tar:
+        assert tar.getnames() == [
+            "20261220-080000-drain",
+            "20261220-080000-drain/notifications.jsonl",
+        ]
+        member = tar.extractfile("20261220-080000-drain/notifications.jsonl")
+        assert member is not None
+        assert member.read() == b"beats"
+        assert {(entry.uid, entry.uname) for entry in tar} == {(0, "")}
+
+    before = made.stat().st_mtime_ns
+    record(layout, "20261221-080000-drain")
+    assert back_up(layout, target).copied == 2
+    assert made.stat().st_mtime_ns == before
+    assert [path.name for path in target.captures.iterdir() if path.name.startswith(".")] == []
+    assert not (layout.root / "backup-work").exists()
+
+
+def test_the_backup_keeps_what_the_mac_lost(layout: Layout, disk: Path) -> None:
+    target = on(layout, disk)
+    record(layout, "20261221-080000-drain")
+    back_up(layout, target)
+    shutil.rmtree(layout.captures / "20261221-080000-drain")
+    assert back_up(layout, target).copied == 1
+    assert backed_up(target) == {"20261221-080000-drain"}
+
+
+def test_a_recording_being_written_waits(layout: Layout, disk: Path) -> None:
+    target = on(layout, disk)
+    record(layout, "20261220-080000-drain")
+    record(layout, "20261221-080000-drain")
+    record(layout, "20261222-080000-drain", age=5)  # by hand in a terminal: no lock, but fresh
+    with (layout.root / "drain.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        assert back_up(layout, target).copied == 2  # all but the newest
+    assert backed_up(target) == {"20261220-080000-drain", "20261221-080000-drain"}
+    assert back_up(layout, target, now=lambda: time.time() + 120).copied == 3
+
+
+def test_the_settings_go_along_but_no_password(layout: Layout, disk: Path) -> None:
+    target = on(layout, disk)
+    back_up(layout, target)
+    sealed = target.folder / "settings.json.age"
+    assert json.loads(opened(sealed)) == {
+        "HR_MAX_ESTIMATE": "180",
+        "LOCAL_TIMEZONE": "Europe/Paris",
+        "whoop_app": False,
+    }
+    before = sealed.stat().st_ino
+    back_up(layout, target)
+    assert sealed.stat().st_ino == before  # written again only after a change
+    layout.drain_config.write_text('{"restore": true}')
+    back_up(layout, target)
+    assert json.loads(opened(sealed))["whoop_app"] is True
+
+
+def test_the_words_open_the_key_and_are_not_stored(layout: Layout, disk: Path) -> None:
+    words = turn_on(layout, disk)
+    target = read_target(layout)
+    assert target is not None
+    assert target.folder.parent == disk / "Tether Backup"
+    locked = (target.folder / "key.age").read_bytes()
+    assert backup.Age(layout).unlock(locked, words) == b"AGE-SECRET-KEY-1\n"
+    with pytest.raises(BackupError, match="incorrect passphrase"):
+        backup.Age(layout).unlock(locked, "wrong")
+    for path in layout.root.rglob("*"):
+        assert not path.is_file() or words.encode() not in path.read_bytes()
+    assert not (target.folder / "recovery-words.txt").exists()
+    assert "ten recovery words" in (target.folder / "README.txt").read_text()
+
+
+def test_the_words_can_be_kept_with_the_backup(layout: Layout, disk: Path) -> None:
+    words = turn_on(layout, disk, keep_words=True)
+    target = read_target(layout)
+    assert target is not None
+    assert (target.folder / "recovery-words.txt").read_text() == f"{words}\n"
+
+
+def test_words_are_ten_from_a_list_of_2048() -> None:
+    known = Path(backup.__file__).with_name("words.txt").read_text().split()
+    assert len(set(known)) == 2048
+    assert len({word[:4] for word in known}) == 2048  # four letters are enough to complete one
+    words = new_words().split("-")
+    assert len(words) == 10
+    assert set(words) <= set(known)
+    assert new_words() != new_words()
+
+
+def test_an_unplugged_disk_is_not_made_up(layout: Layout, disk: Path) -> None:
+    target = on(layout, disk)
+    record(layout, "20261220-080000-drain")
+    back_up(layout, target)
+    shutil.rmtree(disk)
+    with pytest.raises(BackupError, match="can't be found"):
+        back_up(layout, target)
+    assert not disk.exists()
+    status = read_status(layout)
+    assert status.code == "folder_missing"
+    assert status.last_success is not None
+
+
+def test_a_failure_leaves_no_half_backup(
+    layout: Layout, disk: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = on(layout, disk)
+    record(layout, "20261220-080000-drain")
+
+    def full(descriptor: int) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr("tether.mac.backup.os.fsync", full)
+    with pytest.raises(BackupError, match="no space"):
+        back_up(layout, target)
+    assert read_status(layout).code == "no_space"
+    assert list(target.captures.iterdir()) == []
+
+
+def test_age_failing_is_an_error(layout: Layout, disk: Path) -> None:
+    target = on(layout, disk)
+    back_up(layout, target)
+    record(layout, "20261220-080000-drain", text="x" * 500_000)
+    (layout.brew / "bin" / "age").write_text("#!/bin/sh\necho broken >&2\nexit 1\n")
+    with pytest.raises(BackupError, match="broken"):
+        back_up(layout, target)
+    assert backed_up(target) == set()
+
+
+def test_what_reads_back_differently_is_refused(
+    layout: Layout, disk: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = on(layout, disk)
+    monkeypatch.setattr("tether.mac.backup.digest", lambda path: path.name)
+    record(layout, "20261220-080000-drain")
+    with pytest.raises(BackupError, match="read back"):
+        back_up(layout, target)
+    assert list(target.captures.iterdir()) == []
+
+
+def test_files_icloud_moved_away_count(layout: Layout, disk: Path) -> None:
+    target = on(layout, disk)
+    (target.captures / f".20261220-080000-drain{SUFFIX}.icloud").touch()
+    (target.captures / f".20261221-080000-drain{SUFFIX}.part").touch()
+    (target.captures / "notes.txt").touch()
+    assert backed_up(target) == {"20261220-080000-drain"}
+
+
+def test_the_folder_must_exist_and_be_outside(layout: Layout, disk: Path) -> None:
+    with pytest.raises(BackupError, match="no folder"):
+        turn_on(layout, disk / "nowhere")
+    with pytest.raises(BackupError, match="outside"):
+        turn_on(layout, layout.captures)
+    on(layout, disk)
+    with pytest.raises(BackupError, match="already"):
+        turn_on(layout, disk)
+
+
+def test_age_comes_from_homebrew_when_missing(layout: Layout, disk: Path) -> None:
+    programs = layout.brew / "bin"
+    (programs / "age-plugin-batchpass").unlink()
+    with pytest.raises((BackupError, FileNotFoundError)):
+        turn_on(layout, disk)
+    brew = programs / "brew"
+    brew.write_text(
+        f'#!/bin/sh\necho "$@" > "{layout.root}/asked"\ntouch "{programs}/age-plugin-batchpass"\n'
+    )
+    brew.chmod(0o755)
+    on(layout, disk)
+    assert (layout.root / "asked").read_text() == "install age\n"
+
+
+def test_turning_off_leaves_the_backups(layout: Layout, disk: Path) -> None:
+    target = on(layout, disk)
+    assert turn_off(layout) == target.folder
+    assert target.folder.is_dir()
+    assert turn_off(layout) is None
+    assert run_backup(layout) == 1
+
+
+def test_one_backup_at_a_time_and_an_update_waits(layout: Layout, disk: Path) -> None:
+    on(layout, disk)
+    entered = threading.Event()
+
+    def update() -> None:
+        with no_backup(layout):
+            entered.set()
+
+    with backup.only_backup(layout) as mine:
+        assert mine
+        assert run_backup(layout) == BUSY
+        waiting = threading.Thread(target=update)
+        waiting.start()
+        assert not entered.wait(0.2)
+    assert entered.wait(5)
+    waiting.join()
+
+
+def test_the_command(
+    layout: Layout, disk: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(cli, "Layout", lambda home: layout)
+    record(layout, "20261220-080000-drain")
+    assert cli.main(["backup"]) == 1
+    assert cli.main(["backup", "on"]) == 2
+    assert cli.main(["backup", "on", str(disk)]) == 0
+    said = capsys.readouterr().out
+    assert "Your recovery words" in said
+    assert "Recordings backed up: 1, of which 1 new." in said
+    assert cli.main(["backup", "status"]) == 0
+    assert "Recordings: 1 of 1" in capsys.readouterr().out
+    assert cli.main(["backup", "off"]) == 0
+    assert cli.main(["backup", "status"]) == 0
+    assert "Backups are off." in capsys.readouterr().out

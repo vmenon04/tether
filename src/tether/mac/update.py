@@ -89,7 +89,7 @@ def update(
     """Switch to `program`. False: it didn't work, and the previous version is back."""
     old, new = layout.program.readlink(), program.name
     backup = layout.root / "backups" / f"before-{new}.dump"
-    with no_drain(layout), stoppable():
+    with no_drain(layout), no_backup(layout), stoppable():
         start(layout, ctl, ["postgres"])
         ready(layout)
         files = {path: path.read_bytes() for path in replaced_files(layout) if path.exists()}
@@ -190,6 +190,18 @@ def no_drain(layout: Layout) -> Iterator[None]:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             say("Waiting for the band to be read. This can take a while; Ctrl-C is safe here.")
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+@contextlib.contextmanager
+def no_backup(layout: Layout) -> Iterator[None]:
+    """The same for `tether-mac backup`, which runs from the version being replaced."""
+    with (layout.root / "backup.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            say("Waiting for a backup to finish.")
             fcntl.flock(lock, fcntl.LOCK_EX)
         yield
 
