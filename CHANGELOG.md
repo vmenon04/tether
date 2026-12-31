@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.22.0](https://github.com/vmenon04/tether/compare/v0.21.0...v0.22.0) (2026-12-31)
+
+
+### Features
+
+* **mac-app:** back up recordings, encrypted, to a folder ([#141](https://github.com/vmenon04/tether/issues/141)) ([ed99556](https://github.com/vmenon04/tether/commit/ed9955691021b3c2f74aefef979415be96cd6942))
+* **mac-app:** restore a backup ([#142](https://github.com/vmenon04/tether/issues/142)) ([7295e8a](https://github.com/vmenon04/tether/commit/7295e8a41b24333346c95a0b0bee1701ea458187))
+* **mac-app:** restore a backup in the app ([#146](https://github.com/vmenon04/tether/issues/146)) ([ddd8765](https://github.com/vmenon04/tether/commit/ddd8765a233880f8a0b3047ccd6ad1e4136b2d95))
+* **mac-app:** set up backups in the app ([#145](https://github.com/vmenon04/tether/issues/145)) ([1aa6648](https://github.com/vmenon04/tether/commit/1aa664812cd5f72e277aa5e7574e35f8fd789ab0))
+
+
+### Fixes
+
+* **mac-app:** let a repair run while the services start ([#144](https://github.com/vmenon04/tether/issues/144)) ([d448300](https://github.com/vmenon04/tether/commit/d44830002834fccb5e823ae264c6f742ff545884))
+* **pipeline:** read old recordings a few days at a time ([#143](https://github.com/vmenon04/tether/issues/143)) ([cfd6017](https://github.com/vmenon04/tether/commit/cfd6017de47c20b2277ea59bfe14b0943a1b9c9f))
+
+
+### Documentation
+
+* design encrypted backups on a Mac ([#139](https://github.com/vmenon04/tether/issues/139)) ([26c95f5](https://github.com/vmenon04/tether/commit/26c95f5e38b9f8480f465b941b2abf5127d898eb))
+* lead with the Mac app and add its guide ([#136](https://github.com/vmenon04/tether/issues/136)) ([44b3d65](https://github.com/vmenon04/tether/commit/44b3d6517d5b096e3ff40154ed0c42469496c76e))
+* say that respiratory rate agrees less over 26 nights ([#147](https://github.com/vmenon04/tether/issues/147)) ([4857ad0](https://github.com/vmenon04/tether/commit/4857ad00e588a16daf38343bcc8d0b8cd094329d))
+
 ## [0.21.0](https://github.com/vmenon04/tether/compare/v0.20.0...v0.21.0) (2026-12-31)
 
 
