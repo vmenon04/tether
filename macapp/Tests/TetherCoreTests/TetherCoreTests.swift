@@ -264,7 +264,7 @@ final class SetupTests: XCTestCase {
 
     private func today(newest: Date?, night: Bool) throws -> Today {
         let name = night ? "today.json" : "today_empty.json"
-        var json = try String(contentsOf: samples.appendingPathComponent(name), encoding: .utf8)
+        var json = String(decoding: try sample(name), as: UTF8.self)
         let value = newest.map { "\"\(ISO8601DateFormatter().string(from: $0))\"" } ?? "null"
         json = json.replacingOccurrences(
             of: #""newest_data_at": [^,]*"#, with: "\"newest_data_at\": \(value)", options: .regularExpression)
