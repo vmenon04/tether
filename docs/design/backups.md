@@ -37,7 +37,7 @@ Then drop the recovery card on the window, or type the words. Each word is compl
 
 Tether copies the recordings back, computes the nights again and carries on backing up to the same folder. Then pair the band.
 
-`tether-mac restore <folder>` does the same in Terminal. Restoring onto a Mac that has data adds what is missing and replaces nothing.
+`tether-mac restore <folder>` does the same in Terminal. Restoring onto a Mac that has recordings adds what is missing, replaces nothing and leaves its settings alone. A damaged file is named and left out, and the rest still comes back.
 
 ### Losing the words
 
@@ -114,9 +114,9 @@ On 2026-12-31, on macOS 14.4.1, with 71 recordings made over 40 days and a tempo
 | Question | Result |
 | --- | --- |
 | How big is a backup? | 1.2 GB became 205 MB, a sixth. At 10 GB of recordings a year, that is under 2 GB. |
-| How long does it take? | 6 seconds for everything with `tar` and `age` alone, 4 seconds to get it back. `tether-mac backup` took 24 seconds, on a busy Mac |
+| How long does it take? | 6 seconds for everything with `tar` and `age` alone, 4 seconds to get it back. `tether-mac backup` took 24 seconds, on a busy Mac, and `tether-mac restore` 7 |
 | Does it come back the same? | Yes, every file |
-| What about a damaged file, or the wrong key? | Both are refused |
+| What about a damaged file, or the wrong key? | Both are refused, even for one missing byte or one changed bit |
 | Can ten words lock the key? | Yes, and wrong words are refused |
 
 ## Not tested

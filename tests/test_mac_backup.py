@@ -32,15 +32,20 @@ from tether.mac.backup import (
     turn_off,
     turn_on,
 )
-from tether.mac.layout import Layout
+from tether.mac.layout import Layout, read_settings
+from tether.mac.restore import find_backups, read_words, restore
 from tether.mac.update import no_backup
 
-# "Encrypts" by writing who can open the data in front of it.
+# "Encrypts" by writing who can open the data in front of it, and a mark after it. As with age,
+# a file cut short is noticed only after most of it was written out.
 AGE = f"""#!{sys.executable}
 import os, sys
 args = sys.argv[1:]
 data = sys.stdin.buffer.read()
-if "batchpass" in args:
+if "-i" in args:
+    who = b"age1public" if data.startswith(b"AGE-SECRET") else b"?"
+    data = open(args[-1], "rb").read()
+elif "batchpass" in args:
     who = os.read(int(os.environ["AGE_PASSPHRASE_FD"]), 1000)
 else:
     who = args[args.index("-r") + 1].encode()
@@ -48,9 +53,11 @@ if "-d" in args:
     owner, _, data = data.partition(b"|")
     if owner != who:
         sys.exit("incorrect passphrase")
-    sys.stdout.buffer.write(data)
+    sys.stdout.buffer.write(data.removesuffix(b"|end"))
+    if not data.endswith(b"|end"):
+        sys.exit("unexpected EOF")
 else:
-    sys.stdout.buffer.write(who + b"|" + data)
+    sys.stdout.buffer.write(who + b"|" + data + b"|end")
 """
 KEYGEN = f"""#!{sys.executable}
 import sys
@@ -90,6 +97,30 @@ def record(layout: Layout, name: str, text: str = "beats", age: float = 3600) ->
     return folder
 
 
+def another_mac(layout: Layout, tmp_path: Path) -> Layout:
+    other = Layout(tmp_path / "other", brew=layout.brew)
+    other.captures.mkdir(parents=True)
+    other.settings.write_text("LOCAL_TIMEZONE=America/New_York\nAPI_PORT=8000\n")
+    other.drain_config.write_text('{"restore": true}')
+    return other
+
+
+class Launchd:
+    """Every agent runs at first; `calls` are the changes."""
+
+    def __init__(self) -> None:
+        self.gone: set[str] = set()
+        self.calls: list[str] = []
+
+    def __call__(self, arguments: list[str]) -> tuple[int, str]:
+        name = arguments[-1].rsplit("/", 1)[-1].removesuffix(".plist")
+        if arguments[0] == "print":
+            return (113, "") if name in self.gone else (0, "state = running")
+        self.calls.append(arguments[0])
+        (self.gone.add if arguments[0] == "bootout" else self.gone.discard)(name)
+        return 0, ""
+
+
 def on(layout: Layout, disk: Path, *, keep_words: bool = False) -> Target:
     turn_on(layout, disk, keep_words=keep_words)
     target = read_target(layout)
@@ -100,7 +131,7 @@ def on(layout: Layout, disk: Path, *, keep_words: bool = False) -> Target:
 def opened(path: Path) -> bytes:
     owner, _, data = path.read_bytes().partition(b"|")
     assert owner == b"age1public"
-    return data
+    return data.removesuffix(b"|end")
 
 
 def test_a_recording_is_copied_once_and_can_be_opened(layout: Layout, disk: Path) -> None:
@@ -325,3 +356,102 @@ def test_the_command(
     assert cli.main(["backup", "off"]) == 0
     assert cli.main(["backup", "status"]) == 0
     assert "Backups are off." in capsys.readouterr().out
+
+
+# --- Restoring -------------------------------------------------------------------------------
+
+
+def test_another_mac_gets_everything_back(layout: Layout, disk: Path, tmp_path: Path) -> None:
+    words = turn_on(layout, disk)
+    target = read_target(layout)
+    assert target is not None
+    first = record(layout, "20261220-080000-drain", "one")
+    record(layout, "20261221-080000-drain", "two")
+    back_up(layout, target)
+
+    other, launchd = another_mac(layout, tmp_path), Launchd()
+    (found,) = find_backups(disk)
+    result = restore(other, found, words, ctl=launchd, up=lambda url: True)
+    assert result.added == ["20261220-080000-drain", "20261221-080000-drain"]
+    assert (result.already, result.damaged) == (0, [])
+    brought = other.captures / "20261220-080000-drain" / "notifications.jsonl"
+    assert brought.read_text() == "one"
+    assert brought.stat().st_mtime == pytest.approx(
+        (first / "notifications.jsonl").stat().st_mtime, abs=1
+    )
+    settings = read_settings(other.settings)
+    assert (settings["LOCAL_TIMEZONE"], settings["HR_MAX_ESTIMATE"]) == ("Europe/Paris", "180")
+    assert json.loads(other.drain_config.read_text())["restore"] is False
+    assert set(launchd.calls) == {"bootout", "bootstrap"}
+    assert launchd.gone == set()
+    assert not (other.root / "restore-work").exists()
+    assert read_target(other) == target  # and it goes on backing up there
+    assert back_up(other, target).copied == 2
+
+
+def test_a_mac_with_data_keeps_its_own(layout: Layout, disk: Path, tmp_path: Path) -> None:
+    words = turn_on(layout, disk)
+    target = read_target(layout)
+    assert target is not None
+    record(layout, "20261220-080000-drain", "one")
+    record(layout, "20261221-080000-drain", "two")
+    back_up(layout, target)
+    other, launchd = another_mac(layout, tmp_path), Launchd()
+    record(other, "20261220-080000-drain", "its own")
+    result = restore(other, target.folder, words, ctl=launchd, up=lambda url: True)
+    assert (result.added, result.already) == (["20261221-080000-drain"], 1)
+    kept = other.captures / "20261220-080000-drain" / "notifications.jsonl"
+    assert kept.read_text() == "its own"
+    assert read_settings(other.settings)["LOCAL_TIMEZONE"] == "America/New_York"
+    assert launchd.calls == []
+
+
+def test_a_damaged_recording_is_left_out(layout: Layout, disk: Path, tmp_path: Path) -> None:
+    words = turn_on(layout, disk)
+    target = read_target(layout)
+    assert target is not None
+    for day in (20, 21, 22):
+        record(layout, f"202612{day}-080000-drain", "beats " * 5000)
+    back_up(layout, target)
+    cut = target.captures / f"20261220-080000-drain{SUFFIX}"
+    cut.write_bytes(cut.read_bytes()[:-20])
+    (target.captures / f"20261221-080000-drain{SUFFIX}").write_bytes(b"nothing")
+    other = another_mac(layout, tmp_path)
+    result = restore(other, target.folder, words, ctl=Launchd(), up=lambda url: True)
+    assert result.added == ["20261222-080000-drain"]
+    assert result.damaged == ["20261220-080000-drain", "20261221-080000-drain"]
+    assert [path.name for path in other.captures.iterdir()] == ["20261222-080000-drain"]
+
+
+def test_wrong_words_change_nothing(layout: Layout, disk: Path, tmp_path: Path) -> None:
+    target = on(layout, disk)
+    other = another_mac(layout, tmp_path)
+    with pytest.raises(BackupError, match="don't open"):
+        restore(other, target.folder, new_words(), ctl=Launchd())
+    assert read_target(other) is None
+
+
+def test_words_can_be_typed_loosely() -> None:
+    words = "abandon-ability-able-about-above-absent-absorb-abstract-absurd-zoo"
+    assert read_words(words) == words
+    assert read_words("1 Abandon  2. abil, ABLE about abov absen absorb abst absu zoo\n") == words
+    with pytest.raises(BackupError, match="Word 2, xylo,"):
+        read_words("abandon xylo")
+    with pytest.raises(BackupError, match="not 2"):
+        read_words("abandon zoo")
+
+
+def test_the_restore_command(
+    layout: Layout, disk: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(cli, "Layout", lambda home: layout)
+    assert cli.main(["restore", str(disk)]) == 1
+    assert "no Tether backup" in capsys.readouterr().out
+    target = on(layout, disk, keep_words=True)
+    record(layout, "20261220-080000-drain")
+    back_up(layout, target)
+    assert cli.main(["restore", str(disk)]) == 0  # the words are in the folder
+    assert "Brought back: 0. Already here: 1." in capsys.readouterr().out
+    shutil.copytree(target.folder, target.folder.with_name("second"))
+    assert cli.main(["restore", str(disk)]) == 2
+    assert "more than one" in capsys.readouterr().out
