@@ -252,7 +252,7 @@ An update prepares the new version while the old one runs. It then waits for any
 
 - **Checking.** The app checks for updates only when asked, since a check contacts GitHub.
 - **Mismatched versions.** App and server come from the same release. If the app is still the old one, it asks to be restarted.
-- **Homebrew.** `brew upgrade` can change Grafana's version at any time. The Docker image uses 12.0.0 and Homebrew has 13.4.1. Both load the dashboards, but nobody has looked at each panel in 13.
+- **Homebrew.** `brew upgrade` can change Grafana's version at any time. The Docker image uses 12.0.0 and Homebrew has 13.4.1. Both load the dashboards, but nobody has looked at each panel in 13. Version 13 no longer contains the Postgres plugin and would download it, with others, when it starts. That is turned off, and the installer gets that one plugin in a fixed version.
 - **Postgres.** Homebrew plans to deprecate version 16 on 2028-11-09 and disable it a year later. Moving to a new major version will be its own release, with a dump and restore into a new folder.
 
 ## Security

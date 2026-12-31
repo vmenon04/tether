@@ -66,7 +66,7 @@ The worker imports the capture from `captures/` within five minutes. Open <http:
 
 ## Documentation
 
-Everything is on **[docs.vasumenon.com/tether](https://docs.vasumenon.com/tether)**. Start with [Getting started](https://docs.vasumenon.com/tether/getting-started/), [Band](https://docs.vasumenon.com/tether/band/) and [Methods](https://docs.vasumenon.com/tether/).
+Everything is on **[docs.vasumenon.com/tether](https://docs.vasumenon.com/tether)**. Start with [Getting started](https://docs.vasumenon.com/tether/getting-started/), [Band](https://docs.vasumenon.com/tether/band/) and [Methods](https://docs.vasumenon.com/tether/). What happens to your data: [Privacy](https://docs.vasumenon.com/tether/privacy/).
 
 To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 

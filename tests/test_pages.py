@@ -64,8 +64,23 @@ def test_static_urls_carry_a_hash_of_their_contents() -> None:
     assert re.fullmatch(r"/static/tether\.css\?v=[0-9a-f]{10}", asset("tether.css"))
 
 
-async def test_pages_link_the_source(api: httpx.AsyncClient) -> None:
-    assert 'href="https://github.com/vmenon04/tether"' in (await api.get("/")).text
+async def test_pages_link_the_source_and_the_privacy_page(api: httpx.AsyncClient) -> None:
+    page = (await api.get("/")).text
+    assert 'href="https://github.com/vmenon04/tether"' in page
+    assert 'href="https://docs.vasumenon.com/tether/privacy/"' in page
+
+
+async def test_pages_load_nothing_from_other_sites(api: httpx.AsyncClient) -> None:
+    """What docs/privacy.md says. Links are fine; what a page loads by itself is not."""
+    css = (await api.get("/static/tether.css")).text
+    assert not re.findall(r"@import|url\(\s*[\"']?(?:https?:)?//", css)
+    for path in ("/", "/trends"):
+        page = (await api.get(path)).text
+        loaded = re.findall(r"<link[^>]*href=\"([^\"]+)", page) + re.findall(
+            r"src=\"([^\"]+)", page
+        )
+        assert loaded
+        assert all(re.match(r"/(?!/)", address) for address in loaded)
 
 
 def test_the_mac_layout_does_not_touch_the_website() -> None:

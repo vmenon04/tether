@@ -159,6 +159,23 @@ def test_grafana_gets_every_variable_the_provisioning_uses(layout: Layout) -> No
     assert "pg-secret" not in env.values()  # the owner's password is not Grafana's business
 
 
+def test_grafana_contacts_nobody_with_either_install(layout: Layout) -> None:
+    """What docs/privacy.md says. Each of these is on in Grafana unless it is turned off."""
+    compose = (REPO / "compose.yaml").read_text()
+    env = grafana_env(layout, SETTINGS)
+    for name, value in {
+        "GF_ANALYTICS_REPORTING_ENABLED": "false",
+        "GF_ANALYTICS_CHECK_FOR_UPDATES": "false",
+        "GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES": "false",
+        "GF_PLUGINS_PREINSTALL_DISABLED": "true",
+        "GF_PLUGINS_PUBLIC_KEY_RETRIEVAL_DISABLED": "true",
+        "GF_NEWS_NEWS_FEED_ENABLED": "false",
+        "GF_SECURITY_DISABLE_GRAVATAR": "true",
+    }.items():
+        assert env[name] == value
+        assert f'      {name}: "{value}"\n' in compose
+
+
 def test_nothing_else_is_inherited(layout: Layout, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://elsewhere/db")
     assert "DATABASE_URL" not in base_env(layout)
@@ -579,6 +596,12 @@ def test_the_questions_and_what_becomes_of_the_answers(dist: Path, tmp_path: Pat
     script(tmp_path / "fakes" / "uv", "exit 0")
     python = tmp_path / "tether-1.2.3" / ".venv" / "bin" / "python"
     script(python, f'printf "%s\\n" "$@" > "{tmp_path}/given"')
+    # There already, in the wanted version, so it is not downloaded.
+    wanted = re.search(r"name=(\S+) wanted=(\S+)\n", (dist / "install_mac.sh").read_text())
+    assert wanted
+    plugin = Layout(tmp_path).grafana / "plugins" / wanted[1] / "plugin.json"
+    plugin.parent.mkdir(parents=True)
+    plugin.write_text(json.dumps({"info": {"version": wanted[2]}}, indent=2))
     archive = tmp_path / "tether-1.2.3.tar.gz"
     subprocess.run(  # noqa: S603
         ["/usr/bin/env", "tar", "-czf", str(archive), "-C", str(tmp_path), "tether-1.2.3"],

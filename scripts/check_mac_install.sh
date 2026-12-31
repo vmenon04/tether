@@ -55,6 +55,8 @@ grep -q '"last_outcome_code": "drained"' "$root/auto-drain-state.json"
 cp "$dist/band.py" "$band"
 rm "$root/auto-drain-state.json"
 echo "ok: the app reads the band by itself when that is due"
+[ "$(ls "$root/grafana/plugins")" = grafana-postgresql-datasource ]
+echo "ok: Grafana downloaded nothing by itself"
 
 "$mac" whoop-app yes && grep -q '"restore": true' "$root/auto-drain-config.json"
 "$mac" whoop-app no && grep -q '"restore": false' "$root/auto-drain-config.json"
