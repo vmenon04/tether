@@ -230,6 +230,7 @@ def uninstall(
         if ask("Type delete to go on: ").strip() != "delete":
             print("Nothing was changed.")
             return False
+    backups = backup_folder(layout)
     stop(ctl)
     for name in AGENTS:
         (layout.agents / f"{label(name)}.plist").unlink(missing_ok=True)
@@ -243,11 +244,22 @@ def uninstall(
         layout.record.unlink(missing_ok=True)
         shutil.rmtree(layout.root / "releases", ignore_errors=True)
         print(f"Your data is still in {layout.root}")
+    if backups:
+        print(f"Your backups were left: {backups}")
     print(
         "Homebrew's packages were left. If nothing else uses them:\n"
-        "  brew uninstall postgresql@16 grafana uv"
+        "  brew uninstall postgresql@16 grafana uv" + (" age" if backups else "")
     )
     return True
+
+
+def backup_folder(layout: Layout) -> str | None:
+    """Where `tether-mac backup` copies to, if it is on."""
+    try:
+        config = json.loads((layout.root / "backup-config.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    return str(config["folder"])
 
 
 def draining(layout: Layout) -> bool:
