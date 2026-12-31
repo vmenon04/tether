@@ -40,8 +40,8 @@ KEPT_SETTINGS = ("LOCAL_TIMEZONE", "HR_MAX_ESTIMATE")
 README = """\
 These are encrypted copies of the recordings Tether read from your band.
 
-To get them back, install Tether on a Mac and choose Restore from a backup. You need your
-ten recovery words. Nobody can open the backup without them.
+To get them back, install Tether on a Mac and run tether-mac restore with this folder. You
+need your ten recovery words. Nobody can open the backup without them.
 
 Without Tether, install age (https://github.com/FiloSottile/age), then for each file:
 
@@ -99,6 +99,11 @@ def read_target(layout: Layout) -> Target | None:
     except FileNotFoundError:
         return None
     return Target(Path(data["folder"]), data["recipient"])
+
+
+def write_target(layout: Layout, target: Target) -> None:
+    data = {"folder": str(target.folder), "recipient": target.recipient}
+    write(config_path(layout), json.dumps(data, indent=2) + "\n", 0o600)
 
 
 def read_status(layout: Layout) -> Status:
@@ -220,8 +225,12 @@ def anonymous(entry: tarfile.TarInfo) -> tarfile.TarInfo | None:
     return entry
 
 
+def known_words() -> list[str]:
+    return Path(__file__).with_name("words.txt").read_text(encoding="ascii").split()
+
+
 def new_words() -> str:
-    known = Path(__file__).with_name("words.txt").read_text(encoding="ascii").split()
+    known = known_words()
     return "-".join(secrets.choice(known) for _ in range(WORDS))
 
 
@@ -254,8 +263,7 @@ def turn_on(layout: Layout, chosen: Path, *, keep_words: bool = False) -> str:
         if keep_words:
             place(f"{words}\n".encode(), folder / "recovery-words.txt")
     save_status(layout, Status())
-    data = {"folder": str(folder), "recipient": recipient}
-    write(config_path(layout), json.dumps(data, indent=2) + "\n", 0o600)
+    write_target(layout, target)
     return words
 
 
@@ -345,9 +353,9 @@ def digest(path: Path) -> str:
 
 
 @contextlib.contextmanager
-def working_folder(layout: Layout) -> Iterator[Path]:
+def working_folder(layout: Layout, name: str = "backup-work") -> Iterator[Path]:
     """One fixed place, so what a killed backup left is cleared by the next."""
-    work = layout.root / "backup-work"
+    work = layout.root / name
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(mode=0o700)
     try:

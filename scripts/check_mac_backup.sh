@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Backs up with the real age, and opens the backup by hand as its README.txt says. Used by CI
-# after scripts/check_mac_services.sh. Don't run it on an install you use.
+# Backs up with the real age, opens the backup by hand as its README.txt says, and restores it.
+# Used by CI after scripts/check_mac_services.sh. Don't run it on an install you use.
 set -euo pipefail
 
 root="$HOME/Library/Application Support/tether"
@@ -31,6 +31,20 @@ mv "$disk/Tether Backup" "$disk/unplugged"
 if "$mac" backup; then exit 1; fi
 [ ! -e "$disk/Tether Backup" ]
 mv "$disk/unplugged" "$disk/Tether Backup"
+
+# As on a new Mac: nothing recorded, and other settings.
+"$mac" backup off
+mv "$root/captures/$name" "$disk/original"
+sed -i '' 's/^HR_MAX_ESTIMATE=.*/HR_MAX_ESTIMATE=170/' "$root/tether.env"
+if "$mac" restore "$disk" <<<"${words%-*}"; then exit 1; fi
+tr '-' ' ' <<<"$words" | "$mac" restore "$disk"
+diff -r "$disk/original" "$root/captures/$name"
+grep -q '^HR_MAX_ESTIMATE=180$' "$root/tether.env"
+"$mac" status | tee "$disk/status"
+if grep -q "not loaded" "$disk/status"; then exit 1; fi
+"$mac" backup
+echo "ok: a restore brings the recordings and settings back, and backups go on"
+
 "$mac" backup off
 [ -e "$folder/captures/$name.tar.gz.age" ]
 rm -r "$root/captures/$name" "$disk"
