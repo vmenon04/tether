@@ -27,6 +27,7 @@ header { text-align:center; }
 .ring:nth-child(2) { --ring-delay:.15s; } .ring:nth-child(3) { --ring-delay:.3s; }
 .ring .fill.light { stroke-opacity:.45; }
 .ring .good { stroke:var(--up); } .ring .fair { stroke:var(--warn); } .ring .low { stroke:var(--down); } .ring .none { stroke:transparent; }
+.ring .track.low { stroke-opacity:.3; } /* a score of 0 draws no ring, but must not look like missing data */
 .ring text { font:200 22px -apple-system, "SF Pro Display", "Helvetica Neue", system-ui, sans-serif; fill:var(--ink); animation:fade .9s ease .4s both; }
 .ring .name, h2, .row .k { font-size:.68rem; font-weight:400; letter-spacing:.2em; text-transform:uppercase; }
 .ring .name { margin-top:10px; }

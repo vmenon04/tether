@@ -150,6 +150,9 @@ async def test_an_earlier_day_and_stale_data(session_factory: SessionFactory) ->
     assert home.following == LAST - timedelta(days=1)
     assert home.stale
     assert home.synced == "3 days ago"
+    recovery = home.rings[1]  # an ordinary night, with 5 nights before it
+    assert (recovery.tone, recovery.detail) == ("good", "vs last 10 nights")
+    assert home.chart()["recovery_low"] == pytest.approx(15.87, abs=0.01)
 
 
 async def test_no_data_yet(session_factory: SessionFactory) -> None:
@@ -171,6 +174,7 @@ async def test_the_page_renders(api: httpx.AsyncClient, session_factory: Session
     assert page.status_code == 200
     for text in ("Sleep", "Recovery", "Activity", "Vitals", "Strain"):
         assert text in page.text
+    assert page.text.count('class="track low"') == 1  # Recovery, after the low last night
     assert (await api.get("/?day=2026-06-05")).status_code == 200
     assert (await api.get("/health", follow_redirects=False)).status_code == 302
 
