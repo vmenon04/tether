@@ -2,19 +2,22 @@
 
 Status: proposal, 2026-12-31. Nothing is built.
 
-The band keeps about three weeks of history. Everything older exists only on the Mac, so a lost or broken Mac loses it. Tether will copy each recording, encrypted, to a folder the person chooses. With a recovery key, another Mac can get everything back.
+The band keeps about three weeks of history. Everything older exists only on the Mac, so a lost or broken Mac loses it. Tether will copy each recording, encrypted, to a folder the person chooses. With ten recovery words, another Mac can get everything back.
 
 ## What the person sees
 
 ### Turning it on
 
-After the first night, and later from the dropdown, the app offers **Back up**. It is optional.
+After the first night, and later from the dropdown, the app offers **Keep your nights safe**. It is optional and takes two clicks.
 
-1. **Choose a folder.** iCloud Drive, another cloud folder or an external disk. Tether warns if the folder is on the Mac's own disk and isn't synced, because it would be lost with the Mac.
-2. **Save your recovery key.** Tether makes the key and shows it, with buttons to copy, print or save it. The text says: "Without this key, nobody can open your backups, including us. Keep it somewhere other than this Mac, such as a password manager."
-3. **Type its last six characters.** This shows that it was saved.
+1. **Where?** iCloud Drive is chosen already if the Mac uses it. The others are a connected disk or any folder. Tether warns if the folder is on the Mac's own disk and isn't synced. **Back up** starts the backup straight away.
+2. **Your recovery words.** Ten ordinary words, with buttons to save them as a PDF, send them to a phone with AirDrop, print or copy them. Nothing has to be typed or confirmed.
 
-The first backup then starts.
+The PDF is a **recovery card**: the words, a QR code that holds them, and what to do with it.
+
+Tether also keeps the words on the Mac, in the keychain. **Show recovery words** in the dropdown brings them back at any time, after Touch ID or the Mac's password. So nobody has to get this right the first time. If the words were never saved anywhere, the dropdown says so once a week, for a month.
+
+**I don't want to keep words** is for people who would lose them. Tether then puts the words in the backup folder. Restoring needs nothing else, but the lock no longer protects anything from someone who can open that folder. The app says this in one sentence before it does it.
 
 ### Every day
 
@@ -28,15 +31,19 @@ Nothing. Each recording is copied after the band has been read. The dropdown say
 
 ### Getting it back
 
-On a new Mac, install Tether and choose **Restore from a backup** on the first setup screen. Choose the folder and paste the key. Tether copies the recordings back, computes the nights again and carries on backing up to the same folder. Then pair the band.
+On a new Mac, install Tether and choose **Restore from a backup** on the first setup screen. Tether looks in iCloud Drive and on connected disks by itself, and says what it found: "71 recordings, from 12 November to 21 December".
+
+Then drop the recovery card on the window, or type the words. Each word is completed after a few letters and checked against the list, so a typing mistake shows at once.
+
+Tether copies the recordings back, computes the nights again and carries on backing up to the same folder. Then pair the band.
 
 `tether-mac restore <folder>` does the same in Terminal. Restoring onto a Mac that has data adds what is missing and replaces nothing.
 
-### Losing the key
+### Losing the words
 
-If the Mac still works, nothing is lost: choose **Make a new key**. Tether starts a new backup of everything. The old one can't be opened and can be deleted.
+While the Mac works, nothing is lost: it can show them again.
 
-If the Mac and the key are both lost, the data is gone. There is no way around this, and the app says so when it shows the key.
+If the Mac and the words are both lost, the data is gone. The words screen says what they are for, and the card says to keep it away from the Mac.
 
 ## What is copied
 
@@ -47,6 +54,7 @@ If the Mac and the key are both lost, the data is gone. There is no way around t
 Tether Backup/
   README.txt                     what this is, and how to open it without Tether
   <first characters of the public key>/
+    key.age                      the key, locked with the recovery words
     settings.json.age
     captures/
       20261221-202413-drain.tar.gz.age
@@ -62,19 +70,22 @@ Anyone who can see the folder can read the file names, so when the band was read
 
 [age](https://github.com/FiloSottile/age), a small and widely used tool for encrypting files. Homebrew installs it when backups are turned on.
 
-age works with a pair of keys. The Mac keeps the public one, which can only encrypt. The other is the recovery key, which Tether shows once and doesn't keep. So a program that reads Tether's settings can't open the backups.
+age works with a pair of keys: one encrypts, the other opens. Daily backups need only the first. The second is in the backup folder as `key.age`, locked with the recovery words. The words are picked at random from a list of 2,048, which is how age makes its own passphrases, and are far beyond guessing.
 
-If Tether no longer exists, two commands still open a backup:
+Keeping the words on the Mac gives little away: the same Mac holds the recordings themselves, not encrypted by Tether. The encryption is for the copy that leaves the Mac.
+
+If Tether no longer exists, two commands still open a backup. The first asks for the words, with hyphens between them:
 
 ```sh
-age -d -i key.txt 20261221-202413-drain.tar.gz.age > recording.tar.gz
+age -d -i key.age 20261221-202413-drain.tar.gz.age > recording.tar.gz
 tar -xzf recording.tar.gz
 ```
 
 | Alternative | Why not |
 | --- | --- |
-| A password the person picks | Easier to remember, but people pick weak ones, and age's makers advise against it for automatic use. |
-| Keep the key in the Mac's keychain | It would be lost with the Mac, just when it is needed. |
+| A password the person picks | People pick weak ones, or one they use elsewhere. |
+| Show the key itself | It is 74 random characters. Nobody can type that without mistakes. |
+| Save the words to iCloud Keychain, so they appear on the phone | The best answer, but Apple's [newer keychain](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains) needs an app with entitlements, which most likely means the $99 a year developer programme. Worth another look if Tether joins it. |
 | restic | A good backup program, but its password has to stay on the Mac, and its folder can't be opened without restic. |
 | An encrypted disk image | Built into macOS, but it changes all the time, and a sync that stops half-way can damage it. |
 | Only recommend Time Machine | Fine where it is used. Many people don't, and it isn't in the cloud. |
@@ -95,9 +106,12 @@ On 2026-12-31, on macOS 14.4.1, with 71 recordings made over 40 days and a tempo
 | How long does it take? | 6 seconds for everything; 4 seconds to get it back |
 | Does it come back the same? | Yes, every file |
 | What about a damaged file, or the wrong key? | Both are refused |
+| Can ten words lock the key? | Yes, and wrong words are refused |
 
 ## Not tested
 
+- Keeping the words in the keychain with a self-signed app, and reading them after an update.
+- Reading a dropped card.
 - How long it takes to compute a year of nights again.
 - Whether macOS asks again for the folder after an update of the app, and on macOS 15.
 - A folder whose files iCloud has moved off the Mac to save space. Tether looks only at names and sizes, which should not download them.
@@ -108,6 +122,6 @@ On 2026-12-31, on macOS 14.4.1, with 71 recordings made over 40 days and a tempo
 | --- | --- | --- |
 | 1 | `feat(mac-app): back up recordings, encrypted, to a folder` | `tether-mac backup`, and the settings it needs |
 | 2 | `feat(mac-app): restore a backup` | `tether-mac restore`. CI backs up, uninstalls with the data, installs again, restores, and compares |
-| 3 | `feat(mac-app): set up backups and restore in the app` | Screens approved from pictures first |
+| 3 | `feat(mac-app): set up backups and restore in the app` | The recovery card too. Screens approved from pictures first |
 
 [Privacy](../privacy.md) and the Mac guide change with the pull request they describe. Docker keeps `scripts/backup.sh`.
