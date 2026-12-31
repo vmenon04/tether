@@ -33,7 +33,7 @@ Nothing. Each recording is copied after the band has been read. The Backup windo
 
 On a new Mac, install Tether and choose **Restore from a backup** on the first setup screen. Tether looks in iCloud Drive and on connected disks by itself, and says what it found: "71 recordings, from 12 November to 21 December".
 
-Then drop the recovery card on the window, or type the words. Each word is completed after a few letters and checked against the list, so a typing mistake shows at once.
+Then drop the recovery card on the window, or type the words. Each word is completed after a few letters and checked against the list, so a typing mistake shows at once. If the words were kept with the backup, this step is left out. Then the setup goes on with pairing the band.
 
 Tether copies the recordings back, computes the nights again and carries on backing up to the same folder. Then pair the band.
 
@@ -122,7 +122,6 @@ On 2026-12-31, on macOS 14.4.1, with 71 recordings made over 40 days and a tempo
 
 ## Not tested
 
-- Reading a dropped card.
 - How long it takes to compute a year of nights again.
 - Whether macOS asks again for the folder after an update of the app, and on macOS 15.
 - A folder whose files iCloud has moved off the Mac to save space. Tether looks only at names and sizes, which should not download them.

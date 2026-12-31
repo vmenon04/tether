@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pages: PagesWindow?
     private var setup: SetupWindow?
     private var backup: BackupWindow?
+    private var restore: RestoreWindow?
 
     init(folder: Folder) { model = Model(folder: folder) }
 
@@ -47,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self, selector: #selector(woke), name: NSWorkspace.didWakeNotification, object: nil)
         NSApp.mainMenu = menu()
         model.openBackup = { [weak self] in self?.openBackup(instead: true) }
+        model.openRestore = { [weak self] in self?.openRestore() }
         model.start()
         openAtLogin()
         let shown = "setupShown"
@@ -97,6 +99,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         backup?.show()
     }
 
+    private func openRestore() {
+        setup?.close()
+        model.restores.begin()
+        let window = restore ?? RestoreWindow(restores: model.restores) { [weak self] in
+            self?.openSetup()
+            self?.model.go(to: .pair)  // the question before it was answered in the backup
+        }
+        restore = window
+        window.show()
+    }
+
     /// What is needed now and then.
     private func showMore() {
         let menu = NSMenu()
@@ -145,7 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             main.addItem(holder)
         }
         add("Tether", [("Quit Tether", #selector(NSApplication.terminate(_:)), "q")])
-        add("Edit", [("Copy", #selector(NSText.copy(_:)), "c"), ("Select All", #selector(NSText.selectAll(_:)), "a")])
+        add("Edit", [("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")])
         add("Window", [
             ("Close", #selector(NSWindow.performClose(_:)), "w"),
             ("Reload", #selector(PagesWindow.reload), "r"),

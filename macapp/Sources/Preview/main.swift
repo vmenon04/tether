@@ -107,7 +107,7 @@ MainActor.assumeIsolated {
             setups.append((String(format: "tapping-%02d", frame), setup, false, Double(frame) / 15))
         }
         // Not anybody's words.
-        guard let words = RecoveryWords("harbor-violin-maple-orbit-candle-river-anchor-velvet-pepper-summit")
+        guard let words = RecoveryWords("harbor-violin-maple-orbit-candy-river-anchor-velvet-pepper-summer")
         else { fatalError("words") }
         let home = URL(fileURLWithPath: "/Users/you"), cloud = BackupSetup.Place(.iCloud, home)
         var backups: [(String, BackupView)] = []
@@ -143,7 +143,51 @@ MainActor.assumeIsolated {
         }
         add("backup-3-failed", .done) { $0.state = BackupState(code: "no_access", copied: 0, total: 71) }
         guard let card = RecoveryCard(words: words).pdf() else { fatalError("card") }
-        try card.write(to: out.appendingPathComponent("card.pdf"))
+        let file = out.appendingPathComponent("card.pdf")
+        try card.write(to: file)
+        guard RecoveryCard.read(file) == words.text else { fatalError("the card does not read back") }
+        let list = WordList(try String(contentsOf: samples.appendingPathComponent("../../src/tether/mac/words.txt"), encoding: .utf8))
+        let date = { (day: Double) in Date(timeIntervalSince1970: 1_794_484_800 + day * 86400) }
+        let iCloud = FoundBackup(
+            url: home, place: "iCloud Drive", recordings: 71, first: date(0), last: date(39), hasWords: false)
+        let disk = FoundBackup(
+            url: file, place: "Backup disk", recordings: 12, first: date(0), last: date(9), hasWords: false)
+        var restores: [(String, RestoreView, String)] = []
+        @MainActor func restore(_ name: String, _ change: (inout Restore) -> Void) {
+            var restore = Restore(list: list)
+            change(&restore)
+            restores.append((name, RestoreView(restore: restore, actions: RestoreActions()), "Restore from a backup"))
+        }
+        restore("restore-1-two") {
+            $0.received([iCloud, disk])
+            $0.chosen = iCloud
+        }
+        restore("restore-1-none") { $0.received([]) }
+        restore("restore-2-words") {
+            $0.received([iCloud])
+            for (index, word) in ["harbor ", "violin ", "maple ", "orb"].enumerated() { $0.type(word, at: index) }
+        }
+        restore("restore-2-card") {
+            $0.received([iCloud])
+            guard $0.fill(words.text) else { fatalError("not in the list") }
+        }
+        restore("restore-2-wrong") {
+            $0.received([iCloud])
+            _ = $0.fill(words.text)
+            $0.started()
+            $0.read(Data(#"{"code": "wrong_words", "text": "These words don't open this backup."}"#.utf8))
+        }
+        restore("restore-3-working") {
+            $0.received([iCloud])
+            $0.started()
+            $0.read(Data(#"{"done": 44, "total": 71}"#.utf8))
+        }
+        restore("restore-4-done") {
+            $0.received([iCloud])
+            $0.started()
+            $0.read(Data(#"{"added": 71, "already": 0, "damaged": 0}"#.utf8))
+        }
+        try draw(restores)
         try draw(backups.map { ($0.0, $0.1, "Backup") })
         for (name, setup, older, moment) in setups {
             let view = SetupView(setup: setup, actions: SetupActions(), older: older, moment: moment)

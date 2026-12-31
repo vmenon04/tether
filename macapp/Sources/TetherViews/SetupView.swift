@@ -5,17 +5,18 @@ public struct SetupActions {
     let request: (DrainRequest) -> Void
     let whoopApp: (Bool) -> Void
     let go: (Setup.Step) -> Void
-    let stop, finish, privacy, backUp: () -> Void
+    let stop, finish, privacy, backUp, restore: () -> Void
     let fix: (Warning.Fix) -> Void
 
     public init(
         request: @escaping (DrainRequest) -> Void = { _ in },
         whoopApp: @escaping (Bool) -> Void = { _ in }, go: @escaping (Setup.Step) -> Void = { _ in },
         stop: @escaping () -> Void = {}, finish: @escaping () -> Void = {}, privacy: @escaping () -> Void = {},
-        backUp: @escaping () -> Void = {},
+        backUp: @escaping () -> Void = {}, restore: @escaping () -> Void = {},
         fix: @escaping (Warning.Fix) -> Void = { _ in }
     ) {
         (self.request, self.whoopApp, self.go, self.fix) = (request, whoopApp, go, fix)
+        self.restore = restore
         (self.stop, self.finish, self.privacy, self.backUp) = (stop, finish, privacy, backUp)
     }
 }
@@ -94,6 +95,7 @@ public struct SetupView: View, Page {
             .padding(.top, 26)
             Spacer()
             button("Continue") { actions.go(.pair) }
+            link("Restore from a backup", action: actions.restore).padding(.top, 14)
             HStack(spacing: 5) {
                 Text("Your data stays on this Mac.").foregroundStyle(.secondary)
                 link("Privacy", action: actions.privacy)

@@ -83,6 +83,7 @@ def main(argv: list[str] | None = None) -> int:
     backing.add_argument("--json", action="store_true", help="with `on`: used by the app")
     restoring = commands.add_parser("restore", help="bring recordings back from a backup")
     restoring.add_argument("folder", type=Path, help="where the backup is")
+    restoring.add_argument("--json", action="store_true", help="used by the app")
     installing = commands.add_parser("install", help="used by the installer")
     installing.add_argument("--timezone", help="the zone that defines a day (default: this Mac's)")
     installing.add_argument("--age", type=int, help="estimates the maximum heart rate, for Strain")
@@ -111,7 +112,7 @@ def main(argv: list[str] | None = None) -> int:
             layout, args.action, args.folder, keep_words=args.keep_words, as_json=args.json
         )
     if args.command == "restore":
-        return restore.command(layout, args.folder, input)
+        return restore.command(layout, args.folder, input, as_json=args.json)
     if args.command == "whoop-app":
         set_whoop_app(layout, args.used == "yes")
     elif args.command == "trim-logs":

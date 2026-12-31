@@ -10,8 +10,10 @@ final class Model: ObservableObject {
     @Published private(set) var setup = Setup()
     let folder: Folder
     let backups: Backups
+    let restores: Restores
     /// Shows the window that turns backups on.
     var openBackup: () -> Void = {}
+    var openRestore: () -> Void = {}
     private var polling: Task<Void, Never>?
     private var watching: Task<Void, Never>?
     private var downSince: Date?
@@ -30,6 +32,8 @@ final class Model: ObservableObject {
     init(folder: Folder) {
         self.folder = folder
         backups = Backups(folder: folder)
+        restores = Restores(folder: folder)
+        restores.ended = { [weak self] in self?.refresh() }
         backups.changed = { [weak self] in self?.update() }
     }
 
